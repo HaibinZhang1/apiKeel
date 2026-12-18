@@ -7,6 +7,7 @@ import { Cron } from 'croner';
 import JSON5 from 'json5';
 import { nanoid } from 'nanoid';
 import { Doc } from '../../entity/doc/doc.js';
+import { DocDebugCase } from '../../entity/doc/doc_debug_case.js';
 import { Project } from '../../entity/project/project.js';
 import { ProjectEnvironment } from '../../entity/project/project_environment.js';
 import { ProjectSyncConfig, EnvelopeConfig, SyncHeaderItem } from '../../entity/project/project_sync_config.js';
@@ -14,14 +15,12 @@ import { ProjectSyncLog, SyncChangeItem } from '../../entity/project/project_syn
 import { SaveSyncConfigDto, TestSyncConnectionDto } from '../../types/dto/project/project.sync.dto.js';
 import { validateTargetUrl } from '../../utils/url_security.js';
 import { throwError } from '../../utils/utils.js';
+import { migrateLegacyManagedDocCase } from '../doc/legacy_case_migration.js';
 import {
   fetchAndValidateOpenApi,
-  mergeRawJsonWithExistingValues,
   normalizePathPrefixes,
   parseOpenApi31Document,
   ParsedOperation,
-  ParsedParamItem,
-  ParsedResponseItem,
   resolveEffectiveBaseUrl,
 } from './openapi31_parser.js';
 
@@ -77,7 +76,7 @@ export const validateCronExpression = (
   }
 };
 
-// 校验三层报文加壳 JSON5 模板
+// 校验三层报文封装 JSON5 模板
 const validateEnvelopeTemplate = (templateStr: string, label: string): void => {
   const trimmed = (templateStr || '').trim();
   if (!trimmed) return;
@@ -92,82 +91,6 @@ const validateEnvelopeTemplate = (templateStr: string, label: string): void => {
   }
 };
 
-// 合并参数数组（query / path / header）：保留人工填写的 value 与手工追加的项
-const mergeParamList = (
-  existingList: Array<{ _id?: string; key: string; value: string; type?: string; description?: string; required?: boolean; select?: boolean }> | undefined,
-  incomingList: ParsedParamItem[]
-): ParsedParamItem[] => {
-  const existingMap = new Map<string, (typeof existingList)[number]>();
-  const existing = Array.isArray(existingList) ? existingList : [];
-  for (const item of existing) {
-    if (item?.key) {
-      existingMap.set(item.key, item);
-    }
-  }
-  const incomingKeys = new Set<string>();
-  const merged: ParsedParamItem[] = incomingList.map(inc => {
-    incomingKeys.add(inc.key);
-    const old = existingMap.get(inc.key);
-    if (!old) return inc;
-    return {
-      ...inc,
-      _id: old._id || inc._id,
-      value: old.value !== undefined && old.value !== '' ? old.value : inc.value,
-      select: old.select !== undefined ? old.select : true,
-    };
-  });
-  // 保留人工手工新增的非 OpenAPI 参数（例如手工 Header）
-  for (const old of existing) {
-    if (old?.key && !incomingKeys.has(old.key)) {
-      merged.push({
-        _id: old._id || nanoid(),
-        key: old.key,
-        type: (old.type as ParsedParamItem['type']) || 'string',
-        description: old.description || '',
-        value: old.value || '',
-        required: Boolean(old.required),
-        select: old.select !== undefined ? old.select : true,
-      });
-    }
-  }
-  return merged;
-};
-
-// 合并响应示例：OpenAPI 声明的状态码以代码为准更新，保留人工额外新增的响应项
-const mergeResponseList = (
-  existingList: Array<{ _id?: string; title?: string; statusCode: number; value?: { dataType?: string; strJson?: string; text?: string; file?: { url?: string; raw?: string } } }> | undefined,
-  incomingList: ParsedResponseItem[]
-): ParsedResponseItem[] => {
-  const existing = Array.isArray(existingList) ? existingList : [];
-  const incomingCodes = new Set(incomingList.map(item => item.statusCode));
-  const merged = incomingList.map(inc => {
-    const matched = existing.find(old => old.statusCode === inc.statusCode);
-    return {
-      ...inc,
-      _id: matched?._id || inc._id,
-    };
-  });
-  for (const old of existing) {
-    if (!incomingCodes.has(old.statusCode)) {
-      merged.push({
-        _id: old._id || nanoid(),
-        title: old.title || `HTTP ${old.statusCode}`,
-        statusCode: old.statusCode,
-        value: {
-          dataType: old.value?.dataType || 'application/json',
-          strJson: old.value?.strJson || '',
-          text: old.value?.text || '',
-          file: {
-            url: old.value?.file?.url || '',
-            raw: old.value?.file?.raw || '',
-          },
-        },
-      });
-    }
-  }
-  return merged;
-};
-
 @Provide()
 @Scope(ScopeEnum.Singleton)
 export class ProjectSyncService {
@@ -179,6 +102,9 @@ export class ProjectSyncService {
 
   @InjectEntityModel(Doc)
     docModel: ReturnModelType<typeof Doc>;
+
+  @InjectEntityModel(DocDebugCase)
+    debugCaseModel: ReturnModelType<typeof DocDebugCase>;
 
   @InjectEntityModel(Project)
     projectModel: ReturnModelType<typeof Project>;
@@ -628,23 +554,111 @@ export class ProjectSyncService {
         true
       );
 
-      // 6. 查询项目现有目录与有效托管文档（严格带 isEnabled: true，防匹配回收站记录）
-      const [existingFolders, existingManagedDocs] = await Promise.all([
+      // 6. 查询项目现有目录、子节点统计与有效托管文档（严格带 isEnabled: true，防匹配回收站记录）
+      const [existingFolders, existingManagedDocs, allActiveChildLinks] = await Promise.all([
         this.docModel.find({ projectId, isEnabled: true, isFolder: true }).lean(),
-        this.docModel.find({ projectId, isEnabled: true, 'syncMeta.managed': true }).lean(),
+        this.docModel.find({ projectId, isEnabled: true, isFolder: false, 'syncMeta.managed': true }).lean(),
+        this.docModel.find({ projectId, isEnabled: true, pid: { $ne: '' } }, { pid: 1, 'syncMeta.managed': 1 }).lean(),
       ]);
 
+      const syncTimestamp = new Date();
+      const folderChildStats = new Map<string, { managedCount: number; manualCount: number }>();
+      for (const link of allActiveChildLinks) {
+        const pid = link.pid || '';
+        if (!pid) continue;
+        const stat = folderChildStats.get(pid) || { managedCount: 0, manualCount: 0 };
+        if (link.syncMeta?.managed) {
+          stat.managedCount += 1;
+        } else {
+          stat.manualCount += 1;
+        }
+        folderChildStats.set(pid, stat);
+      }
+
       const folderById = new Map(existingFolders.map(f => [f._id.toString(), f]));
-      const rootFolderByName = new Map<string, typeof existingFolders[number]>();
+      const managedTagFolderByName = new Map<string, typeof existingFolders[number]>();
+      const legacyRootFolderByName = new Map<string, typeof existingFolders[number]>();
+      let existingManagedArchiveFolder: typeof existingFolders[number] | undefined;
+
       for (const folder of existingFolders) {
-        if (!folder.pid && folder.info?.name && !rootFolderByName.has(folder.info.name)) {
-          rootFolderByName.set(folder.info.name, folder);
+        if (folder.pid) continue;
+        const folderName = folder.info?.name || '';
+        if (folder.syncMeta?.managed) {
+          if (folder.syncMeta.folderRole === 'archive') {
+            if (!existingManagedArchiveFolder) existingManagedArchiveFolder = folder;
+          } else {
+            const key = folder.syncMeta.tagName || folderName;
+            if (key && !managedTagFolderByName.has(key)) {
+              managedTagFolderByName.set(key, folder);
+            }
+          }
+        } else if (folderName && !legacyRootFolderByName.has(folderName)) {
+          legacyRootFolderByName.set(folderName, folder);
         }
       }
 
       const ensureTagFolderId = async (tagName: string): Promise<string> => {
-        const matched = rootFolderByName.get(tagName);
-        if (matched) return matched._id.toString();
+        const matchedManaged = managedTagFolderByName.get(tagName);
+        if (matchedManaged) {
+          const id = matchedManaged._id.toString();
+          if (matchedManaged.info?.name !== tagName || matchedManaged.syncMeta?.folderRole !== 'tag') {
+            await this.docModel.updateOne(
+              { _id: matchedManaged._id, projectId },
+              {
+                $set: {
+                  'info.name': tagName,
+                  'syncMeta.managed': true,
+                  'syncMeta.folderRole': 'tag',
+                  'syncMeta.tagName': tagName,
+                  'syncMeta.lastSyncedAt': syncTimestamp,
+                },
+              }
+            );
+          }
+          return id;
+        }
+
+        // 存量同名根目录：仅当目录内不存在手工节点时原地升级为托管目录，避免误锁手工目录
+        const legacy = legacyRootFolderByName.get(tagName);
+        if (legacy) {
+          const legacyId = legacy._id.toString();
+          const stat = folderChildStats.get(legacyId) || { managedCount: 0, manualCount: 0 };
+          if (stat.manualCount === 0) {
+            const upgradedSyncMeta = {
+              managed: true,
+              folderRole: 'tag' as const,
+              tagName,
+              operationKey: '',
+              lastOperationHash: '',
+              lastSyncedSummary: '',
+              lastSyncedDescription: '',
+              lastSyncedFolderId: '',
+              lastSyncedRawJson: '',
+              archived: false,
+              previousPid: '',
+              legacyCaseMigrated: true,
+              requestFields: [],
+              lastSyncedAt: syncTimestamp,
+            };
+            await this.docModel.updateOne(
+              { _id: legacy._id, projectId },
+              {
+                $set: {
+                  syncMeta: upgradedSyncMeta,
+                },
+              }
+            );
+            const upgraded: typeof existingFolders[number] = {
+              ...legacy,
+              syncMeta: upgradedSyncMeta,
+            };
+            folderById.set(legacyId, upgraded);
+            managedTagFolderByName.set(tagName, upgraded);
+            legacyRootFolderByName.delete(tagName);
+            return legacyId;
+          }
+        }
+
         const created = await this.docModel.create({
           pid: '',
           projectId,
@@ -658,25 +672,117 @@ export class ProjectSyncService {
             maintainer: options.operator || 'system',
             description: '',
           },
+          syncMeta: {
+            managed: true,
+            folderRole: 'tag',
+            tagName,
+            operationKey: '',
+            lastOperationHash: '',
+            lastSyncedSummary: '',
+            lastSyncedDescription: '',
+            lastSyncedFolderId: '',
+            lastSyncedRawJson: '',
+            archived: false,
+            previousPid: '',
+            legacyCaseMigrated: true,
+            requestFields: [],
+            lastSyncedAt: syncTimestamp,
+          },
           isEnabled: true,
         });
         const plain = created.toObject();
         folderById.set(plain._id.toString(), plain);
-        rootFolderByName.set(tagName, plain);
+        managedTagFolderByName.set(tagName, plain);
         return plain._id.toString();
       };
 
       let archiveFolderId = lockedConfig.archiveFolderId || '';
       const ensureArchiveFolderId = async (): Promise<string> => {
-        if (archiveFolderId && folderById.has(archiveFolderId)) {
-          return archiveFolderId;
-        }
         const archiveName = (lockedConfig.archiveFolderName || '已下线/待清理').trim() || '已下线/待清理';
-        const byName = rootFolderByName.get(archiveName);
-        if (byName) {
-          archiveFolderId = byName._id.toString();
+        if (archiveFolderId && folderById.has(archiveFolderId)) {
+          const existingArchive = folderById.get(archiveFolderId)!;
+          const stat = folderChildStats.get(archiveFolderId) || { managedCount: 0, manualCount: 0 };
+          if (!existingArchive.syncMeta?.managed && stat.manualCount === 0) {
+            const upgradedArchiveMeta = {
+              managed: true,
+              folderRole: 'archive' as const,
+              tagName: archiveName,
+              operationKey: '',
+              lastOperationHash: '',
+              lastSyncedSummary: '',
+              lastSyncedDescription: '',
+              lastSyncedFolderId: '',
+              lastSyncedRawJson: '',
+              archived: false,
+              previousPid: '',
+              legacyCaseMigrated: true,
+              requestFields: [],
+              lastSyncedAt: syncTimestamp,
+            };
+            await this.docModel.updateOne(
+              { _id: existingArchive._id, projectId },
+              {
+                $set: {
+                  'info.name': archiveName,
+                  syncMeta: upgradedArchiveMeta,
+                },
+              }
+            );
+            existingArchive.syncMeta = upgradedArchiveMeta;
+          }
+          if (existingArchive.syncMeta?.managed) {
+            return archiveFolderId;
+          }
+        }
+
+        if (existingManagedArchiveFolder) {
+          archiveFolderId = existingManagedArchiveFolder._id.toString();
+          if (existingManagedArchiveFolder.info?.name !== archiveName) {
+            await this.docModel.updateOne(
+              { _id: existingManagedArchiveFolder._id, projectId },
+              { $set: { 'info.name': archiveName, 'syncMeta.tagName': archiveName } }
+            );
+          }
           return archiveFolderId;
         }
+
+        const legacyArchive = legacyRootFolderByName.get(archiveName);
+        if (legacyArchive) {
+          const legacyId = legacyArchive._id.toString();
+          const stat = folderChildStats.get(legacyId) || { managedCount: 0, manualCount: 0 };
+          if (stat.manualCount === 0) {
+            const upgradedArchiveMeta = {
+              managed: true,
+              folderRole: 'archive' as const,
+              tagName: archiveName,
+              operationKey: '',
+              lastOperationHash: '',
+              lastSyncedSummary: '',
+              lastSyncedDescription: '',
+              lastSyncedFolderId: '',
+              lastSyncedRawJson: '',
+              archived: false,
+              previousPid: '',
+              legacyCaseMigrated: true,
+              requestFields: [],
+              lastSyncedAt: syncTimestamp,
+            };
+            await this.docModel.updateOne(
+              { _id: legacyArchive._id, projectId },
+              {
+                $set: {
+                  syncMeta: upgradedArchiveMeta,
+                },
+              }
+            );
+            archiveFolderId = legacyId;
+            legacyArchive.syncMeta = upgradedArchiveMeta;
+            existingManagedArchiveFolder = legacyArchive;
+            legacyRootFolderByName.delete(archiveName);
+            return archiveFolderId;
+          }
+        }
+
         const created = await this.docModel.create({
           pid: '',
           projectId,
@@ -690,18 +796,42 @@ export class ProjectSyncService {
             maintainer: options.operator || 'system',
             description: 'OpenAPI 自动同步检测已从代码下线的接口归档目录',
           },
+          syncMeta: {
+            managed: true,
+            folderRole: 'archive',
+            tagName: archiveName,
+            operationKey: '',
+            lastOperationHash: '',
+            lastSyncedSummary: '',
+            lastSyncedDescription: '',
+            lastSyncedFolderId: '',
+            lastSyncedRawJson: '',
+            archived: false,
+            previousPid: '',
+            legacyCaseMigrated: true,
+            requestFields: [],
+            lastSyncedAt: syncTimestamp,
+          },
           isEnabled: true,
         });
         const plain = created.toObject();
         archiveFolderId = plain._id.toString();
         folderById.set(archiveFolderId, plain);
-        rootFolderByName.set(archiveName, plain);
+        existingManagedArchiveFolder = plain;
         return archiveFolderId;
       };
 
-      // 建立现有有效托管文档映射
+      // 建立现有有效托管文档映射，并先为历史未迁移的旧托管文档自动生成 1 条「默认调试用例」
       const managedByKey = new Map<string, typeof existingManagedDocs[number]>();
       for (const doc of existingManagedDocs) {
+        if (!doc.syncMeta?.legacyCaseMigrated) {
+          await migrateLegacyManagedDocCase(
+            this.docModel,
+            this.debugCaseModel,
+            doc,
+            options.operator || 'system'
+          );
+        }
         const key = doc.syncMeta?.operationKey;
         if (key && !managedByKey.has(key)) {
           managedByKey.set(key, doc);
@@ -715,9 +845,8 @@ export class ProjectSyncService {
       let archivedCount = 0;
       let restoredCount = 0;
       let unchangedCount = 0;
-      const syncTimestamp = new Date();
 
-      // 7. 逐接口增量新增 / 还原 / 智能合并
+      // 7. 逐接口直写新增 / 恢复 / 覆盖更新（只读接口文档完全以最新 OpenAPI 为准，不碰调试用例集合）
       for (let i = 0; i < parsed.operations.length; i++) {
         const op = parsed.operations[i];
         incomingKeys.add(op.operationKey);
@@ -740,7 +869,7 @@ export class ProjectSyncService {
             docId: created._id.toString(),
             method: op.method,
             path: op.path,
-            name: op.summary,
+            name: clampDocName(op.summary),
             summary: op.summary,
             detail: `新增至「${op.tag}」`,
           });
@@ -751,81 +880,23 @@ export class ProjectSyncService {
         const wasArchived = Boolean(prevMeta.archived);
         const opChanged = prevMeta.lastOperationHash !== op.operationHash;
         const hostChanged = (existingDoc.item?.url?.host || '') !== effectiveBaseUrl;
+        const folderChanged = existingDoc.pid !== targetTagFolderId;
+        const fieldsMissing = op.bodyMode === 'json' && op.requestFields.length > 0 && (!Array.isArray(prevMeta.requestFields) || prevMeta.requestFields.length === 0);
 
-        // 未归档且接口哈希、host 均无变化 -> 跳过写库
-        if (!wasArchived && !opChanged && !hostChanged) {
+        if (!wasArchived && !opChanged && !hostChanged && !folderChanged && !fieldsMissing) {
           unchangedCount += 1;
           continue;
         }
 
-        // 计算目标目录：若已归档则还原；否则若人工拖拽过则保留原目录
-        let nextPid = existingDoc.pid || targetTagFolderId;
-        if (wasArchived) {
-          if (prevMeta.previousPid && folderById.has(prevMeta.previousPid) && prevMeta.previousPid !== archiveFolderId) {
-            nextPid = prevMeta.previousPid;
-          } else {
-            nextPid = targetTagFolderId;
-          }
-        } else {
-          const folderMovedByHuman = Boolean(
-            prevMeta.lastSyncedFolderId &&
-            existingDoc.pid !== prevMeta.lastSyncedFolderId &&
-            (!existingDoc.pid || folderById.has(existingDoc.pid))
-          );
-          if (!folderMovedByHuman) {
-            nextPid = targetTagFolderId;
-          }
-        }
-
-        // 保留人工中文接口名（同步写入时限制 100 字符满足 Doc schema）
-        const currentName = existingDoc.info?.name || '';
-        const prevClampedSummary = prevMeta.lastSyncedSummary ? clampDocName(prevMeta.lastSyncedSummary) : '';
-        const nameEditedByHuman = Boolean(
-          currentName &&
-          prevClampedSummary &&
-          currentName !== prevClampedSummary
-        );
-        const nextName = clampDocName(nameEditedByHuman ? currentName : op.summary);
-
-        // 保留人工备注说明
-        const currentDesc = existingDoc.info?.description || '';
-        const descEditedByHuman = Boolean(
-          currentDesc &&
-          currentDesc !== (prevMeta.lastSyncedDescription || '')
-        );
-        const nextDescription = descEditedByHuman ? currentDesc : op.description;
-
-        // 合并请求体 rawJson（结构与 @Schema 注释以代码为准，保留同名兼容字段含数组元素人工调试值）
-        const mergedRawJson = op.bodyMode === 'json'
-          ? mergeRawJsonWithExistingValues(
-            op.requestSchema,
-            parsed.rawDocument,
-            op.rawJson,
-            existingDoc.item?.requestBody?.rawJson,
-            prevMeta.lastSyncedRawJson
-          )
-          : op.rawJson;
-
-        const mergedPaths = mergeParamList(existingDoc.item?.paths, op.paths);
-        const mergedQueryParams = mergeParamList(existingDoc.item?.queryParams, op.queryParams);
-        const mergedHeaders = mergeParamList(existingDoc.item?.headers, op.headers);
-        const mergedFormdata = mergeParamList(existingDoc.item?.requestBody?.formdata, op.formdata);
-        const mergedUrlencoded = mergeParamList(existingDoc.item?.requestBody?.urlencoded, op.urlencoded);
-        const mergedResponses = mergeResponseList(existingDoc.item?.responseParams, op.responseParams);
-
-        const nextBinary = existingDoc.item?.requestBody?.binary || {
-          mode: 'file',
-          varValue: '',
-          binaryValue: { path: '', id: '', raw: '' },
-        };
+        const nextName = clampDocName(op.summary);
 
         await this.docModel.updateOne(
           { _id: existingDoc._id, projectId },
           {
             $set: {
-              pid: nextPid,
+              pid: targetTagFolderId,
               'info.name': nextName,
-              'info.description': nextDescription,
+              'info.description': op.description,
               'info.maintainer': options.operator || 'system',
               item: {
                 method: op.method,
@@ -833,22 +904,28 @@ export class ProjectSyncService {
                   host: effectiveBaseUrl,
                   path: op.path,
                 },
-                paths: mergedPaths,
-                queryParams: mergedQueryParams,
-                headers: mergedHeaders,
+                paths: op.paths,
+                queryParams: op.queryParams,
+                headers: op.headers,
                 contentType: op.contentType,
                 requestBody: {
                   mode: op.bodyMode,
-                  rawJson: mergedRawJson,
-                  formdata: mergedFormdata,
-                  urlencoded: mergedUrlencoded,
+                  rawJson: op.rawJson,
+                  formdata: op.formdata,
+                  urlencoded: op.urlencoded,
                   raw: op.rawBody,
-                  binary: nextBinary,
+                  binary: {
+                    mode: 'file',
+                    varValue: '',
+                    binaryValue: { path: '', id: '', raw: '' },
+                  },
                 },
-                responseParams: mergedResponses,
+                responseParams: op.responseParams,
               },
               syncMeta: {
                 managed: true,
+                folderRole: '',
+                tagName: op.tag,
                 operationKey: op.operationKey,
                 lastOperationHash: op.operationHash,
                 lastSyncedSummary: op.summary,
@@ -857,6 +934,8 @@ export class ProjectSyncService {
                 lastSyncedRawJson: op.rawJson,
                 archived: false,
                 previousPid: '',
+                legacyCaseMigrated: true,
+                requestFields: op.requestFields,
                 lastSyncedAt: syncTimestamp,
               },
             },
@@ -877,8 +956,9 @@ export class ProjectSyncService {
         } else {
           updatedCount += 1;
           const details: string[] = [];
-          if (opChanged) details.push('契约结构更新');
-          if (hostChanged) details.push('BaseURL 更新');
+          if (opChanged) details.push('接口定义更新');
+          if (hostChanged) details.push('服务地址更新');
+          if (folderChanged) details.push(`分组变更至「${op.tag}」`);
           allChanges.push({
             action: 'updated',
             docId: existingDoc._id.toString(),
@@ -891,7 +971,7 @@ export class ProjectSyncService {
         }
       }
 
-      // 8. 归档代码中已移除的托管接口（绝不碰手工接口，绝不硬删）
+      // 8. 归档代码中已移除的托管接口（绝不碰手工接口，绝不硬删，保留调试用例关联）
       const missingManagedDocs = existingManagedDocs.filter(doc => {
         const key = doc.syncMeta?.operationKey;
         return Boolean(key && !incomingKeys.has(key) && !doc.syncMeta?.archived);
@@ -921,6 +1001,31 @@ export class ProjectSyncService {
             summary: doc.syncMeta?.lastSyncedSummary || '',
             detail: `移入归档目录「${lockedConfig.archiveFolderName || '已下线/待清理'}」`,
           });
+        }
+      }
+
+      // 8.5 自动软删清理已无任何子节点的空同步 Tag 目录（保留归档目录与手工目录）
+      const managedTagFolders = await this.docModel.find(
+        {
+          projectId,
+          isEnabled: true,
+          isFolder: true,
+          'syncMeta.managed': true,
+          'syncMeta.folderRole': 'tag',
+        },
+        { _id: 1 }
+      ).lean();
+      for (const folder of managedTagFolders) {
+        const hasChild = await this.docModel.exists({
+          projectId,
+          pid: folder._id.toString(),
+          isEnabled: true,
+        });
+        if (!hasChild) {
+          await this.docModel.updateOne(
+            { _id: folder._id, projectId },
+            { $set: { isEnabled: false } }
+          );
         }
       }
 
@@ -1070,6 +1175,8 @@ export class ProjectSyncService {
       },
       syncMeta: {
         managed: true,
+        folderRole: '',
+        tagName: op.tag,
         operationKey: op.operationKey,
         lastOperationHash: op.operationHash,
         lastSyncedSummary: op.summary,
@@ -1078,6 +1185,8 @@ export class ProjectSyncService {
         lastSyncedRawJson: op.rawJson,
         archived: false,
         previousPid: '',
+        legacyCaseMigrated: true,
+        requestFields: op.requestFields,
         lastSyncedAt: syncTimestamp,
       },
       envelopeMode: 'inherit',

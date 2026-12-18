@@ -15,8 +15,9 @@
         :default-expanded-keys="defaultExpandedKeys" 
         node-key="_id" 
         :empty-text="t('点击工具栏按钮新建接口或者鼠标右键新增')"
-        :draggable="enableDrag" 
-        :allow-drop="handleCheckNodeCouldDrop" 
+        :draggable="enableDrag"
+        :allow-drag="handleCheckNodeCouldDrag"
+        :allow-drop="handleCheckNodeCouldDrop"
         :filter-node-method="filterNode"
         data-testid="banner-doc-tree"
         @node-drop="handleNodeDropSuccess" 
@@ -26,7 +27,8 @@
             'select-node': selectNodes.find(v => v._id === scope.data._id),
             'active-node': activeNode && activeNode._id === scope.data._id,
             'cut-node': cutNodes.find(v => v._id === scope.data._id),
-            'readonly': scope.data.readonly
+            'managed-node': isManagedNode(scope.data),
+            'archived-node': isArchivedNode(scope.data)
           }" 
             :data-test-node-id="scope.data._id"
             :data-test-node-type="scope.data.type"
@@ -57,7 +59,19 @@
                 @blur="handleChangeNodeName($event, scope.data)"
                 @keydown.stop.enter="handleChangeNodeName($event, scope.data)"
               >
-              <div class="more" data-testid="banner-node-more-btn" @click.stop="handleShowContextmenu($event, scope.data)">
+              <span
+                v-if="isManagedNode(scope.data)"
+                class="managed-lock-icon"
+                :title="isArchivedNode(scope.data) ? t('自动同步（已归档，只读）') : t('自动同步（只读）')"
+              >
+                <Lock :size="12" />
+              </span>
+              <div
+                v-if="!isManagedNode(scope.data) || canEditProject"
+                class="more"
+                data-testid="banner-node-more-btn"
+                @click.stop="handleShowContextmenu($event, scope.data)"
+              >
                 <el-icon class="more-op" :title="t('更多操作')" :size="16">
                   <more-filled />
                 </el-icon>
@@ -130,7 +144,19 @@
                 class="folder-mock-indicator"
                 :title="t('此目录包含正在运行的Mock接口')"
               ></span>
-              <div class="more" data-testid="banner-node-more-btn" @click.stop="handleShowContextmenu($event, scope.data)">
+              <span
+                v-if="isManagedNode(scope.data)"
+                class="managed-lock-icon"
+                :title="t('自动同步目录（只读）')"
+              >
+                <Lock :size="12" />
+              </span>
+              <div
+                v-if="!isManagedNode(scope.data)"
+                class="more"
+                data-testid="banner-node-more-btn"
+                @click.stop="handleShowContextmenu($event, scope.data)"
+              >
                 <el-icon class="more-op" :title="t('更多操作')" :size="16">
                   <more-filled />
                 </el-icon>
@@ -219,40 +245,61 @@
       <!-- 单个节点操作 -->
       <SContextmenu v-if="showContextmenu && selectNodes.length <= 1" :left="contextmenuLeft"
         :top="contextmenuTop">
-        <template v-if="currentOperationalNode && currentOperationalNode.type === 'httpMock'">
-          <SContextmenuItem v-if="!isMockServerRunning" :label="t('启动mock')" @click="handleStartMockServer"></SContextmenuItem>
-          <SContextmenuItem v-else :label="t('停止mock')" @click="handleStopMockServer"></SContextmenuItem>
-          <SContextmenuItem type="divider"></SContextmenuItem>
+        <template v-if="currentOperationalNode && isManagedNode(currentOperationalNode)">
+          <template v-if="currentOperationalNode.type === 'folder'">
+            <SContextmenuItem :label="t('自动同步目录（只读）')" disabled></SContextmenuItem>
+          </template>
+          <template v-else>
+            <SContextmenuItem
+              v-if="canEditProject"
+              :label="t('复制为手工接口')"
+              @click="handleForkNode"
+            ></SContextmenuItem>
+            <SContextmenuItem
+              v-if="canEditProject"
+              :label="t('复制')"
+              hot-key="Ctrl + C"
+              @click="handleCopyNode"
+            ></SContextmenuItem>
+            <SContextmenuItem :label="t('自动同步接口（只读）')" disabled></SContextmenuItem>
+          </template>
         </template>
-        <SContextmenuItem v-show="!currentOperationalNode || currentOperationalNode?.type === 'folder'" :label="t('新建接口')"
-          @click="handleOpenAddFileDialog"></SContextmenuItem>
-        <SContextmenuItem v-show="!currentOperationalNode || currentOperationalNode?.type === 'folder'" :label="t('新建文件夹')"
-          @click="handleOpenAddFolderDialog"></SContextmenuItem>
-        <SContextmenuItem v-show="!currentOperationalNode || currentOperationalNode?.type === 'folder'" :label="t('设置公共请求头')"
-          @click="handleJumpToCommonHeader"></SContextmenuItem>
-        <!-- <SContextmenuItem v-show="!currentOperationalNode || currentOperationalNode?.type === 'folder'" :label="t('以模板新建')"></SContextmenuItem> -->
-        <SContextmenuItem v-show="currentOperationalNode && currentOperationalNode.type === 'folder'" type="divider">
-        </SContextmenuItem>
-        <SContextmenuItem v-show="currentOperationalNode" :label="t('剪切')" hot-key="Ctrl + X" @click="handleCutNode">
-        </SContextmenuItem>
-        <SContextmenuItem v-show="currentOperationalNode" :label="t('复制')" hot-key="Ctrl + C" @click="handleCopyNode">
-        </SContextmenuItem>
-        <SContextmenuItem v-show="currentOperationalNode && currentOperationalNode.type !== 'folder'" :label="t('生成副本')"
-          hot-key="Ctrl + V" @click="handleForkNode"></SContextmenuItem>
-        <SContextmenuItem v-show="!currentOperationalNode || currentOperationalNode?.type === 'folder'" :label="t('粘贴')"
-          hot-key="Ctrl + V" :disabled="!pasteValue" @click="handlePasteNode"></SContextmenuItem>
-        <SContextmenuItem v-show="currentOperationalNode" type="divider"></SContextmenuItem>
-        <SContextmenuItem v-show="currentOperationalNode && !currentOperationalNode.readonly" :label="t('重命名')"
-          hot-key="F2" @click="handleRenameNode"></SContextmenuItem>
-        <SContextmenuItem v-show="currentOperationalNode" :label="t('删除')" hot-key="Delete" @click="handleDeleteNodes">
-        </SContextmenuItem>
+        <template v-else>
+          <template v-if="currentOperationalNode && currentOperationalNode.type === 'httpMock'">
+            <SContextmenuItem v-if="!isMockServerRunning" :label="t('启动mock')" @click="handleStartMockServer"></SContextmenuItem>
+            <SContextmenuItem v-else :label="t('停止mock')" @click="handleStopMockServer"></SContextmenuItem>
+            <SContextmenuItem type="divider"></SContextmenuItem>
+          </template>
+          <SContextmenuItem v-show="!currentOperationalNode || currentOperationalNode?.type === 'folder'" :label="t('新建接口')"
+            @click="handleOpenAddFileDialog"></SContextmenuItem>
+          <SContextmenuItem v-show="!currentOperationalNode || currentOperationalNode?.type === 'folder'" :label="t('新建文件夹')"
+            @click="handleOpenAddFolderDialog"></SContextmenuItem>
+          <SContextmenuItem v-show="!currentOperationalNode || currentOperationalNode?.type === 'folder'" :label="t('设置公共请求头')"
+            @click="handleJumpToCommonHeader"></SContextmenuItem>
+          <SContextmenuItem v-show="currentOperationalNode && currentOperationalNode.type === 'folder'" type="divider">
+          </SContextmenuItem>
+          <SContextmenuItem v-show="currentOperationalNode" :label="t('剪切')" hot-key="Ctrl + X" @click="handleCutNode">
+          </SContextmenuItem>
+          <SContextmenuItem v-show="currentOperationalNode" :label="t('复制')" hot-key="Ctrl + C" @click="handleCopyNode">
+          </SContextmenuItem>
+          <SContextmenuItem v-show="currentOperationalNode && currentOperationalNode.type !== 'folder'" :label="t('生成副本')"
+            hot-key="Ctrl + V" @click="handleForkNode"></SContextmenuItem>
+          <SContextmenuItem v-show="!currentOperationalNode || currentOperationalNode?.type === 'folder'" :label="t('粘贴')"
+            hot-key="Ctrl + V" :disabled="!pasteValue" @click="handlePasteNode"></SContextmenuItem>
+          <SContextmenuItem v-show="currentOperationalNode" type="divider"></SContextmenuItem>
+          <SContextmenuItem v-show="currentOperationalNode && !currentOperationalNode.readonly" :label="t('重命名')"
+            hot-key="F2" @click="handleRenameNode"></SContextmenuItem>
+          <SContextmenuItem v-show="currentOperationalNode" :label="t('删除')" hot-key="Delete" @click="handleDeleteNodes">
+          </SContextmenuItem>
+        </template>
       </SContextmenu>
       <!-- 多个节点操作 -->
       <SContextmenu v-if="showContextmenu && selectNodes.length > 1" :left="contextmenuLeft"
         :top="contextmenuTop">
-        <SContextmenuItem :label="t('批量剪切')" hot-key="Ctrl + X" @click="handleCutNode"></SContextmenuItem>
+        <SContextmenuItem v-if="!hasManagedInSelection" :label="t('批量剪切')" hot-key="Ctrl + X" @click="handleCutNode"></SContextmenuItem>
         <SContextmenuItem :label="t('批量复制')" hot-key="Ctrl + C" @click="handleCopyNode"></SContextmenuItem>
-        <SContextmenuItem :label="t('批量删除')" hot-key="Delete" @click="handleDeleteNodes"></SContextmenuItem>
+        <SContextmenuItem v-if="!hasManagedInSelection" :label="t('批量删除')" hot-key="Delete" @click="handleDeleteNodes"></SContextmenuItem>
+        <SContextmenuItem v-if="hasManagedInSelection" :label="t('所选含只读节点，不可剪切或删除')" disabled></SContextmenuItem>
       </SContextmenu>
     </teleport>
   </SResizeX>
@@ -266,7 +313,7 @@
 import { computed, ref, Ref, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { storeToRefs } from 'pinia'
 import { MoreFilled } from '@element-plus/icons-vue'
-import { Radio } from 'lucide-vue-next'
+import { Lock, Radio } from 'lucide-vue-next'
 import type { ApidocBanner } from '@src/types'
 import { router } from '@/router/index'
 import { useI18n } from 'vue-i18n'
@@ -288,6 +335,7 @@ import type { TreeNodeOptions } from 'element-plus/es/components/tree/src/tree.t
 import { requestMethods } from '@/data/data'
 import { useBanner } from '@/store/projectWorkbench/bannerStore'
 import { useProjectNav } from '@/store/projectWorkbench/projectNavStore'
+import { useProjectWorkbench } from '@/store/projectWorkbench/projectWorkbenchStore'
 import { useHttpMockNode } from '@/store/httpMockNode/httpMockNodeStore'
 import { IPC_EVENTS } from '@src/types/ipc'
 import { getAllAncestorIds, findNodeById, eventEmitter } from '@/helper'
@@ -325,7 +373,18 @@ const showMoreNodeInfo = ref(false); //banner是否显示更多内容
 const enableDrag = ref(true);//是否允许拖拽
 const bannerStore = useBanner();
 const projectNavStore = useProjectNav();
+const projectWorkbenchStore = useProjectWorkbench();
 const httpMockNodeStore = useHttpMockNode();
+const canEditProject = computed(() => projectWorkbenchStore.canEdit);
+const isManagedNode = (node?: ApidocBanner | null): boolean => {
+  if (!node) return false;
+  return Boolean((node as { isManaged?: boolean }).isManaged);
+};
+const isArchivedNode = (node?: ApidocBanner | null): boolean => {
+  if (!node) return false;
+  return Boolean((node as { isArchived?: boolean }).isArchived || (node as { isArchiveFolder?: boolean }).isArchiveFolder);
+};
+const hasManagedInSelection = computed(() => selectNodes.value.some(node => isManagedNode(node)));
 const { bannerLoading: loading, defaultExpandedKeys, foldersWithRunningMock } = storeToRefs(bannerStore)
 const { getBannerData } = useBannerData();
 const isMockServerRunning = ref(false)
@@ -647,12 +706,31 @@ const handlePasteNode = async () => {
     })
   } catch{}
 }
-//判断是否允许拖拽节点
+//判断是否允许拖起节点
+const handleCheckNodeCouldDrag = (draggingNode: any) => {
+  const draggingData = draggingNode?.data as ApidocBanner | undefined;
+  if (!draggingData || isManagedNode(draggingData)) {
+    return false;
+  }
+  return true;
+}
+//判断是否允许拖拽放置节点
 const handleCheckNodeCouldDrop = (draggingNode: any, dropNode: any, type: 'inner' | 'prev' | 'next') => {
   const draggingData = draggingNode.data as ApidocBanner;
   const dropData = dropNode.data as ApidocBanner;
   const nextSiblingData = dropNode.nextSibling?.data as ApidocBanner;
-  
+  const dropParentData = dropNode.parent?.data as ApidocBanner | undefined;
+
+  if (isManagedNode(draggingData)) {
+    return false;
+  }
+  if (type === 'inner' && isManagedNode(dropData)) {
+    return false;
+  }
+  if ((type === 'prev' || type === 'next') && dropParentData && isManagedNode(dropParentData)) {
+    return false;
+  }
+
   if (draggingData.type !== 'folder' && nextSiblingData?.type === 'folder' && (type === 'prev' || type === 'next')) { //不允许文件后面是文件夹
     return false;
   }
@@ -790,15 +868,19 @@ const handleNodeKeydown = (e: KeyboardEvent) => {
   if (e.code === 'ControlLeft' || e.code === 'ControlRight') {
     pressCtrl.value = true;
   }
-  if (e.code === 'F2' && !currentOperationalNode.value?.readonly) {
+  if (e.code === 'F2' && !currentOperationalNode.value?.readonly && !isManagedNode(currentOperationalNode.value)) {
     e.preventDefault();
     handleRenameNode()
   } else if (!editNode.value && e.key === 'Delete') {
     e.preventDefault();
-    handleDeleteNodes();
+    if (!hasManagedInSelection.value) {
+      handleDeleteNodes();
+    }
   } else if (!editNode.value && e.ctrlKey && (e.key === 'D' || e.key === 'd')) {
     e.preventDefault();
-    handleDeleteNodes();
+    if (!hasManagedInSelection.value) {
+      handleDeleteNodes();
+    }
   } else if (!editNode.value && e.ctrlKey && (e.key === 'C' || e.key === 'c')) {
     e.preventDefault();
     handleCopyNode();
@@ -806,12 +888,14 @@ const handleNodeKeydown = (e: KeyboardEvent) => {
     e.preventDefault();
     if (currentOperationalNode.value && currentOperationalNode.value.type !== 'folder') {
       handleForkNode();
-    } else {
+    } else if (!isManagedNode(currentOperationalNode.value)) {
       handlePasteNode();
     }
   } else if (!editNode.value && e.ctrlKey && (e.key === 'X' || e.key === 'x')) {
     e.preventDefault();
-    handleCutNode();
+    if (!hasManagedInSelection.value) {
+      handleCutNode();
+    }
   }
 }
 //改变项目
@@ -1097,6 +1181,20 @@ onUnmounted(() => {
       .folder-icon {
         color: var(--text-disabled) !important;
       }
+    }
+
+    .managed-lock-icon {
+      display: inline-flex;
+      align-items: center;
+      color: var(--text-tertiary);
+      margin-left: 4px;
+      margin-right: 4px;
+      flex-shrink: 0;
+      opacity: 0.75;
+    }
+
+    &.archived-node {
+      opacity: 0.62;
     }
 
     &.readonly {

@@ -408,7 +408,7 @@ export class ProjectService {
    */
   async getProjectFullInfoById(params: GetProjectFullInfoByIdDto) {
     const { _id } = params;
-    await this.commonControl.checkDocOperationPermissions(_id, 'readOnly');
+    const { permission } = await this.commonControl.checkDocOperationPermissions(_id, 'readOnly');
     const mindParams = await this.docMindParamsService.geMindParams({ projectId: _id });
     const hosts = await this.docPrefixService.getDocPrefixEnum({ projectId: _id });
     const variables = await this.projectVariableService.getProjectVariableEnum({ projectId: _id });
@@ -427,6 +427,7 @@ export class ProjectService {
       mindParams,
       projectName: projectInfo.projectName,
       _id: projectInfo._id,
+      permission,
       hosts,
       variables,
       rules,

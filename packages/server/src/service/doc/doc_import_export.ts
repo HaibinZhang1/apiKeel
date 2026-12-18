@@ -1192,13 +1192,18 @@ export class DocImportAndExportService {
       }
     }
     if (targetFolderId) {
-      const targetExists = Types.ObjectId.isValid(targetFolderId) && await this.docModel.exists({
-        _id: targetFolderId,
-        projectId,
-        isFolder: true,
-        isEnabled: true,
-      });
-      if (!targetExists) return throwError(1001, invalidTargetMessage);
+      const targetFolder = Types.ObjectId.isValid(targetFolderId)
+        ? await this.docModel.findOne({
+          _id: targetFolderId,
+          projectId,
+          isFolder: true,
+          isEnabled: true,
+        }, { 'syncMeta.managed': 1 }).lean()
+        : null;
+      if (!targetFolder) return throwError(1001, invalidTargetMessage);
+      if (targetFolder.syncMeta?.managed) {
+        return throwError(4003, '自动同步目录为只读，不允许导入至该目录');
+      }
     }
 
     const importUserName = this.ctx.tokenInfo?.loginName || 'imported';
@@ -1211,8 +1216,10 @@ export class DocImportAndExportService {
       if (!isFolder && docInfo.item) {
         docInfo.item.method = (docInfo.item.method?.toUpperCase() as RequestMethod) || 'GET';
       }
+      const sanitizedDocInfo = { ...docInfo } as Record<string, any>;
+      delete sanitizedDocInfo.syncMeta;
       return {
-        ...docInfo,
+        ...sanitizedDocInfo,
         _id: id,
         pid: idMapping.get(docInfo.pid) ?? targetFolderId ?? docInfo.pid,
         projectId,
@@ -1234,7 +1241,7 @@ export class DocImportAndExportService {
     let replacedHostIds: Types.ObjectId[] = [];
     if (cover) {
       if (targetFolderId) {
-        const projectDocs = await this.docModel.find({ projectId }, { pid: 1, isEnabled: 1 }).lean();
+        const projectDocs = await this.docModel.find({ projectId }, { pid: 1, isEnabled: 1, 'syncMeta.managed': 1 }).lean();
         const childrenByPid = new Map<string, typeof projectDocs>();
         for (const doc of projectDocs) {
           const children = childrenByPid.get(doc.pid) ?? [];
@@ -1247,12 +1254,12 @@ export class DocImportAndExportService {
             const childId = child._id.toString();
             if (subtreeIds.has(childId)) continue;
             subtreeIds.add(childId);
-            if (child.isEnabled) replacedDocIds.push(child._id);
+            if (child.isEnabled && !child.syncMeta?.managed) replacedDocIds.push(child._id);
           }
         }
       } else {
         const [projectDocs, projectHosts] = await Promise.all([
-          this.docModel.find(activeProjectRecords, { _id: 1 }).lean(),
+          this.docModel.find({ ...activeProjectRecords, 'syncMeta.managed': { $ne: true } }, { _id: 1 }).lean(),
           this.docPrefixModel.find(activeProjectRecords, { _id: 1 }).lean(),
         ]);
         replacedDocIds = projectDocs.map(doc => doc._id);

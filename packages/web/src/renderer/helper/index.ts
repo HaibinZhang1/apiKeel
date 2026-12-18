@@ -55,6 +55,7 @@ const emitter = mitt<{
   'banner:contextmenu:open': void;
   'nav:contextmenu:open': void;
   'mock/server/statusChanged': { nodeId: string; status: 'running' | 'stopped' };
+  'syncedHttpNode/saveActiveCase': void;
 }>()
 
 export const eventEmitter = emitter;

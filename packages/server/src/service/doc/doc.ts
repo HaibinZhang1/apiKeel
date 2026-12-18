@@ -37,6 +37,29 @@ export class DocService {
     commonControl: CommonController
   @Inject()
     ctx: Context & { tokenInfo: LoginTokenInfo };
+
+  private async assertParentNotManagedFolder(projectId: string, pid?: string) {
+    if (!pid || !Types.ObjectId.isValid(pid)) {
+      return;
+    }
+    const parentDoc = await this.docModel.findOne({ _id: pid, projectId, isEnabled: true }, { 'syncMeta.managed': 1 }).lean();
+    if (parentDoc?.syncMeta?.managed) {
+      throwError(4003, '自动同步目录为只读，不支持在其中新建、拖入或粘贴内容');
+    }
+  }
+
+  private async assertNotManagedNode(projectId: string, docId: string, actionLabel = '修改') {
+    if (!docId || !Types.ObjectId.isValid(docId)) {
+      return null;
+    }
+    const targetDoc = await this.docModel.findOne({ _id: docId, projectId }, { info: 1, isFolder: 1, 'syncMeta.managed': 1 }).lean();
+    if (targetDoc?.syncMeta?.managed) {
+      const targetKind = targetDoc.isFolder ? '目录' : '接口文档';
+      throwError(4003, `自动同步${targetKind}为只读，不允许${actionLabel}`);
+    }
+    return targetDoc;
+  }
+
   /**
    * 新增空白文档
    */
@@ -45,9 +68,12 @@ export class DocService {
     const userInfo = this.ctx.tokenInfo;
     await this.commonControl.checkDocOperationPermissions(projectId);
     if (pid) { //不允许在非folder类型文档下面插入文档
-      const parentDoc = await this.docModel.findOne({ _id: pid });
-      if (parentDoc.info.type !== 'folder') {
+      const parentDoc = await this.docModel.findOne({ _id: pid, projectId, isEnabled: true });
+      if (!parentDoc || parentDoc.info.type !== 'folder') {
         throwError(4001, '操作不被允许，文件下面不允许嵌套文件夹')
+      }
+      if (parentDoc.syncMeta?.managed) {
+        throwError(4003, '自动同步目录为只读，不允许在其中新建文档或子目录');
       }
     }
     
@@ -319,24 +345,40 @@ export class DocService {
     }
   }
   /**
-   * 生成文档副本
+   * 生成文档副本（自动同步接口允许复制为手工可编辑接口，并剥离同步元数据后落到根目录）
    */
   async generateDocCopy(params: GenerateDocCopyDto) {
     const { _id, projectId } = params;
     await this.commonControl.checkDocOperationPermissions(projectId);
-    const doc = await this.docModel.findOne({ _id }).lean();
+    const doc = await this.docModel.findOne({ _id, projectId }).lean();
     if (!doc) {
       throwError(4001, '文档不存在');
     }
-    const copyDoc = {
+    if (doc.isFolder && doc.syncMeta?.managed) {
+      throwError(4003, '自动同步目录为只读，不允许复制');
+    }
+    let targetPid = doc.pid || '';
+    if (doc.syncMeta?.managed) {
+      targetPid = '';
+    } else if (targetPid && Types.ObjectId.isValid(targetPid)) {
+      const parent = await this.docModel.findOne({ _id: targetPid, projectId, isEnabled: true }, { 'syncMeta.managed': 1 }).lean();
+      if (parent?.syncMeta?.managed) {
+        targetPid = '';
+      }
+    }
+    const rawCopyName = `副本-${doc.info.name}`;
+    const copyName = rawCopyName.length > 100 ? rawCopyName.slice(0, 100) : rawCopyName;
+    const copyDoc: Record<string, any> = {
       ...doc,
       _id: new Types.ObjectId(),
-      sort: (doc.sort || Date.now()) + 1,
+      pid: targetPid,
+      sort: doc.syncMeta?.managed ? Date.now() : (doc.sort || Date.now()) + 1,
       info: {
         ...doc.info,
-        name: `副本-${doc.info.name}`,
-      }
+        name: copyName,
+      },
     };
+    delete copyDoc.syncMeta;
     if (copyDoc.info.type === 'http' && copyDoc.item?.method) {
       copyDoc.item.method = copyDoc.item.method.toUpperCase() as RequestMethod;
     }
@@ -388,12 +430,13 @@ export class DocService {
     };
   }
   /**
-   * 粘贴文档
+   * 粘贴文档（禁止粘贴至自动同步目录；粘贴副本自动剥离同步元数据，变为手工接口）
    */
   async pasteDocs(params: PasteDocsDto) {
     const { projectId, docs, mountedId = '', fromProjectId } = params;
     await this.commonControl.checkDocOperationPermissions(projectId);
-    await this.commonControl.checkDocOperationPermissions(fromProjectId);
+    await this.commonControl.checkDocOperationPermissions(fromProjectId, 'readOnly');
+    await this.assertParentNotManagedFolder(projectId, mountedId);
     const docIds = docs.map(v => v._id);
     const matchedDocs = await this.docModel.find({ projectId: fromProjectId, _id: { $in: docIds } }).lean();
     const idMap: {
@@ -429,6 +472,7 @@ export class DocService {
       docInfo._id = new Types.ObjectId(newId);
       docInfo.projectId = projectId;
       docInfo.sort = Date.now();
+      delete docInfo.syncMeta;
     })
     await this.docModel.insertMany(matchedDocs);
     return idMap;
@@ -439,6 +483,7 @@ export class DocService {
   async changeDocPosition(params: ChangeDocPositionDto) {
     const { _id, pid, sort, projectId } = params;
     await this.commonControl.checkDocOperationPermissions(projectId);
+    await this.assertNotManagedNode(projectId, _id, '调整目录位置');
     const updateDoc = { $set: {
       pid: '',
       sort: 0
@@ -448,13 +493,16 @@ export class DocService {
     updateDoc.$set.pid = pid;
     updateDoc.$set.sort = sort;
     if (pid) {
-      parentDoc = await this.docModel.findById({ _id: pid });
-      isFolder = parentDoc.isFolder;
+      parentDoc = await this.docModel.findOne({ _id: pid, projectId, isEnabled: true });
+      isFolder = parentDoc?.isFolder;
+      if (parentDoc?.syncMeta?.managed) {
+        throwError(4003, '自动同步目录为只读，不允许向其中拖入节点');
+      }
     }
     if (parentDoc && !isFolder) {
       throwError(4001, '操作不被允许，pid对应的父元素不是文件夹')
     }
-    await this.docModel.findByIdAndUpdate({ _id }, updateDoc);
+    await this.docModel.findOneAndUpdate({ _id, projectId }, updateDoc);
     return;
   }
   /**
@@ -463,7 +511,8 @@ export class DocService {
   async changeDocBaseInfo(params: ChangeDocBaseInfoDto) {
     const { _id, name, projectId } = params;
     await this.commonControl.checkDocOperationPermissions(projectId);
-    await this.docModel.findByIdAndUpdate({ _id }, { $set: { 'info.name': name }});
+    await this.assertNotManagedNode(projectId, _id, '重命名');
+    await this.docModel.findOneAndUpdate({ _id, projectId }, { $set: { 'info.name': name }});
     return { _id };
   }
   /**
@@ -475,9 +524,12 @@ export class DocService {
     const { tokenInfo } = this.ctx;
     
     // 先获取文档类型
-    const doc = await this.docModel.findById({ _id }).lean();
+    const doc = await this.docModel.findOne({ _id, projectId }).lean();
     if (!doc) {
       throwError(4001, '文档不存在');
+    }
+    if (doc.syncMeta?.managed) {
+      throwError(4003, '自动同步接口文档为只读，请前往「调试」页维护调试用例');
     }
     
     const docType = info?.type || doc.info?.type;
@@ -533,8 +585,10 @@ export class DocService {
   async createDoc(params: CreateDocDto) {
     const { docInfo } = params;
     await this.commonControl.checkDocOperationPermissions(docInfo.projectId);
+    await this.assertParentNotManagedFolder(docInfo.projectId, docInfo.pid);
     const _id = new Types.ObjectId().toString();
-    docInfo._id = _id
+    docInfo._id = _id;
+    delete (docInfo as Record<string, any>).syncMeta;
     const result = await this.docModel.create(docInfo);
     return result._id;
   }
@@ -643,14 +697,18 @@ export class DocService {
     if (result.syncMeta) {
       result.syncMeta = {
         managed: Boolean(result.syncMeta.managed),
+        folderRole: result.syncMeta.folderRole || '',
+        tagName: result.syncMeta.tagName || '',
         operationKey: result.syncMeta.operationKey || '',
-        lastOperationHash: '',
+        lastOperationHash: result.syncMeta.lastOperationHash || '',
         lastSyncedSummary: result.syncMeta.lastSyncedSummary || '',
         lastSyncedDescription: '',
         lastSyncedFolderId: '',
         lastSyncedRawJson: '',
         archived: Boolean(result.syncMeta.archived),
         previousPid: '',
+        legacyCaseMigrated: Boolean(result.syncMeta.legacyCaseMigrated),
+        requestFields: Array.isArray(result.syncMeta.requestFields) ? result.syncMeta.requestFields : [],
         archivedAt: result.syncMeta.archivedAt,
         lastSyncedAt: result.syncMeta.lastSyncedAt,
       };
@@ -659,11 +717,59 @@ export class DocService {
     return result;
   }
   /**
-   * 删除文档
+   * 删除文档（禁止删除任何自动同步托管接口/目录及其祖先目录）
    */
   async deleteDoc(params: DeleteDocDto) {
     const { ids, projectId } = params;
     const { tokenInfo } = this.ctx;
+    await this.commonControl.checkDocOperationPermissions(projectId);
+
+    const idList = Array.isArray(ids) ? ids : (typeof ids === 'string' ? [ids] : []);
+    const validIds = idList.filter((id): id is string => typeof id === 'string' && Types.ObjectId.isValid(id));
+    if (validIds.length > 0) {
+      const directManaged = await this.docModel.exists({
+        projectId,
+        _id: { $in: validIds },
+        'syncMeta.managed': true,
+      });
+      if (directManaged) {
+        throwError(4003, '包含自动同步只读节点，不允许删除');
+      }
+
+      // 若待删除列表中含目录，检查其子孙节点是否包含托管节点
+      const folderTargets = await this.docModel.find(
+        { projectId, _id: { $in: validIds }, isFolder: true, isEnabled: true },
+        { _id: 1 }
+      ).lean();
+      if (folderTargets.length > 0) {
+        const allProjectDocs = await this.docModel.find(
+          { projectId, isEnabled: true },
+          { _id: 1, pid: 1, 'syncMeta.managed': 1 }
+        ).lean();
+        const childrenByPid = new Map<string, typeof allProjectDocs>();
+        for (const item of allProjectDocs) {
+          const list = childrenByPid.get(item.pid || '') || [];
+          list.push(item);
+          childrenByPid.set(item.pid || '', list);
+        }
+        const queue = folderTargets.map(f => f._id.toString());
+        const visited = new Set(queue);
+        while (queue.length > 0) {
+          const curPid = queue.shift()!;
+          for (const child of childrenByPid.get(curPid) || []) {
+            if (child.syncMeta?.managed) {
+              throwError(4003, '该目录下包含自动同步只读节点，不允许删除');
+            }
+            const cid = child._id.toString();
+            if (!visited.has(cid)) {
+              visited.add(cid);
+              queue.push(cid);
+            }
+          }
+        }
+      }
+    }
+
     const result = await this.docModel.updateMany({
       projectId,
       _id: { $in: ids }
@@ -711,6 +817,7 @@ export class DocService {
       'websocketMockItem.requestCondition': 1,
       'syncMeta.managed': 1,
       'syncMeta.archived': 1,
+      'syncMeta.folderRole': 1,
       isFolder: 1,
       sort: 1,
       updatedAt: 1,
@@ -719,6 +826,7 @@ export class DocService {
       sort: 1
     }).lean();
     const pickedData =  docsInfo.map(val => {
+      const isManaged = Boolean(val.syncMeta?.managed);
       const baseData = {
         _id: val._id,
         pid: val.pid,
@@ -728,11 +836,16 @@ export class DocService {
         maintainer: val.info.maintainer,
         updatedAt: val.updatedAt,
         isFolder: val.isFolder,
+        readonly: isManaged,
+        isManaged,
         children: [],
       };
       // 文件夹
       if (val.isFolder) {
-        return baseData;
+        return {
+          ...baseData,
+          isArchiveFolder: val.syncMeta?.folderRole === 'archive',
+        };
       }
       // WebSocket 节点
       if (val.info.type === 'websocket') {

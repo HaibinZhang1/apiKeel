@@ -15,7 +15,7 @@ export class ProjectCommonHeaderController {
   @Get('/project/common_header_by_id')
   async getProjectCommonHeaderById(@Query() params: GetProjectCommonHeaderByIdDto) {
     const { projectId } = params;
-    await this.commonControl.checkDocOperationPermissions(projectId);
+    await this.commonControl.checkDocOperationPermissions(projectId, 'readOnly');
     const data = await this.projectCommonHeaderService.getProjectCommonHeaderById(params);
     return data;
   }
@@ -35,7 +35,7 @@ export class ProjectCommonHeaderController {
   @Get('/project/common_headers')
   async getProjectCommonHeaders(@Query() params: GetProjectCommonHeadersDto) {
     const { projectId } = params;
-    await this.commonControl.checkDocOperationPermissions(projectId);
+    await this.commonControl.checkDocOperationPermissions(projectId, 'readOnly');
     const data = await this.projectCommonHeaderService.getProjectCommonHeaders(params);
     return data;
   }
@@ -45,7 +45,7 @@ export class ProjectCommonHeaderController {
   @Get('/project/global_common_headers')
   async getGlobalProjectCommonHeaders(@Query() params: GetGlobalProjectCommonHeadersDto) {
     const { projectId } = params;
-    await this.commonControl.checkDocOperationPermissions(projectId);
+    await this.commonControl.checkDocOperationPermissions(projectId, 'readOnly');
     const data = await this.projectCommonHeaderService.getGlobalProjectCommonHeaders(params);
     return data;
   }

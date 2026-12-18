@@ -27,6 +27,54 @@ import type {
 |--------------------------------------------------------------------------
 */
 
+export type DocSchemaField = {
+  path: string;
+  type: string;
+  required: boolean;
+  description: string;
+  example: string;
+};
+
+export type DocDebugCaseResponseExample = {
+  statusCode: number;
+  contentType: string;
+  body: string;
+  savedAt?: string;
+};
+
+export type DocDebugCaseItem = {
+  paths: ApidocProperty<'string'>[];
+  queryParams: ApidocProperty<'string'>[];
+  headers: ApidocProperty<'string'>[];
+  contentType: HttpNodeContentType;
+  requestBody: HttpNodeBodyParams;
+};
+
+export type DocDebugCase = {
+  _id: string;
+  projectId: string;
+  docId: string;
+  operationKey: string;
+  name: string;
+  description: string;
+  sort: number;
+  baseContractHash: string;
+  ignoredContractHash: string;
+  envelopeMode: 'inherit' | 'disabled';
+  item: DocDebugCaseItem;
+  preRequest: {
+    raw: string;
+  };
+  afterRequest: {
+    raw: string;
+  };
+  responseExample?: DocDebugCaseResponseExample | null;
+  creator: string;
+  maintainer: string;
+  createdAt?: string;
+  updatedAt?: string;
+};
+
 export type ApiNode = HttpNode | WebSocketNode | HttpMockNode | FolderNode | WebSocketMockNode;
 export type HttpNode = {
   /**
@@ -108,18 +156,23 @@ export type HttpNode = {
     raw: string;
   };
   /**
-   * OpenAPI 自动同步元数据（轻量只读展示与场景码占位符使用）
+   * OpenAPI 自动同步元数据（只读展示、版本比对与场景码占位符使用）
    */
   syncMeta?: {
     managed?: boolean;
+    folderRole?: '' | 'tag' | 'archive';
+    tagName?: string;
     operationKey?: string;
+    lastOperationHash?: string;
     lastSyncedSummary?: string;
     archived?: boolean;
+    legacyCaseMigrated?: boolean;
+    requestFields?: DocSchemaField[];
     archivedAt?: string;
     lastSyncedAt?: string;
   };
   /**
-   * 单接口三层报文加壳开关
+   * 单接口公共报文封装开关
    */
   envelopeMode?: 'inherit' | 'disabled';
   /**

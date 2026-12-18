@@ -108,6 +108,56 @@ const INITIAL_SERVER_ROUTES = [
     name: '获取OpenAPI同步日志',
     path: '/api/project/sync/logs',
   },
+  // 调试用例与响应示例
+  {
+    _id: '6f1e85a991093c38a013c601',
+    groupName: 'api文档-调试用例',
+    method: 'get',
+    name: '获取接口调试用例列表',
+    path: '/api/project/debug_case/list',
+  },
+  {
+    _id: '6f1e85a991093c38a013c602',
+    groupName: 'api文档-调试用例',
+    method: 'post',
+    name: '新建接口调试用例',
+    path: '/api/project/debug_case',
+  },
+  {
+    _id: '6f1e85a991093c38a013c603',
+    groupName: 'api文档-调试用例',
+    method: 'put',
+    name: '更新接口调试用例',
+    path: '/api/project/debug_case',
+  },
+  {
+    _id: '6f1e85a991093c38a013c604',
+    groupName: 'api文档-调试用例',
+    method: 'delete',
+    name: '删除接口调试用例',
+    path: '/api/project/debug_case',
+  },
+  {
+    _id: '6f1e85a991093c38a013c605',
+    groupName: 'api文档-调试用例',
+    method: 'post',
+    name: '保存调试用例响应示例',
+    path: '/api/project/debug_case/save_response',
+  },
+  {
+    _id: '6f1e85a991093c38a013c606',
+    groupName: 'api文档-调试用例',
+    method: 'post',
+    name: '同步调试用例字段',
+    path: '/api/project/debug_case/sync_fields',
+  },
+  {
+    _id: '6f1e85a991093c38a013c607',
+    groupName: 'api文档-调试用例',
+    method: 'post',
+    name: '忽略接口更新提醒',
+    path: '/api/project/debug_case/ignore_update',
+  },
   //组相关
   {
     _id: '67bd4893d9884f97a42861ff',
@@ -1167,6 +1217,13 @@ export async function initRoles(roleModel: ReturnModelType<typeof Role>) {
     '6f1e85a991093c38a013c503',
     '6f1e85a991093c38a013c504',
     '6f1e85a991093c38a013c505',
+    '6f1e85a991093c38a013c601',
+    '6f1e85a991093c38a013c602',
+    '6f1e85a991093c38a013c603',
+    '6f1e85a991093c38a013c604',
+    '6f1e85a991093c38a013c605',
+    '6f1e85a991093c38a013c606',
+    '6f1e85a991093c38a013c607',
   ];
   await Promise.all(
     roleIds.map(roleId => roleModel.updateOne(

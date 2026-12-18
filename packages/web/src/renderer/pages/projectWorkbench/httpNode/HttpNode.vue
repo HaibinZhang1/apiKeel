@@ -1,25 +1,32 @@
 <template>
-  <div v-loading="loading" class="apidoc" :class="{ vertical: layout === 'vertical' }">
-    <div class="request-layout" :class="{ vertical: layout === 'vertical' }">
-      <SOperation></SOperation>
-      <SParams></SParams>
-    </div>
-    <SResizeY v-if="layout === 'vertical'" class="y-bar" :min="100" :max="750" :height="responseHeight" :default-height="350" name="response-y" tabindex="1"
-      @dragStart="isVerticalDrag = true" @dragEnd="isVerticalDrag = false" @heightChange="handleResponseHeightChange">
-      <SResponse></SResponse>
-    </SResizeY>
-    <SResizeX 
-      v-if="layout === 'horizontal'" 
-      :min="500" 
-      :max="750"
-      :width="500" 
-      name="response" 
-      bar-left
-      class="response-layout" 
-      tabindex="1"
-    >
-      <SResponse></SResponse>
-    </SResizeX>
+  <div v-loading="loading" class="apidoc" :class="{ vertical: !isManagedDoc && layout === 'vertical' }">
+    <SyncedHttpNode
+      v-if="isManagedDoc"
+      :project-id="projectId"
+      :doc="httpNodeStore.httpNodeInfo"
+    />
+    <template v-else>
+      <div class="request-layout" :class="{ vertical: layout === 'vertical' }">
+        <SOperation></SOperation>
+        <SParams></SParams>
+      </div>
+      <SResizeY v-if="layout === 'vertical'" class="y-bar" :min="100" :max="750" :height="responseHeight" :default-height="350" name="response-y" tabindex="1"
+        @dragStart="isVerticalDrag = true" @dragEnd="isVerticalDrag = false" @heightChange="handleResponseHeightChange">
+        <SResponse></SResponse>
+      </SResizeY>
+      <SResizeX 
+        v-if="layout === 'horizontal'" 
+        :min="500" 
+        :max="750"
+        :width="500" 
+        name="response" 
+        bar-left
+        class="response-layout" 
+        tabindex="1"
+      >
+        <SResponse></SResponse>
+      </SResizeX>
+    </template>
   </div>
 </template>
 
@@ -31,6 +38,7 @@ import { httpResponseCache } from '@/cache/httpNode/httpResponseCache'
 import SOperation from './operation/Operation.vue'
 import SParams from './params/Params.vue'
 import SResponse from './responseView/ResponseView.vue'
+import SyncedHttpNode from './synced/SyncedHttpNode.vue'
 import { computed, ref, watch, onMounted } from 'vue'
 import { useProjectNav } from '@/store/projectWorkbench/projectNavStore'
 import { useProjectWorkbench } from '@/store/projectWorkbench/projectWorkbenchStore'
@@ -55,6 +63,8 @@ const currentSelectNav = computed(() => {
   return selectedNav;
 });
 const loading = computed(() => httpNodeStore.httpContentLoading);
+const projectId = computed(() => (route.query.id as string) || '');
+const isManagedDoc = computed(() => Boolean(httpNodeStore.httpNodeInfo.syncMeta?.managed));
 const layout = computed(() => projectWorkbenchStore.layout);
 const responseHeight = computed(() => projectWorkbenchStore.responseHeight);
 

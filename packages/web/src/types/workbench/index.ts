@@ -20,6 +20,8 @@ export type ApidocBannerOfHttpNode = {
   method: Method;
   url: string;
   readonly: boolean;
+  isManaged?: boolean;
+  isArchived?: boolean;
   children: ApidocBanner[];
 }
 
@@ -70,6 +72,8 @@ export type ApidocBannerOfFolderNode = {
     description: string;
   }[];
   readonly: boolean;
+  isManaged?: boolean;
+  isArchiveFolder?: boolean;
   children: ApidocBanner[];
 }
 

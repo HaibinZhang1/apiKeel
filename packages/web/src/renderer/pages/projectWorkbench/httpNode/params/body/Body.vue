@@ -15,18 +15,18 @@
         </div>
       </div>
       <div v-if="showEnvelopeBanner" class="envelope-banner">
-        <el-tag
-          size="small"
-          :type="isEnvelopeDisabledForNode ? 'info' : 'success'"
-          effect="light"
+        <el-tooltip
+          :content="t('开启后发送时自动按项目模板将当前内容封装至 {field} 字段；取消则直接发送原始内容', { field: envelopeBodyField })"
+          placement="top"
         >
-          {{ isEnvelopeDisabledForNode
-            ? t('本接口已跳过三层加壳')
-            : t('自动加壳：发送时包入 {field}', { field: envelopeBodyField }) }}
-        </el-tag>
-        <el-button link type="primary" size="small" @click="toggleNodeEnvelopeMode">
-          {{ isEnvelopeDisabledForNode ? t('恢复加壳') : t('本接口跳过') }}
-        </el-button>
+          <el-checkbox
+            :model-value="!isEnvelopeDisabledForNode"
+            size="small"
+            @update:model-value="handleEnvelopeCheckboxChange"
+          >
+            {{ t('报文封装') }} ({{ envelopeBodyField }})
+          </el-checkbox>
+        </el-tooltip>
       </div>
     </div>
     <div v-if="bodyType === 'json' || bodyType === 'formdata' || bodyType === 'urlencoded'" class="params-wrap" @click="handleFocus">
@@ -254,8 +254,8 @@ const showEnvelopeBanner = computed(() => {
   return onlyMethods.includes(method) && (bodyType.value === 'json' || bodyType.value === 'none')
 })
 const isEnvelopeDisabledForNode = computed(() => httpNodeStore.httpNodeInfo.envelopeMode === 'disabled')
-const toggleNodeEnvelopeMode = () => {
-  httpNodeStore.changeEnvelopeMode(isEnvelopeDisabledForNode.value ? 'inherit' : 'disabled')
+const handleEnvelopeCheckboxChange = (checked: string | number | boolean) => {
+  httpNodeStore.changeEnvelopeMode(checked ? 'inherit' : 'disabled')
 }
 /*
 |--------------------------------------------------------------------------

@@ -24,6 +24,7 @@ import { useRoute } from 'vue-router';
 import { useCookies } from '@/store/projectWorkbench/cookiesStore';
 import { useWebSocket } from '@/store/websocketNode/websocketNodeStore';
 import { useWindowEvent } from '@/hooks/useWindowEvent';
+import { eventEmitter } from '@/helper';
 
 const route = useRoute();
 const projectNavStore = useProjectNav();
@@ -59,6 +60,8 @@ const bindShortcut = (e: KeyboardEvent) => {
     e.stopPropagation();
     if (currentSelectNav.value._id.includes('local_')) {
       saveDocDialogVisible.value = true
+    } else if (currentSelectNav.value.tabType === 'http' && httpNodeStore.httpNodeInfo.syncMeta?.managed) {
+      eventEmitter.emit('syncedHttpNode/saveActiveCase');
     } else if (currentSelectNav.value.tabType === 'http' && !httpNodeStore.saveHttpNodeLoading && !httpNodeStore.httpContentLoading) {
       httpNodeStore.saveHttpNode();
     } else if (currentSelectNav.value.tabType === 'websocket' && !websocketStore.saveLoading && !websocketStore.loading) {

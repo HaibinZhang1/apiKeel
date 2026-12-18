@@ -1,9 +1,9 @@
 import { defineStore } from "pinia"
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import { projectWorkbenchCache } from '@/cache/projectWorkbench/projectWorkbenchCache.ts';
 import { appStateCache } from '@/cache/appState/appStateCache';
 import { request } from '@/api/api';
-import { ApidocProjectBaseInfoState, CommonResponse, ProjectEnvelopeConfig, ProjectSyncStatusSummary } from "@src/types";
+import { ApidocProjectBaseInfoState, ApidocProjectPermission, CommonResponse, ProjectEnvelopeConfig, ProjectSyncStatusSummary } from "@src/types";
 import { useVariable } from './variablesStore';
 import { projectCache } from '@/cache/project/projectCache';
 import { nodeVariableCache } from '@/cache/variable/nodeVariableCache';
@@ -13,6 +13,9 @@ import { useEnvironment } from './environmentStore';
 export const useProjectWorkbench = defineStore('projectWorkbench', () => {
   const projectId = ref('');
   const projectName = ref('');
+  const permission = ref<ApidocProjectPermission>('readAndWrite');
+  const canEdit = computed(() => permission.value === 'admin' || permission.value === 'readAndWrite');
+  const isReadOnly = computed(() => permission.value === 'readOnly');
   const layout = ref<'vertical' | 'horizontal'>('horizontal');
   const userPreferredLayout = ref<'vertical' | 'horizontal'>('horizontal');
   const responseHeight = ref(350);
@@ -53,6 +56,10 @@ export const useProjectWorkbench = defineStore('projectWorkbench', () => {
   //改变项目id
   const changeProjectId = (id: string): void => {
     projectId.value = id;
+  }
+  //改变项目权限
+  const changePermission = (nextPermission?: ApidocProjectPermission): void => {
+    permission.value = nextPermission || 'readAndWrite';
   }
   //改变项目名称
   const changeProjectName = (name: string): void => {
@@ -102,6 +109,7 @@ export const useProjectWorkbench = defineStore('projectWorkbench', () => {
     await environmentStore.ensureProjectLoaded(payload.projectId);
     const { replaceVariables } = useVariable();
     if (isOffline) {
+      changePermission('admin');
       const projectInfo = await projectCache.getProjectInfo(payload.projectId);
       if (projectInfo) {
         changeProjectName(projectInfo.projectName);
@@ -121,6 +129,7 @@ export const useProjectWorkbench = defineStore('projectWorkbench', () => {
       request.get<CommonResponse<ApidocProjectBaseInfoState>, CommonResponse<ApidocProjectBaseInfoState>>('/api/project/project_full_info', { params }).then((res) => {
         changeProjectId(res.data._id);
         changeProjectName(res.data.projectName);
+        changePermission(res.data.permission);
         replaceVariables(res.data.variables)
         setEnvelopeConfig(res.data.envelopeConfig)
         setSyncStatus(res.data.syncStatus)
@@ -134,6 +143,9 @@ export const useProjectWorkbench = defineStore('projectWorkbench', () => {
   return {
     projectId,
     projectName,
+    permission,
+    canEdit,
+    isReadOnly,
     layout,
     responseHeight,
     envelopeConfig,
@@ -142,6 +154,7 @@ export const useProjectWorkbench = defineStore('projectWorkbench', () => {
     setSyncStatus,
     changeProjectId,
     changeProjectName,
+    changePermission,
     changeLayout,
     autoAdjustLayout,
     initLayout,

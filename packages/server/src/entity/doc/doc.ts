@@ -127,7 +127,7 @@ class MockInfo {
 | 文档参数
 |--------------------------------------------------------------------------
 */
-class BaseProperty {
+export class BaseProperty {
   @prop()
   public _id: string;
   /**
@@ -223,7 +223,7 @@ class Info {
 | 请求脚本
 |--------------------------------------------------------------------------
 */
-class RequestScript {
+export class RequestScript {
   /**
    * 请求脚本信息
    */
@@ -280,7 +280,7 @@ class BinaryBody {
   @prop({_id: false})
   public binaryValue: BinaryValue
 }
-class RequestBody {
+export class RequestBody {
   /**
    * 请求模式
    */
@@ -728,9 +728,32 @@ class HttpMockItem {
 | OpenAPI 自动同步元数据
 |--------------------------------------------------------------------------
 */
+export class DocSchemaField {
+  @prop({ default: '' })
+  public path: string;
+
+  @prop({ default: 'string' })
+  public type: string;
+
+  @prop({ default: false })
+  public required: boolean;
+
+  @prop({ default: '' })
+  public description: string;
+
+  @prop({ default: '' })
+  public example: string;
+}
+
 export class DocSyncMeta {
   @prop({ default: false })
   public managed: boolean;
+
+  @prop({ enum: ['', 'tag', 'archive'], default: '' })
+  public folderRole?: '' | 'tag' | 'archive';
+
+  @prop({ default: '' })
+  public tagName?: string;
 
   @prop({ default: '' })
   public operationKey: string;
@@ -755,6 +778,12 @@ export class DocSyncMeta {
 
   @prop({ default: '' })
   public previousPid: string;
+
+  @prop({ default: false })
+  public legacyCaseMigrated?: boolean;
+
+  @prop({ type: () => [DocSchemaField], _id: false, default: [] })
+  public requestFields?: DocSchemaField[];
 
   @prop()
   public archivedAt?: Date;

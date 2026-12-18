@@ -6,6 +6,7 @@ import { GetProjectCommonHeaderByIdDto, UpsertProjectCommonHeaderDto, GetProject
 import { Doc } from '../../entity/doc/doc.js';
 import { Types } from 'mongoose';
 import { GlobalCommonHeader } from '../../entity/project/project_common_headers.js';
+import { throwError } from '../../utils/utils.js';
 
 @Provide()
 export class ProjectCommonHeaderService {
@@ -33,8 +34,14 @@ export class ProjectCommonHeaderService {
    * 修改公共请求头
    */
   async upsertProjectCommonHeader(params: UpsertProjectCommonHeaderDto) {
-    const { commonHeaders, id  } = params;
-    await this.docModel.findByIdAndUpdate({ _id: id }, {
+    const { commonHeaders, id, projectId } = params;
+    if (Types.ObjectId.isValid(id)) {
+      const targetDoc = await this.docModel.findOne({ _id: id, projectId }, { 'syncMeta.managed': 1 }).lean();
+      if (targetDoc?.syncMeta?.managed) {
+        throwError(4003, '自动同步目录为只读，不支持配置目录级公共请求头，请使用全局公共请求头');
+      }
+    }
+    await this.docModel.findOneAndUpdate({ _id: id, projectId }, {
       $set: {
         commonHeaders
       }

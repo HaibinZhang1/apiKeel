@@ -9,6 +9,8 @@ import type { RequestMethod } from '../../types/types.js';
 
 export const MAX_OPENAPI_RESPONSE_BYTES = 20 * 1024 * 1024; // 20MB
 const MAX_SCHEMA_DEPTH = 8;
+const MAX_EXTRACT_FIELD_DEPTH = 5;
+const MAX_EXTRACT_FIELDS = 200;
 const MAX_PRESERVED_ARRAY_ITEMS = 20;
 const JSON_INDENT = '  ';
 const HTTP_METHODS = ['get', 'post', 'put', 'delete', 'patch', 'head', 'options'] as const;
@@ -37,6 +39,14 @@ export interface ParsedResponseItem {
   };
 }
 
+export interface ParsedSchemaField {
+  path: string;
+  type: string;
+  required: boolean;
+  description: string;
+  example: string;
+}
+
 export interface ParsedOperation {
   operationKey: string;
   operationHash: string;
@@ -49,6 +59,7 @@ export interface ParsedOperation {
   bodyMode: 'json' | 'raw' | 'formdata' | 'urlencoded' | 'binary' | 'none';
   rawJson: string;
   requestSchema?: PlainObject;
+  requestFields: ParsedSchemaField[];
   formdata: ParsedParamItem[];
   urlencoded: ParsedParamItem[];
   rawBody: { data: string; dataType: string };
@@ -546,6 +557,259 @@ export const renderSchemaToCommentedJson5 = (
   return JSON.stringify(defaultVal);
 };
 
+// 从 OpenAPI 3.1.0 Schema 提取扁平化字段清单（供只读接口文档表格展示）
+export const extractSchemaFields = (
+  rawSchema: unknown,
+  document: PlainObject
+): ParsedSchemaField[] => {
+  const fields: ParsedSchemaField[] = [];
+  const walk = (
+    nodeSchema: unknown,
+    prefix: string,
+    depth: number,
+    visitedRefs: Set<string>
+  ): void => {
+    if (depth > MAX_EXTRACT_FIELD_DEPTH || fields.length >= MAX_EXTRACT_FIELDS) {
+      return;
+    }
+    const resolved = resolveSchema(nodeSchema, document, visitedRefs);
+    if (resolved.circular || !resolved.schema) {
+      return;
+    }
+    const schema = resolved.schema;
+    const schemaType = normalizeSchemaType(schema.type);
+    if (schemaType === 'object' || isPlainObject(schema.properties)) {
+      const props = isPlainObject(schema.properties) ? Object.entries(schema.properties) : [];
+      const requiredList = Array.isArray(schema.required)
+        ? schema.required.filter((item): item is string => typeof item === 'string')
+        : [];
+      for (const [key, propSchemaRaw] of props) {
+        if (fields.length >= MAX_EXTRACT_FIELDS) break;
+        const propResolved = resolveSchema(propSchemaRaw, document, resolved.visitedRefs);
+        const propSchema = propResolved.schema;
+        const propType = propResolved.circular
+          ? 'object'
+          : (normalizeSchemaType(propSchema?.type) || (isPlainObject(propSchema?.properties) ? 'object' : propSchema?.items !== undefined ? 'array' : 'any'));
+        let displayType = propType;
+        if (propType === 'array' && propSchema?.items !== undefined) {
+          const itemRes = resolveSchema(propSchema.items, document, propResolved.visitedRefs);
+          const itemType = itemRes.circular
+            ? 'object'
+            : (normalizeSchemaType(itemRes.schema?.type) || (isPlainObject(itemRes.schema?.properties) ? 'object' : 'any'));
+          displayType = `array<${itemType}>`;
+        }
+        const rawDesc = typeof propSchema?.description === 'string'
+          ? propSchema.description
+          : isPlainObject(propSchemaRaw) && typeof propSchemaRaw.description === 'string'
+            ? propSchemaRaw.description
+            : '';
+        const exampleVal = propSchema ? getSchemaExampleValue(propSchema) : undefined;
+        const exampleStr = exampleVal === undefined || exampleVal === null
+          ? ''
+          : typeof exampleVal === 'string'
+            ? exampleVal
+            : JSON.stringify(exampleVal);
+        const fieldPath = prefix ? `${prefix}.${key}` : key;
+        fields.push({
+          path: fieldPath,
+          type: displayType,
+          required: requiredList.includes(key),
+          description: normalizeComment(rawDesc),
+          example: exampleStr.slice(0, 200),
+        });
+        if (!propResolved.circular && propSchema) {
+          if (propType === 'object' || isPlainObject(propSchema.properties)) {
+            walk(propSchema, fieldPath, depth + 1, propResolved.visitedRefs);
+          } else if (propType === 'array' && propSchema.items !== undefined) {
+            walk(propSchema.items, `${fieldPath}[]`, depth + 1, propResolved.visitedRefs);
+          }
+        }
+      }
+    } else if (schemaType === 'array' && schema.items !== undefined) {
+      walk(schema.items, prefix ? `${prefix}[]` : '[]', depth + 1, resolved.visitedRefs);
+    }
+  };
+  walk(rawSchema, '', 0, new Set());
+  return fields;
+};
+
+// 从 renderSchemaToCommentedJson5 生成的模板提取各路径行尾注释
+const extractTemplateComments = (templateJson5: string): Map<string, string> => {
+  const comments = new Map<string, string>();
+  const lines = (templateJson5 || '').split(/\r?\n/);
+  const stack: Array<{ kind: 'object' | 'array'; key: string }> = [];
+
+  for (const rawLine of lines) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) continue;
+
+    // 分离字符串外的 // 行尾注释
+    let inString = false;
+    let escaped = false;
+    let commentIdx = -1;
+    for (let i = 0; i < trimmed.length - 1; i++) {
+      const ch = trimmed[i];
+      if (escaped) {
+        escaped = false;
+        continue;
+      }
+      if (ch === '\\' && inString) {
+        escaped = true;
+        continue;
+      }
+      if (ch === '"') {
+        inString = !inString;
+        continue;
+      }
+      if (!inString && ch === '/' && trimmed[i + 1] === '/') {
+        commentIdx = i;
+        break;
+      }
+    }
+
+    const codePart = (commentIdx >= 0 ? trimmed.slice(0, commentIdx) : trimmed).trim();
+    const commentPart = commentIdx >= 0 ? trimmed.slice(commentIdx + 2).trim() : '';
+
+    if (codePart.startsWith('}') || codePart.startsWith(']')) {
+      if (stack.length > 0) stack.pop();
+      continue;
+    }
+
+    const keyMatch = codePart.match(/^"((?:\\.|[^"\\])*)"\s*:\s*(.*)$/);
+    if (keyMatch) {
+      let keyName = keyMatch[1];
+      try {
+        keyName = JSON.parse(`"${keyMatch[1]}"`);
+      } catch {
+        // 保持原始键名
+      }
+      const rest = keyMatch[2].trim();
+      const parentPath = stack
+        .map(frame => frame.key)
+        .filter(Boolean)
+        .join('.')
+        .replace(/\.\[\]/g, '[]');
+      const fullPath = parentPath ? `${parentPath}.${keyName}` : keyName;
+      if (commentPart) {
+        comments.set(fullPath, commentPart);
+      }
+      if (rest.startsWith('{') && !rest.endsWith('}') && !rest.endsWith('},')) {
+        stack.push({ kind: 'object', key: keyName });
+      } else if (rest.startsWith('[') && !rest.endsWith(']') && !rest.endsWith('],')) {
+        stack.push({ kind: 'array', key: `${keyName}[]` });
+      }
+    } else if (codePart.startsWith('{') && !codePart.endsWith('}') && !codePart.endsWith('},')) {
+      stack.push({ kind: 'object', key: '' });
+    } else if (codePart.startsWith('[') && !codePart.endsWith(']') && !codePart.endsWith('],')) {
+      stack.push({ kind: 'array', key: '[]' });
+    }
+  }
+  return comments;
+};
+
+const isValueTypeCompatible = (templateVal: unknown, existingVal: unknown): boolean => {
+  if (existingVal === undefined) return false;
+  if (templateVal === null) return true;
+  if (Array.isArray(templateVal)) return Array.isArray(existingVal);
+  if (isPlainObject(templateVal)) return isPlainObject(existingVal);
+  return typeof templateVal === typeof existingVal;
+};
+
+// 按最新接口文档 JSON5 模板对齐用户调试用例请求体（保留兼容字段的用户取值与最新注释）
+export const alignJson5WithDocTemplate = (
+  templateJson5: string,
+  existingJson5?: string,
+  fieldDescriptions?: Array<{ path: string; description: string }>
+): string => {
+  const cleanTemplate = (templateJson5 || '').trim();
+  if (!cleanTemplate) {
+    return existingJson5 || '';
+  }
+  if (!existingJson5 || !existingJson5.trim()) {
+    return templateJson5;
+  }
+
+  let templateObj: unknown;
+  try {
+    templateObj = JSON5.parse(cleanTemplate);
+  } catch {
+    return templateJson5;
+  }
+
+  let existingObj: unknown;
+  try {
+    existingObj = JSON5.parse(existingJson5);
+  } catch (err) {
+    throw new Error(`当前请求体 JSON 格式有误，请修正后再同步字段：${(err as Error).message}`);
+  }
+
+  const commentMap = extractTemplateComments(templateJson5);
+  for (const field of fieldDescriptions || []) {
+    if (field?.path && field.description && !commentMap.has(field.path)) {
+      commentMap.set(field.path, normalizeComment(field.description));
+    }
+  }
+
+  const renderNode = (
+    tVal: unknown,
+    eVal: unknown,
+    fieldPath: string,
+    depth: number
+  ): string => {
+    if (depth >= MAX_SCHEMA_DEPTH) {
+      return formatJsonValueWithIndent(isValueTypeCompatible(tVal, eVal) ? eVal : tVal, depth);
+    }
+
+    if (isPlainObject(tVal)) {
+      const entries = Object.entries(tVal);
+      if (entries.length === 0) {
+        if (isPlainObject(eVal) && Object.keys(eVal).length > 0) {
+          return formatJsonValueWithIndent(eVal, depth);
+        }
+        return '{}';
+      }
+      const existingMap = isPlainObject(eVal) ? eVal : undefined;
+      const lines = entries.map(([key, childTemplate], idx) => {
+        const childPath = fieldPath ? `${fieldPath}.${key}` : key;
+        const childExisting = existingMap ? existingMap[key] : undefined;
+        const rendered = renderNode(childTemplate, childExisting, childPath, depth + 1);
+        const suffix = idx === entries.length - 1 ? '' : ',';
+        const comment = commentMap.get(childPath);
+        const commentSuffix = comment ? ` // ${comment}` : '';
+        return `${getIndent(depth + 1)}${JSON.stringify(key)}: ${rendered}${suffix}${commentSuffix}`;
+      });
+      return `{\n${lines.join('\n')}\n${getIndent(depth)}}`;
+    }
+
+    if (Array.isArray(tVal)) {
+      if (tVal.length === 0) {
+        return Array.isArray(eVal) ? formatJsonValueWithIndent(eVal, depth) : '[]';
+      }
+      const itemTemplate = tVal[0];
+      const arrayPath = `${fieldPath}[]`;
+      if (Array.isArray(eVal)) {
+        if (eVal.length === 0) return '[]';
+        const limited = eVal.slice(0, MAX_PRESERVED_ARRAY_ITEMS);
+        const lines = limited.map((el, idx) => {
+          const rendered = renderNode(itemTemplate, el, arrayPath, depth + 1);
+          const suffix = idx === limited.length - 1 ? '' : ',';
+          return `${getIndent(depth + 1)}${rendered}${suffix}`;
+        });
+        return `[\n${lines.join('\n')}\n${getIndent(depth)}]`;
+      }
+      const single = renderNode(itemTemplate, undefined, arrayPath, depth + 1);
+      return `[\n${getIndent(depth + 1)}${single}\n${getIndent(depth)}]`;
+    }
+
+    if (isValueTypeCompatible(tVal, eVal)) {
+      return JSON.stringify(eVal);
+    }
+    return JSON.stringify(tVal);
+  };
+
+  return renderNode(templateObj, existingObj, '', 0);
+};
+
 // 安全地用旧 rawJson + 上次同步基线与新 Schema 合并出保留人工调试值的 JSON5
 export const mergeRawJsonWithExistingValues = (
   requestSchema: PlainObject | undefined,
@@ -736,6 +1000,7 @@ export const parseOpenApi31Document = (
   const specWithoutServers: PlainObject = { ...rawDocument };
   delete specWithoutServers.servers;
   const docHashPayload = stableStringify({
+    parserVersion: 2,
     spec: specWithoutServers,
     effectiveBaseUrl: options.effectiveBaseUrl,
     excludePathPrefixes: normalizedPrefixes,
@@ -807,6 +1072,7 @@ export const parseOpenApi31Document = (
       let bodyMode: ParsedOperation['bodyMode'] = 'none';
       let rawJson = '';
       let requestSchema: PlainObject | undefined;
+      let requestFields: ParsedSchemaField[] = [];
       let formdata: ParsedParamItem[] = [];
       let urlencoded: ParsedParamItem[] = [];
       const rawBody = { data: '', dataType: 'text/plain' };
@@ -827,6 +1093,7 @@ export const parseOpenApi31Document = (
               bodyMode = 'json';
               requestSchema = mediaSchema;
               if (mediaSchema) {
+                requestFields = extractSchemaFields(mediaSchema, rawDocument);
                 rawJson = renderSchemaToCommentedJson5(mediaSchema, rawDocument, {
                   exampleValue: mediaExample,
                 });
@@ -1002,6 +1269,7 @@ export const parseOpenApi31Document = (
         bodyMode,
         rawJson,
         requestSchema,
+        requestFields,
         formdata,
         urlencoded,
         rawBody,

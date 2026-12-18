@@ -4,7 +4,7 @@
     <div class="sync-header">
       <div class="sync-title-wrap">
         <div class="sync-title-row">
-          <h3 class="sync-title">{{ t('OpenAPI 同步与三层加壳') }}</h3>
+          <h3 class="sync-title">{{ t('OpenAPI 同步与报文封装') }}</h3>
           <el-tag :type="statusTagType" size="small">{{ statusLabel }}</el-tag>
           <el-tag v-if="form.enabled" type="success" effect="plain" size="small">
             {{ t('定时已开启') }} · {{ form.cronExpression }}
@@ -73,7 +73,7 @@
       :closable="false"
       class="mb-3"
       :title="permissions.canTriggerSync
-        ? t('当前为读写权限：可测试连接与触发同步，修改同步/加壳配置需项目管理员权限（自定义 Header 已脱敏）')
+        ? t('当前为读写权限：可测试连接与触发同步，修改同步或封装配置需项目管理员权限（自定义 Header 已脱敏）')
         : t('当前为只读权限：仅可查看配置与同步历史（自定义 Header 已脱敏）')"
     />
 
@@ -108,7 +108,7 @@
           <el-form-item :label="t('启用定时同步')">
             <el-switch v-model="form.enabled" />
             <span class="form-hint ml-3">
-              {{ t('仅在文档结构变化时写库；拉取失败不清空已有文档；手工接口不受归档影响') }}
+              {{ t('自动同步生成的接口文档为只读；调试参数与响应示例独立保存，不会被同步覆盖') }}
             </span>
           </el-form-item>
 
@@ -248,17 +248,17 @@
         </el-form>
       </el-tab-pane>
 
-      <!-- Tab 2: 三层报文自动加壳 -->
-      <el-tab-pane :label="t('三层报文加壳')" name="envelope">
+      <!-- Tab 2: 公共报文封装 -->
+      <el-tab-pane :label="t('公共报文封装')" name="envelope">
         <el-form
           label-width="150px"
           class="sync-form"
           :disabled="!permissions.canEditConfig"
         >
-          <el-form-item :label="t('启用自动加壳')">
+          <el-form-item :label="t('启用报文封装')">
             <el-switch v-model="form.envelopeConfig.enabled" />
             <span class="form-hint ml-3">
-              {{ t('调试发送时自动把编辑区 JSON 包入 bizBody，不污染原始文档') }}
+              {{ t('调试发送时自动按模板将编辑区 JSON 封装至业务体字段，不影响接口文档内容') }}
             </span>
           </el-form-item>
 
@@ -274,10 +274,10 @@
             </el-checkbox-group>
           </el-form-item>
 
-          <el-form-item :label="t('防重复加壳')">
+          <el-form-item :label="t('跳过已封装报文')">
             <el-switch v-model="form.envelopeConfig.autoDetectWrapped" />
             <span class="form-hint ml-3">
-              {{ t('若编辑区顶层已包含 commonHeader 与业务体字段，自动跳过加壳') }}
+              {{ t('若编辑区顶层已包含 commonHeader 与业务体字段，自动跳过封装') }}
             </span>
           </el-form-item>
 
@@ -679,7 +679,7 @@ const handleSaveConfig = async () => {
     if (res.data) {
       applyServerConfig(res.data);
       await environmentStore.ensureProjectLoaded(projectId.value, { force: true });
-      ElMessage.success(t('同步与加壳配置已保存'));
+      ElMessage.success(t('同步与封装配置已保存'));
     }
   } finally {
     saving.value = false;

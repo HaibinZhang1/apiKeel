@@ -589,6 +589,9 @@ export const useHttpNode = defineStore('httpNode', () => {
   }
   //保存接口
   const saveHttpNode = (): Promise<void> => {
+    if (httpNodeInfo.value.syncMeta?.managed) {
+      return Promise.resolve();
+    }
     const { navs } = storeToRefs(useProjectNav());
     const { changeNavInfoById } = useProjectNav();
     const { changeHttpBannerInfoById } = useBanner()

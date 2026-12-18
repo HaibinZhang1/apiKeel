@@ -30,6 +30,11 @@ const isOffline = () => useRuntime().networkMode === 'offline';
  * 删除某个(多个)节点
  */
 export const deleteNode = (selectNodes: ApidocBannerWithProjectId[], silent?: boolean): void => {
+  const hasManaged = selectNodes.some(node => Boolean((node as { isManaged?: boolean }).isManaged));
+  if (hasManaged) {
+    message.warning(i18n.global.t('自动同步节点为只读，不允许删除'));
+    return;
+  }
   const bannerStore = useBanner();
   const projectNavStore = useProjectNav()
   const currentProjectId = router.currentRoute.value.query.id;
@@ -557,22 +562,28 @@ export const forkNode = async (currentOperationalNode: ApidocBanner): Promise<vo
     projectId,
   };
   request.post<CommonResponse<ApidocBanner>, CommonResponse<ApidocBanner>>('/api/project/copy_doc', params).then((res) => {
-    const pData = findParentById(bannerStore.banner, currentOperationalNode._id, { idKey: '_id' });
+    const copied = res.data;
+    const isRootCopy = !copied.pid;
+    const pData = isRootCopy ? null : findParentById(bannerStore.banner, currentOperationalNode._id, { idKey: '_id' });
     if (!pData) {
       const currentIndex = bannerStore.banner.findIndex((node) => node._id === currentOperationalNode._id);
+      const insertIndex = currentIndex !== -1 ? currentIndex + 1 : bannerStore.banner.length;
       bannerStore.splice({
-        start: currentIndex + 1,
+        start: insertIndex,
         deleteCount: 0,
-        item: res.data,
+        item: copied,
       })
     } else {
       const currentIndex = pData.children.findIndex((node) => node._id === currentOperationalNode._id);
       bannerStore.splice({
         start: currentIndex + 1,
         deleteCount: 0,
-        item: res.data,
+        item: copied,
         opData: pData.children
       })
+    }
+    if ((currentOperationalNode as { isManaged?: boolean }).isManaged) {
+      message.success(i18n.global.t('已复制为手工接口'));
     }
   }).catch((err) => {
     console.error(err);
@@ -659,6 +670,9 @@ let isRename = false;
  * 重命名节点
  */
 export const renameNode = async (e: FocusEvent | KeyboardEvent, data: ApidocBanner): Promise<void> => {
+  if ((data as { isManaged?: boolean }).isManaged) {
+    return;
+  }
   const bannerStore = useBanner();
   const projectNavStore = useProjectNav()
   const httpNodeStore = useHttpNode()

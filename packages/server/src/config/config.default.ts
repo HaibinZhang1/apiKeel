@@ -14,6 +14,7 @@ import { ProjectCode } from '../entity/project/project_code.js';
 import { ProjectEnvironment } from '../entity/project/project_environment.js';
 import { ProjectEnvironmentVariable } from '../entity/project/project_environment_variable.js';
 import { Doc } from '../entity/doc/doc.js';
+import { DocDebugCase } from '../entity/doc/doc_debug_case.js';
 import { DocPrefix } from '../entity/doc/doc_prefix.js';
 import { DocMindParams } from '../entity/doc/doc_mind_params.js';
 import { ProjectShare } from '../entity/project/project_share.js';
@@ -99,6 +100,7 @@ export default (): MidwayConfig => {
             ProjectEnvironmentVariable,
             ProjectShare,
             Doc,
+            DocDebugCase,
             DocPrefix,
             DocMindParams,
             ProjectRules,

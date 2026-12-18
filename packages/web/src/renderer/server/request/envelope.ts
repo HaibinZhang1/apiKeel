@@ -71,10 +71,10 @@ const parseAndCompileHeaderTemplate = async (
   try {
     parsed = json5.parse(trimmed);
   } catch (error) {
-    throw new Error(`三层报文加壳失败（${label} JSON5 解析错误）：${(error as Error).message}`);
+    throw new Error(`公共报文封装失败（${label} JSON5 解析错误）：${(error as Error).message}`);
   }
   if (!isPlainObject(parsed)) {
-    throw new Error(`三层报文加壳失败：${label} 必须为 JSON 对象`);
+    throw new Error(`公共报文封装失败：${label} 必须为 JSON 对象`);
   }
   try {
     const compiled = await compileTemplateObject(parsed, variables);
@@ -83,7 +83,7 @@ const parseAndCompileHeaderTemplate = async (
     }
     return compiled;
   } catch (error) {
-    throw new Error(`三层报文加壳失败（${label} 变量编译异常）：${(error as Error).message}`);
+    throw new Error(`公共报文封装失败（${label} 变量编译异常）：${(error as Error).message}`);
   }
 };
 
@@ -130,7 +130,7 @@ export const applyProjectEnvelope = async (params: {
     try {
       bizBodyObj = json5.parse(body.value);
     } catch (error) {
-      throw new Error(`三层报文加壳失败（业务体 JSON 解析错误）：${(error as Error).message}`);
+      throw new Error(`公共报文封装失败（业务体 JSON 解析错误）：${(error as Error).message}`);
     }
   }
 

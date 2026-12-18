@@ -95,6 +95,22 @@ const ReadOnlyUrl = [
     url: '/api/project/sync/logs',
     method: 'get',
   },
+  {
+    url: '/api/project/debug_case/list',
+    method: 'get',
+  },
+  {
+    url: '/api/project/common_headers',
+    method: 'get',
+  },
+  {
+    url: '/api/project/common_header_by_id',
+    method: 'get',
+  },
+  {
+    url: '/api/project/global_common_headers',
+    method: 'get',
+  },
 ];
 
 @Provide()

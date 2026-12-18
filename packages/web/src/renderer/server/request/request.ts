@@ -559,7 +559,7 @@ const convertObjectToProperty = (objectParams: Record<string, unknown>) => {
   return newQueryParams;
 }
 
-export const sendRequest = async (options?: { abortSignal?: AbortSignal }) => {
+export const sendRequest = async (options?: { abortSignal?: AbortSignal; overrideApidoc?: HttpNode }) => {
   options?.abortSignal?.throwIfAborted();
   const worker = new preRequestWorker();
   const redirectList = ref<ResponseInfo['redirectList']>([]);
@@ -600,7 +600,7 @@ export const sendRequest = async (options?: { abortSignal?: AbortSignal }) => {
     transferred: 0,
     percent: 0,
   })
-  const copiedApidoc = cloneDeep(toRaw(httpNodeStore.$state.httpNodeInfo));
+  const copiedApidoc = cloneDeep(toRaw(options?.overrideApidoc ?? httpNodeStore.$state.httpNodeInfo));
   const preSendMethod = getMethod(copiedApidoc);
   const preSendUrl = await getUrl(copiedApidoc);
   trackEvent('http_request_sent', { method: preSendMethod, node_id: copiedApidoc._id });

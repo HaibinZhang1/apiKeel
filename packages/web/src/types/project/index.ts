@@ -440,7 +440,11 @@ export type ApidocProjectBaseInfoState = {
      */
   layout: 'vertical' | 'horizontal',
   /**
-     * 三层报文加壳配置
+     * 当前用户在项目内的角色权限
+     */
+  permission?: ApidocProjectPermission,
+  /**
+     * 公共请求体封装配置
      */
   envelopeConfig?: ProjectEnvelopeConfig,
   /**
