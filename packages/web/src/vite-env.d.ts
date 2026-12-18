@@ -7,6 +7,7 @@ declare global {
   const __APP_VERSION__: string;
   const __APP_BUILD_TIME__: string;
   const __APP_CLEAN_MODE__: boolean;
+  const __APP_ONLINE_ONLY__: boolean;
   const __APP_BRAND_NAME__: string;
   const __APP_DEFAULT_SERVER_URL__: string;
   const __APP_OFFICIAL_URL__: string;

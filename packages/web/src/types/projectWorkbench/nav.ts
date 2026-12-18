@@ -15,7 +15,8 @@ export type ProjectNavItemType =
   'httpMock' |
   'websocketMock' |
   'folder' |
-  'prefix'
+  'prefix' |
+  'sync'
 
 export type ProjectNavItem = {
   // 节点id

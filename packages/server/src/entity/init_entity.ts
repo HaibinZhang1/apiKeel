@@ -72,6 +72,42 @@ const INITIAL_SERVER_ROUTES = [
     name: '替换全局公共请求头',
     path: '/api/project/replace_global_common_headers',
   },
+  // OpenAPI 自动同步与三层加壳
+  {
+    _id: '6f1e85a991093c38a013c501',
+    groupName: 'api文档-OpenAPI同步',
+    method: 'get',
+    name: '获取OpenAPI同步配置',
+    path: '/api/project/sync/config',
+  },
+  {
+    _id: '6f1e85a991093c38a013c502',
+    groupName: 'api文档-OpenAPI同步',
+    method: 'put',
+    name: '保存OpenAPI同步配置',
+    path: '/api/project/sync/config',
+  },
+  {
+    _id: '6f1e85a991093c38a013c503',
+    groupName: 'api文档-OpenAPI同步',
+    method: 'post',
+    name: '测试OpenAPI同步连接',
+    path: '/api/project/sync/test_connection',
+  },
+  {
+    _id: '6f1e85a991093c38a013c504',
+    groupName: 'api文档-OpenAPI同步',
+    method: 'post',
+    name: '立即执行OpenAPI同步',
+    path: '/api/project/sync/run',
+  },
+  {
+    _id: '6f1e85a991093c38a013c505',
+    groupName: 'api文档-OpenAPI同步',
+    method: 'get',
+    name: '获取OpenAPI同步日志',
+    path: '/api/project/sync/logs',
+  },
   //组相关
   {
     _id: '67bd4893d9884f97a42861ff',
@@ -1126,6 +1162,11 @@ export async function initRoles(roleModel: ReturnModelType<typeof Role>) {
     '6f1e85a991093c38a013c404',
     '6f1e85a991093c38a013c405',
     '6f1e85a991093c38a013c406',
+    '6f1e85a991093c38a013c501',
+    '6f1e85a991093c38a013c502',
+    '6f1e85a991093c38a013c503',
+    '6f1e85a991093c38a013c504',
+    '6f1e85a991093c38a013c505',
   ];
   await Promise.all(
     roleIds.map(roleId => roleModel.updateOne(

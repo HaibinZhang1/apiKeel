@@ -162,11 +162,16 @@ router.beforeEach(async (to, _, next) => {
   if (dbRequiredPaths.some(path => to.path.startsWith(path))) {
     await initDatabases();
   }
+  if (brandConfig.onlineOnly && runtimeStore.networkMode !== 'online') {
+    runtimeStore.setNetworkMode('online');
+  }
   if (runtimeStore.networkMode === 'offline') {
     next();
     return;
   }
-  const anonymousAllowedPaths = ['/login', '/settings'];
+  const anonymousAllowedPaths = brandConfig.onlineOnly
+    ? ['/login', '/share']
+    : ['/login', '/settings', '/share'];
   if (!runtimeStore.userInfo.id) {
     if (!anonymousAllowedPaths.includes(to.path)) {
       next('/login');

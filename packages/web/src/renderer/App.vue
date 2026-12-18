@@ -439,9 +439,14 @@ const sendContentReadySignal = () => {
 // 初始化浏览器环境
 const initBrowserEnv = async () => {
   await router.isReady()
+  const currentPath = router.currentRoute.value.path
+  if (brandConfig.onlineOnly && !runtimeStore.userInfo.id && !['/login', '/share'].includes(currentPath)) {
+    await router.replace('/login')
+    return
+  }
   // 从缓存读取上次的路由状态
-  const cachedActiveTabId = appWorkbenchCache.getAppWorkbenchHeaderActiveTab()  
-  if (!cachedActiveTabId && !['/admin', '/share'].includes(router.currentRoute.value.path)) {
+  const cachedActiveTabId = appWorkbenchCache.getAppWorkbenchHeaderActiveTab()
+  if (!cachedActiveTabId && !['/admin', '/share', '/login'].includes(currentPath)) {
     await router.push('/home')
   }
   // 监听网络模式变化
@@ -524,6 +529,8 @@ onUnmounted(stopWorkspaceSync);
 onMounted(() => {
   if (brandConfig.offlineOnly) {
     runtimeStore.setNetworkMode('offline');
+  } else if (brandConfig.onlineOnly) {
+    runtimeStore.setNetworkMode('online');
   }
   initWelcom();
   initLanguage();

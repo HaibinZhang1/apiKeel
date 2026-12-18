@@ -87,6 +87,14 @@ const ReadOnlyUrl = [
     url: '/api/project/environment/variable/list',
     method: 'get',
   },
+  {
+    url: '/api/project/sync/config',
+    method: 'get',
+  },
+  {
+    url: '/api/project/sync/logs',
+    method: 'get',
+  },
 ];
 
 @Provide()

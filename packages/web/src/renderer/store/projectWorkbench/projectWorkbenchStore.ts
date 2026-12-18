@@ -3,7 +3,7 @@ import { ref } from "vue";
 import { projectWorkbenchCache } from '@/cache/projectWorkbench/projectWorkbenchCache.ts';
 import { appStateCache } from '@/cache/appState/appStateCache';
 import { request } from '@/api/api';
-import { ApidocProjectBaseInfoState, CommonResponse } from "@src/types";
+import { ApidocProjectBaseInfoState, CommonResponse, ProjectEnvelopeConfig, ProjectSyncStatusSummary } from "@src/types";
 import { useVariable } from './variablesStore';
 import { projectCache } from '@/cache/project/projectCache';
 import { nodeVariableCache } from '@/cache/variable/nodeVariableCache';
@@ -16,6 +16,40 @@ export const useProjectWorkbench = defineStore('projectWorkbench', () => {
   const layout = ref<'vertical' | 'horizontal'>('horizontal');
   const userPreferredLayout = ref<'vertical' | 'horizontal'>('horizontal');
   const responseHeight = ref(350);
+  const envelopeConfig = ref<ProjectEnvelopeConfig>({
+    enabled: false,
+    bodyField: 'bizBody',
+    commonHeaderTemplate: '{}',
+    bizHeaderTemplate: '{}',
+    onlyMethods: ['POST'],
+    autoDetectWrapped: true,
+  });
+  const syncStatus = ref<ProjectSyncStatusSummary>({
+    enabled: false,
+    lastSyncStatus: 'idle',
+    lastSyncAt: null,
+    lastErrorMessage: '',
+    consecutiveFailures: 0,
+  });
+  const setEnvelopeConfig = (cfg?: Partial<ProjectEnvelopeConfig> | null): void => {
+    envelopeConfig.value = {
+      enabled: Boolean(cfg?.enabled),
+      bodyField: cfg?.bodyField || 'bizBody',
+      commonHeaderTemplate: cfg?.commonHeaderTemplate ?? '{}',
+      bizHeaderTemplate: cfg?.bizHeaderTemplate ?? '{}',
+      onlyMethods: Array.isArray(cfg?.onlyMethods) && cfg.onlyMethods.length > 0 ? cfg.onlyMethods : ['POST'],
+      autoDetectWrapped: cfg?.autoDetectWrapped !== false,
+    };
+  };
+  const setSyncStatus = (status?: Partial<ProjectSyncStatusSummary> | null): void => {
+    syncStatus.value = {
+      enabled: Boolean(status?.enabled),
+      lastSyncStatus: status?.lastSyncStatus || 'idle',
+      lastSyncAt: status?.lastSyncAt ?? null,
+      lastErrorMessage: status?.lastErrorMessage || '',
+      consecutiveFailures: status?.consecutiveFailures || 0,
+    };
+  };
   //改变项目id
   const changeProjectId = (id: string): void => {
     projectId.value = id;
@@ -88,6 +122,8 @@ export const useProjectWorkbench = defineStore('projectWorkbench', () => {
         changeProjectId(res.data._id);
         changeProjectName(res.data.projectName);
         replaceVariables(res.data.variables)
+        setEnvelopeConfig(res.data.envelopeConfig)
+        setSyncStatus(res.data.syncStatus)
         resolve()
       }).catch((err) => {
         console.error(err);
@@ -100,6 +136,10 @@ export const useProjectWorkbench = defineStore('projectWorkbench', () => {
     projectName,
     layout,
     responseHeight,
+    envelopeConfig,
+    syncStatus,
+    setEnvelopeConfig,
+    setSyncStatus,
     changeProjectId,
     changeProjectName,
     changeLayout,

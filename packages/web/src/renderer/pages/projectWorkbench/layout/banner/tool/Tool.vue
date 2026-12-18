@@ -172,6 +172,11 @@
             <template v-else-if="element.icon === 'arrowUpToLine'">
               <ArrowUpToLine :size="20" :stroke-width="1.5" class="lucide-icon" />
             </template>
+            <template v-else-if="element.icon === 'refreshCw'">
+              <el-badge :is-dot="hasSyncFailure" class="sync-tool-badge">
+                <RefreshCw :size="20" :stroke-width="1.5" class="lucide-icon" />
+              </el-badge>
+            </template>
             <svg v-else class="svg-icon" aria-hidden="true">
               <use :xlink:href="element.icon"></use>
             </svg>
@@ -206,6 +211,11 @@
               <template v-else-if="element.icon === 'arrowUpToLine'">
                 <ArrowUpToLine :size="20" :stroke-width="1.5" class="lucide-icon mr-2" />
               </template>
+              <template v-else-if="element.icon === 'refreshCw'">
+                <el-badge :is-dot="hasSyncFailure" class="sync-tool-badge mr-2">
+                  <RefreshCw :size="20" :stroke-width="1.5" class="lucide-icon" />
+                </el-badge>
+              </template>
               <svg v-else class="svg-icon mr-2" aria-hidden="true">
                 <use :xlink:href="element.icon"></use>
               </svg>
@@ -234,7 +244,7 @@ import { ref, Ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { storeToRefs } from 'pinia'
 import SDraggable from 'vuedraggable'
 import { MoreFilled, Close, Switch } from '@element-plus/icons-vue'
-import { Variable, ArrowDownToLine, ArrowUpToLine, Search } from 'lucide-vue-next'
+import { Variable, ArrowDownToLine, ArrowUpToLine, Search, RefreshCw } from 'lucide-vue-next'
 import type { ApidocBanner, ApidocOperations, ApidocProjectInfo } from '@src/types'
 import { forEachForest } from '@/helper'
 import { router } from '@/router/index'
@@ -281,6 +291,7 @@ const { projectList } = storeToRefs(projectManagerStore);
 const runtimeStore = useRuntime();
 const projectLoading = ref(false);
 const isStandalone = computed(() => runtimeStore.networkMode === 'offline');
+const hasSyncFailure = computed(() => projectWorkbenchStore.syncStatus.lastSyncStatus === 'failed');
 const emits = defineEmits(['fresh', 'filter', 'changeProject']);
 const toggleProjectVisible = ref(false);
 //新增文件或者文件夹成功回调
@@ -319,7 +330,7 @@ const { projectName } = storeToRefs(projectWorkbenchStore)
 const initCacheOperation = () => {
   const localPinToolbarOperations = projectWorkbenchCache.getProjectWorkbenchPinToolbarOperations();
   const availableOperations = originOperaions.filter((v) => {
-    if ((isStandalone.value || brandConfig.offlineOnly) && v.op === 'generateLink') {
+    if ((isStandalone.value || brandConfig.offlineOnly) && (v.op === 'generateLink' || v.op === 'openapiSync')) {
       return false;
     }
     return true;
@@ -419,6 +430,24 @@ const handleEmit = (op: ApidocOperations) => {
         projectId,
         tabType: 'importDoc',
         label: t('导入文档'),
+        head: {
+          icon: '',
+          color: ''
+        },
+        saved: true,
+        fixed: true,
+        selected: true,
+      })
+      break;
+    case 'openapiSync': //OpenAPI 同步
+      if (isStandalone.value || brandConfig.offlineOnly) {
+        break;
+      }
+      projectNavStore.addNav({
+        _id: 'openapiSync',
+        projectId,
+        tabType: 'sync',
+        label: t('OpenAPI 同步'),
         head: {
           icon: '',
           color: ''

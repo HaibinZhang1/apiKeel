@@ -35,6 +35,10 @@ const brandHtmlTitlePlugin = {
 export default defineConfig(({ command }) => {
   // 检测是否为纯 Web 构建模式
   const isWebOnly = process.env.BUILD_TARGET === 'web'
+  const isOnlineOnly = !isCleanBuild && (
+    process.env.APIKEEL_ONLINE_ONLY === 'true' ||
+    (process.env.APIKEEL_ONLINE_ONLY !== 'false' && isWebOnly)
+  )
   const execCodeModule = path.resolve(import.meta.dirname, './src/shared/execCode.platform.ts')
   
   
@@ -79,6 +83,7 @@ export default defineConfig(({ command }) => {
       __APP_VERSION__: JSON.stringify(pkg.version),
       __APP_BUILD_TIME__: JSON.stringify(dayjs().tz('Asia/Shanghai').format('YYYY-MM-DD HH:mm:ss')),
       __APP_CLEAN_MODE__: JSON.stringify(isCleanBuild),
+      __APP_ONLINE_ONLY__: JSON.stringify(isOnlineOnly),
       __APP_BRAND_NAME__: JSON.stringify(brandName),
       __APP_DEFAULT_SERVER_URL__: JSON.stringify(defaultServerUrl),
       __APP_OFFICIAL_URL__: JSON.stringify(officialUrl),

@@ -334,6 +334,89 @@ export type ApidocProjectCommonHeader = {
   children: ApidocProjectCommonHeader[]
 }
 
+// 项目三层报文加壳配置
+export type ProjectEnvelopeConfig = {
+  enabled: boolean;
+  bodyField: string;
+  commonHeaderTemplate: string;
+  bizHeaderTemplate: string;
+  onlyMethods: string[];
+  autoDetectWrapped: boolean;
+};
+
+// 项目 OpenAPI 同步状态摘要
+export type ProjectSyncStatusSummary = {
+  enabled: boolean;
+  lastSyncStatus: 'idle' | 'success' | 'skipped' | 'failed';
+  lastSyncAt: string | null;
+  lastErrorMessage: string;
+  consecutiveFailures: number;
+};
+
+export type ProjectSyncHeaderItem = {
+  key: string;
+  value: string;
+  enabled: boolean;
+};
+
+export type ProjectSyncConfigData = {
+  projectId: string;
+  enabled: boolean;
+  sourceUrl: string;
+  baseUrlOverride: string;
+  cronExpression: string;
+  timezone: string;
+  timeoutMs: number;
+  headers: ProjectSyncHeaderItem[];
+  headersMasked: boolean;
+  excludePathPrefixes: string[];
+  defaultFolderName: string;
+  archiveFolderName: string;
+  archiveFolderId: string;
+  boundEnvironmentId: string;
+  lastDocHash: string;
+  lastSyncStatus: 'idle' | 'success' | 'skipped' | 'failed';
+  lastSyncAt: string | null;
+  lastSuccessAt: string | null;
+  lastErrorMessage: string;
+  consecutiveFailures: number;
+  nextRunAt: string | null;
+  canEditConfig: boolean;
+  canTriggerSync: boolean;
+  envelopeConfig: ProjectEnvelopeConfig;
+};
+
+export type ProjectSyncChangeItem = {
+  action: 'added' | 'updated' | 'archived' | 'restored';
+  docId: string;
+  method: string;
+  path: string;
+  name: string;
+  summary: string;
+  detail?: string;
+};
+
+export type ProjectSyncLogItem = {
+  _id: string;
+  projectId: string;
+  triggerType: 'manual' | 'cron';
+  operator: string;
+  status: 'success' | 'skipped' | 'failed';
+  durationMs: number;
+  docHash: string;
+  totalOperations: number;
+  filteredOperations: number;
+  addedCount: number;
+  updatedCount: number;
+  archivedCount: number;
+  restoredCount: number;
+  unchangedCount: number;
+  errorMessage: string;
+  changesTruncated: boolean;
+  changes: ProjectSyncChangeItem[];
+  createdAt: string;
+};
+
 // 项目基本信息状态
 export type ApidocProjectBaseInfoState = {
   /**
@@ -356,6 +439,14 @@ export type ApidocProjectBaseInfoState = {
      * 布局
      */
   layout: 'vertical' | 'horizontal',
+  /**
+     * 三层报文加壳配置
+     */
+  envelopeConfig?: ProjectEnvelopeConfig,
+  /**
+     * OpenAPI 同步状态摘要
+     */
+  syncStatus?: ProjectSyncStatusSummary,
   /**
      * 代理服务器信息
      */

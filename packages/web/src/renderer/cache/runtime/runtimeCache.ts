@@ -11,18 +11,27 @@ class RuntimeCache {
         localStorage.setItem(cacheKey.runtime.networkMode, 'offline')
         return 'offline'
       }
+      if (brandConfig.onlineOnly) {
+        localStorage.setItem(cacheKey.runtime.networkMode, 'online')
+        return 'online'
+      }
       const v = localStorage.getItem(cacheKey.runtime.networkMode)
       if (!v) return 'offline'
       if (v === 'online' || v === 'offline') return v
       return 'offline'
     } catch (error) {
       logger.error('获取网络模式失败', { error })
-      return 'offline'
+      return brandConfig.onlineOnly ? 'online' : 'offline'
     }
   }
   setNetworkMode(mode: RuntimeNetworkMode): boolean {
     try {
-      localStorage.setItem(cacheKey.runtime.networkMode, brandConfig.offlineOnly ? 'offline' : mode)
+      const resolvedMode: RuntimeNetworkMode = brandConfig.offlineOnly
+        ? 'offline'
+        : brandConfig.onlineOnly
+          ? 'online'
+          : mode
+      localStorage.setItem(cacheKey.runtime.networkMode, resolvedMode)
       return true
     } catch (error) {
       logger.error('设置网络模式失败', { error })

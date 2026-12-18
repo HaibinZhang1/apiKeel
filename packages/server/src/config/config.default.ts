@@ -22,6 +22,8 @@ import * as koa from '@midwayjs/koa';
 import { Attachment } from '../entity/attachment/attachment.js';
 import { Group } from '../entity/security/group.js';
 import { GlobalCommonHeader } from '../entity/project/project_common_headers.js';
+import { ProjectSyncConfig } from '../entity/project/project_sync_config.js';
+import { ProjectSyncLog } from '../entity/project/project_sync_log.js';
 import { SystemConfig } from '../entity/security/system_config.js';
 
 export default (): MidwayConfig => {
@@ -103,6 +105,8 @@ export default (): MidwayConfig => {
             Attachment,
             Group,
             GlobalCommonHeader,
+            ProjectSyncConfig,
+            ProjectSyncLog,
             SystemConfig,
           ],
         },

@@ -4,6 +4,7 @@
     <SVariable v-else-if="currentSelectNav.tabType === 'variable'"></SVariable>
     <SExportDoc v-else-if="currentSelectNav.tabType === 'exportDoc'"></SExportDoc>
     <SImportDoc v-else-if="currentSelectNav.tabType === 'importDoc'"></SImportDoc>
+    <SOpenApiSync v-else-if="currentSelectNav.tabType === 'sync' && !brandConfig.offlineOnly"></SOpenApiSync>
     <SOnlineLink v-else-if="currentSelectNav.tabType === 'onlineLink' && !brandConfig.offlineOnly"></SOnlineLink>
     <SRecycler v-else-if="currentSelectNav.tabType === 'recycler'" :key="recyclerKey.toString()"></SRecycler>
     <SHistory v-else-if="currentSelectNav.tabType === 'history'"></SHistory>
@@ -31,6 +32,7 @@ import SHttpMock from '../../httpMockNode/HttpMockNode.vue';
 import SWebSocketMock from '../../websocketMockNode/WebSocketMockNode.vue';
 import SExportDoc from '../../export/Export.vue';
 import SImportDoc from './import/Import.vue'
+import SOpenApiSync from '../../sync/OpenApiSync.vue'
 import SCookies from '../../cookies/Cookies.vue'
 import SOnlineLink from './link/Link.vue'
 import SRecycler from './recycler/Recycler.vue'

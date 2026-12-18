@@ -40,6 +40,7 @@ import { getHashedContent, getStrHeader, getStrJsonBody, getStrParams, parseUrl,
 import { CachingFactory, MidwayCache } from '@midwayjs/cache-manager';
 import * as staticFile from '@midwayjs/static-file';
 import * as ws from '@midwayjs/ws';
+import { ProjectSyncScheduler } from './service/sync/project_sync.scheduler.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 @Configuration({
@@ -83,6 +84,8 @@ export class ContainerLifeCycle {
     userLimitRecordModel: ReturnModelType<typeof UserLimitRecord>;
   @Inject()
     decoratorService: MidwayDecoratorService;
+  @Inject()
+    projectSyncScheduler: ProjectSyncScheduler;
   @InjectClient(CachingFactory, 'default')
     cache: MidwayCache;
   @Config('signConfig')
@@ -249,7 +252,11 @@ export class ContainerLifeCycle {
     await initClientMenus(this.clientMenuModel)
     await this.registerReqLimitDecorator();
     await this.registerReqSignDecorator();
+    await this.projectSyncScheduler.bootstrap();
     // await initAttachment(this.attachmentModel)
+  }
+  async onStop() {
+    this.projectSyncScheduler.stopAll();
   }
   async onConfigLoad(container: IMidwayContainer) {
     const remoteConfig = {} as MidwayConfig;

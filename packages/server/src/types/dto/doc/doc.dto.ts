@@ -282,6 +282,11 @@ class RequestUrl {
    */
   @Rule(RuleType.string().allow(''))
   public host: string;
+  /**
+   * 接口前缀（前端兼容字段）
+   */
+  @Rule(RuleType.string().allow(''))
+  public prefix?: string;
 }
 class RawBody {
   /**
@@ -720,6 +725,11 @@ export class UpdateDoc {
    */
   @Rule(getSchema(WebsocketMockItem))
   websocketMockItem: WebsocketMockItem;
+  /**
+   * 三层报文加壳模式
+   */
+  @Rule(RuleType.string().valid('inherit', 'disabled'))
+  envelopeMode?: 'inherit' | 'disabled';
 }
 
 /**

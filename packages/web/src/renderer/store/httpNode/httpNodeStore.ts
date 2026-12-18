@@ -170,6 +170,10 @@ export const useHttpNode = defineStore('httpNode', () => {
   const changeRawJson = (rawJson: string): void => {
     httpNodeInfo.value.item.requestBody.rawJson = rawJson;
   }
+  //改变单接口三层加壳模式
+  const changeEnvelopeMode = (mode: 'inherit' | 'disabled'): void => {
+    httpNodeInfo.value.envelopeMode = mode;
+  }
   //改变body参数error信息
   const changeFormDataErrorInfoById = (id: string, errorMsg: string): void => {
     const index = httpNodeInfo.value.item.requestBody.formdata.findIndex((v) => v._id === id);
@@ -438,8 +442,13 @@ export const useHttpNode = defineStore('httpNode', () => {
     if (payload.item.headers.length === 0) {
       payload.item.headers.push(generateEmptyProperty());
     }
-    // if (!payload.item.url.prefix && !payload.item.url.path.startsWith("http")) {
-    // }
+    const rawUrl = payload.item.url as { prefix?: string; host?: string; path: string };
+    if (!rawUrl.prefix && rawUrl.host) {
+      rawUrl.prefix = rawUrl.host;
+    }
+    if (!payload.envelopeMode) {
+      payload.envelopeMode = 'inherit';
+    }
     httpNodeInfo.value = payload;
   }
   //改变originHttpNodeInfo原始缓存值
@@ -609,6 +618,7 @@ export const useHttpNode = defineStore('httpNode', () => {
         item: httpNodeDetail.item,
         preRequest: httpNodeDetail.preRequest,
         afterRequest: httpNodeDetail.afterRequest,
+        envelopeMode: httpNodeDetail.envelopeMode || 'inherit',
       };
       if (isOffline()) {
         httpNodeDetail.updatedAt = new Date().toISOString();
@@ -766,6 +776,7 @@ export const useHttpNode = defineStore('httpNode', () => {
     changeHttpNodeId,
     changeDescription,
     changeRawJson,
+    changeEnvelopeMode,
     changeResponseParamsTitleByIndex,
     changeResponseParamsCodeByIndex,
     changeResponseParamsDataTypeByIndex,

@@ -108,6 +108,21 @@ export type HttpNode = {
     raw: string;
   };
   /**
+   * OpenAPI 自动同步元数据（轻量只读展示与场景码占位符使用）
+   */
+  syncMeta?: {
+    managed?: boolean;
+    operationKey?: string;
+    lastSyncedSummary?: string;
+    archived?: boolean;
+    archivedAt?: string;
+    lastSyncedAt?: string;
+  };
+  /**
+   * 单接口三层报文加壳开关
+   */
+  envelopeMode?: 'inherit' | 'disabled';
+  /**
    * 创建时间
    */
   createdAt: string;

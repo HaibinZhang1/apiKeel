@@ -19,7 +19,11 @@ export const useRuntime = defineStore('runtime', () => {
   const language = ref<Language>(runtimeCache.getLanguage());
   const analyticsEnabled = ref<boolean>(runtimeCache.getAnalyticsEnabled());
   const setNetworkMode = (mode: RuntimeNetworkMode): void => {
-    const nextMode = brandConfig.offlineOnly ? 'offline' : mode;
+    const nextMode: RuntimeNetworkMode = brandConfig.offlineOnly
+      ? 'offline'
+      : brandConfig.onlineOnly
+        ? 'online'
+        : mode;
     networkMode.value = nextMode;
     runtimeCache.setNetworkMode(nextMode);
   }

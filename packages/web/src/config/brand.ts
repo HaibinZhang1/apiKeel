@@ -1,6 +1,7 @@
 export const brandConfig = {
   isCleanMode: __APP_CLEAN_MODE__,
   offlineOnly: __APP_CLEAN_MODE__,
+  onlineOnly: !__APP_CLEAN_MODE__ && __APP_ONLINE_ONLY__,
   appName: __APP_BRAND_NAME__,
   officialLinksEnabled: !__APP_CLEAN_MODE__,
   defaultServerUrl: __APP_DEFAULT_SERVER_URL__,

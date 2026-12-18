@@ -470,7 +470,7 @@ export class DocService {
    * 改变文档请求相关数据
    */
   async updateDoc(params: UpdateDoc) {
-    const { _id, info, item, preRequest, afterRequest, projectId, mockInfo, websocketItem, httpMockItem, websocketMockItem} = params;
+    const { _id, info, item, preRequest, afterRequest, projectId, mockInfo, websocketItem, httpMockItem, websocketMockItem, envelopeMode } = params;
     await this.commonControl.checkDocOperationPermissions(projectId);
     const { tokenInfo } = this.ctx;
     
@@ -492,10 +492,21 @@ export class DocService {
     
     // HTTP节点更新
     if (docType === 'http') {
-      if (item) updateInfo.$set.item = item;
+      if (item) {
+        const normalizedUrl = item.url
+          ? {
+            host: typeof item.url.prefix === 'string' ? item.url.prefix : (item.url.host ?? ''),
+            path: item.url.path ?? '',
+          }
+          : undefined;
+        updateInfo.$set.item = normalizedUrl ? { ...item, url: normalizedUrl } : item;
+      }
       if (preRequest) updateInfo.$set.preRequest = preRequest;
       if (afterRequest) updateInfo.$set.afterRequest = afterRequest;
       if (mockInfo) updateInfo.$set.mockInfo = mockInfo;
+      if (envelopeMode === 'inherit' || envelopeMode === 'disabled') {
+        updateInfo.$set.envelopeMode = envelopeMode;
+      }
     }
     
     // WebSocket节点更新
@@ -625,6 +636,26 @@ export class DocService {
       return websocketMockData;
     }
 
+    if (result.item?.url) {
+      const hostValue = result.item.url.host || '';
+      (result.item.url as { host: string; path: string; prefix?: string }).prefix = hostValue;
+    }
+    if (result.syncMeta) {
+      result.syncMeta = {
+        managed: Boolean(result.syncMeta.managed),
+        operationKey: result.syncMeta.operationKey || '',
+        lastOperationHash: '',
+        lastSyncedSummary: result.syncMeta.lastSyncedSummary || '',
+        lastSyncedDescription: '',
+        lastSyncedFolderId: '',
+        lastSyncedRawJson: '',
+        archived: Boolean(result.syncMeta.archived),
+        previousPid: '',
+        archivedAt: result.syncMeta.archivedAt,
+        lastSyncedAt: result.syncMeta.lastSyncedAt,
+      };
+    }
+
     return result;
   }
   /**
@@ -678,6 +709,8 @@ export class DocService {
       'websocketItem.item.url': 1,
       'httpMockItem.requestCondition': 1,
       'websocketMockItem.requestCondition': 1,
+      'syncMeta.managed': 1,
+      'syncMeta.archived': 1,
       isFolder: 1,
       sort: 1,
       updatedAt: 1,
@@ -737,6 +770,8 @@ export class DocService {
         method: val.item.method,
         url: val.item.url ? val.item.url.path : '',
         customMockUrl: val.mockInfo?.path || '',
+        isManaged: Boolean(val.syncMeta?.managed),
+        isArchived: Boolean(val.syncMeta?.archived),
       };
     })
     for (let i = 0; i < pickedData.length; i++) {

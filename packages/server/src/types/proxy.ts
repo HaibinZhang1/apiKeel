@@ -67,6 +67,7 @@ export type ProxyResponse = {
     method: string;
     headers: OutgoingHttpHeaders;
     host: string;
+    body?: string;
   };
 }
 

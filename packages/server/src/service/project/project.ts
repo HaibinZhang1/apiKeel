@@ -14,6 +14,8 @@ import { DocMindParamsServer } from '../doc/doc_mind_params.js';
 import { DocPrefixServer } from '../doc/doc_prefix.js';
 import { ProjectVariableService } from './project_variable.js';
 import { ProjectRulesService } from './project_rules.js';
+import { ProjectSyncService } from '../sync/project_sync.service.js';
+import { ProjectSyncScheduler } from '../sync/project_sync.scheduler.js';
 import { Group } from '../../entity/security/group.js';
 import { ILogger } from '@midwayjs/logger';
 
@@ -35,6 +37,10 @@ export class ProjectService {
     docMindParamsService: DocMindParamsServer;
   @Inject()
     projectRulesService: ProjectRulesService;
+  @Inject()
+    projectSyncService: ProjectSyncService;
+  @Inject()
+    projectSyncScheduler: ProjectSyncScheduler;
   @Inject()
     projectVariableService: ProjectVariableService;
   @Inject()
@@ -213,6 +219,9 @@ export class ProjectService {
       })
     })
     await this.userModel.updateMany({ _id: { $in: userIds } }, { $pull: { couldVisitProjects: { $in: ids } } });
+    for (const id of ids) {
+      this.projectSyncScheduler.removeProject(id);
+    }
     return result;
   }
 
@@ -307,6 +316,7 @@ export class ProjectService {
         );
       }
 
+      await this.projectSyncScheduler.reloadProject(projectId);
       restoredIds.push(projectId);
     }
 
@@ -403,6 +413,7 @@ export class ProjectService {
     const hosts = await this.docPrefixService.getDocPrefixEnum({ projectId: _id });
     const variables = await this.projectVariableService.getProjectVariableEnum({ projectId: _id });
     const rules = await this.projectRulesService.getProjectRulesById({ projectId: _id });
+    const syncSummary = await this.projectSyncService.getProjectWorkbenchSyncSummary(_id);
     const projectInfo = await this.projectModel.findById(
       {
         _id,
@@ -419,6 +430,8 @@ export class ProjectService {
       hosts,
       variables,
       rules,
+      envelopeConfig: syncSummary.envelopeConfig,
+      syncStatus: syncSummary.syncStatus,
     }
     return result;
   }

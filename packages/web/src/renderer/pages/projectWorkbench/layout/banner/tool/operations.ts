@@ -56,6 +56,14 @@ export const originOperaions = [
     shortcut: ["Ctrl", "I"],
     pin: false,
   },
+  {
+    name: 'OpenAPI 同步',
+    icon: "refreshCw",
+    op: "openapiSync",
+    shortcut: [],
+    pin: true,
+    viewOnly: true,
+  },
   // {
   //   name: "操作审计",
   //   icon: "#iconlishi",

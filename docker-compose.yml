@@ -24,9 +24,13 @@ services:
         condition: service_healthy
     environment:
       NODE_ENV: production
+      TZ: ${TZ:-Asia/Shanghai}
       LOG_DIR: /app/logs
       MONGODB_URI: "mongodb://${MONGO_ROOT_USERNAME}:${MONGO_ROOT_PASSWORD}@mongo:27017/${MONGO_DATABASE}?authSource=admin"
       DEPLOYMENT_TYPE: ${DEPLOYMENT_TYPE:-user}
+      # 仅显式配置需要代理/同步的测试网段（例如 10.10.20.* 或 10.10.20.0/24），切勿默认放行全私网或 172.17.* 容器网段
+      PROXY_ALLOWED_PRIVATE_HOSTS: ${PROXY_ALLOWED_PRIVATE_HOSTS:-}
+      OPENAPI_SYNC_MAX_CONCURRENCY: ${OPENAPI_SYNC_MAX_CONCURRENCY:-3}
       ALLOW_EMAIL_REGISTER: ${ALLOW_EMAIL_REGISTER}
       ALIYUN_ACCESS_KEY_ID: ${ALIYUN_ACCESS_KEY_ID}
       ALIYUN_ACCESS_KEY_SECRET: ${ALIYUN_ACCESS_KEY_SECRET}

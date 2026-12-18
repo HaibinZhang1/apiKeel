@@ -7,83 +7,46 @@ import http, { ClientRequest } from 'node:http';
 import http2 from 'node:http';
 import { ProxyRequestParams, ProxyResponse, ProxyErrorResponse } from '../../types/proxy.js';
 import { PassThrough } from 'stream';
+import { validateTargetUrl } from '../../utils/url_security.js';
+
+const MAX_ECHO_REQUEST_BODY_BYTES = 512 * 1024;
+
+// 生成安全可回传的请求体快照（跳过二进制/文件上传，超 512KB 截断）
+const buildEchoRequestBody = (
+  bodyType: ProxyRequestParams['bodyType'],
+  willSendBody: string | FormData | Buffer | undefined,
+  contentTypeHeader?: string
+): string | undefined => {
+  if (bodyType === 'binary' || bodyType === 'formdata' || bodyType === 'none') {
+    return undefined;
+  }
+  const lowerContentType = (contentTypeHeader || '').toLowerCase();
+  if (lowerContentType.includes('multipart/') || lowerContentType.includes('application/octet-stream')) {
+    return undefined;
+  }
+  if (typeof willSendBody !== 'string' || !willSendBody) {
+    return undefined;
+  }
+  const byteLength = Buffer.byteLength(willSendBody, 'utf8');
+  if (byteLength <= MAX_ECHO_REQUEST_BODY_BYTES) {
+    return willSendBody;
+  }
+  const truncated = Buffer.from(willSendBody, 'utf8')
+    .subarray(0, MAX_ECHO_REQUEST_BODY_BYTES)
+    .toString('utf8');
+  const originalKb = (byteLength / 1024).toFixed(1);
+  return `${truncated}\n... [请求体已截断，原始大小 ${originalKb} KB，仅展示前 512 KB]`;
+};
 
 @Provide()
 export class HttpProxyService {
   @Inject()
-  ctx: Context;
+    ctx: Context;
 
-  private getAllowedPrivateHosts(): string[] {
-    const configuredHosts = process.env.AI_PROXY_ALLOWED_PRIVATE_HOSTS || process.env.PROXY_ALLOWED_PRIVATE_HOSTS || '';
-    return configuredHosts
-      .split(',')
-      .map(item => item.trim().toLowerCase())
-      .filter(Boolean);
-  }
-
-  private isPrivateHostAllowed(hostname: string): boolean {
-    const allowedHosts = this.getAllowedPrivateHosts();
-    return allowedHosts.some(item => {
-      if (item === '*') {
-        return true;
-      }
-      if (item.endsWith('*')) {
-        return hostname.startsWith(item.slice(0, -1));
-      }
-      return item === hostname;
-    });
-  }
-
-  //验证URL安全性，禁止请求内网IP和特殊协议
+  //验证URL安全性，复用统一 SSRF 校验（硬禁止回环/元数据/数据库容器地址，私网按白名单放行）
   private validateUrlSecurity(url: string): { valid: boolean; error?: string } {
-    try {
-      const parsedUrl = new URL(url);
-
-      //只允许http和https协议
-      if (!['http:', 'https:'].includes(parsedUrl.protocol)) {
-        return {
-          valid: false,
-          error: `不支持的协议: ${parsedUrl.protocol}，仅支持http和https`
-        };
-      }
-
-      //获取hostname
-      const hostname = parsedUrl.hostname.toLowerCase();
-
-      //禁止的内网IP和域名
-      const forbiddenPatterns = [
-        /^127\./,              // 127.0.0.1 - 127.255.255.255
-        /^10\./,               // 10.0.0.0 - 10.255.255.255
-        /^172\.(1[6-9]|2\d|3[01])\./, // 172.16.0.0 - 172.31.255.255
-        /^192\.168\./,         // 192.168.0.0 - 192.168.255.255
-        /^169\.254\./,         // 169.254.0.0 - 169.254.255.255 (链路本地)
-        /^0\./,                // 0.0.0.0 - 0.255.255.255
-        /^localhost$/,         // localhost
-        /^::1$/,               // IPv6 loopback
-        /^fe80:/,              // IPv6 link-local
-        /^fc00:/,              // IPv6 unique local
-        /^fd00:/,              // IPv6 unique local
-      ];
-
-      for (const pattern of forbiddenPatterns) {
-        if (pattern.test(hostname)) {
-          if (this.isPrivateHostAllowed(hostname)) {
-            continue;
-          }
-          return {
-            valid: false,
-            error: `禁止访问内网地址: ${hostname}`
-          };
-        }
-      }
-
-      return { valid: true };
-    } catch (error) {
-      return {
-        valid: false,
-        error: `无效的URL格式: ${(error as Error).message}`
-      };
-    }
+    const result = validateTargetUrl(url);
+    return { valid: result.valid, error: result.error };
   }
 
   //解析Cookie字符串
@@ -192,6 +155,7 @@ export class HttpProxyService {
       };
 
       //监听request事件
+      const echoRequestBody = buildEchoRequestBody(params.bodyType, willSendBody, headers['content-type']);
       requestStream.on('request', (req: ClientRequest) => {
         const host = req.getHeader('host') as string;
         const path = req.path;
@@ -200,7 +164,8 @@ export class HttpProxyService {
           url: fullUrl,
           method: req.method,
           headers: req.getHeaders(),
-          host: req.host
+          host: req.host,
+          ...(echoRequestBody !== undefined ? { body: echoRequestBody } : {}),
         };
       });
 

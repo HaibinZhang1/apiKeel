@@ -1,4 +1,4 @@
-import { modelOptions, prop } from '@typegoose/typegoose';
+import { index, modelOptions, prop } from '@typegoose/typegoose';
 import { Timestamps } from '../common/common.js';
 import { RequestMethod } from '../../types/types.js';
 import { nanoid } from 'nanoid';
@@ -215,7 +215,7 @@ class Info {
   /**
    * 备注信息
    */
-  @prop({ maxlength: 1024 })
+  @prop({ maxlength: 20000 })
   public description: string;
 }
 /*
@@ -723,6 +723,47 @@ class HttpMockItem {
   public response: HttpMockResponseItem[];
 }
 
+/*
+|--------------------------------------------------------------------------
+| OpenAPI 自动同步元数据
+|--------------------------------------------------------------------------
+*/
+export class DocSyncMeta {
+  @prop({ default: false })
+  public managed: boolean;
+
+  @prop({ default: '' })
+  public operationKey: string;
+
+  @prop({ default: '' })
+  public lastOperationHash: string;
+
+  @prop({ default: '' })
+  public lastSyncedSummary: string;
+
+  @prop({ default: '' })
+  public lastSyncedDescription: string;
+
+  @prop({ default: '' })
+  public lastSyncedFolderId: string;
+
+  @prop({ default: '' })
+  public lastSyncedRawJson: string;
+
+  @prop({ default: false })
+  public archived: boolean;
+
+  @prop({ default: '' })
+  public previousPid: string;
+
+  @prop()
+  public archivedAt?: Date;
+
+  @prop()
+  public lastSyncedAt?: Date;
+}
+
+@index({ projectId: 1, isEnabled: 1, 'syncMeta.managed': 1, 'syncMeta.operationKey': 1 })
 @modelOptions({
   schemaOptions: { timestamps: true, collection: 'doc' },
 })
@@ -792,6 +833,16 @@ export class Doc extends Timestamps {
    */
   @prop({ type: () => HttpMockItem, _id: false })
   public httpMockItem: HttpMockItem;
+  /**
+   * OpenAPI 自动同步元数据
+   */
+  @prop({ type: () => DocSyncMeta, _id: false })
+  public syncMeta?: DocSyncMeta;
+  /**
+   * 三层报文加壳模式
+   */
+  @prop({ enum: ['inherit', 'disabled'], default: 'inherit' })
+  public envelopeMode?: 'inherit' | 'disabled';
   /**
    * 是否启用
    */

@@ -574,4 +574,5 @@ export type ApidocOperations =
   | 'config'
   | 'commonHeader'
   | 'variable'
-  | 'cookies';
+  | 'cookies'
+  | 'openapiSync';

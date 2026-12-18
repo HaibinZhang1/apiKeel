@@ -32,6 +32,8 @@ import { trackEvent } from '@/utils/analytics';
 import { webRequest } from './request.web';
 import { executeHttpAfterScript } from './executeAfterScript';
 import { useEnvironment } from '@/store/projectWorkbench/environmentStore';
+import { applyProjectEnvelope } from './envelope';
+import { ElMessage } from 'element-plus';
 /*
 |--------------------------------------------------------------------------
 | 发送请求
@@ -688,7 +690,35 @@ export const sendRequest = async (options?: { abortSignal?: AbortSignal }) => {
     }
     const method = getMethod(copiedApidoc);
     const url = await getUrl(copiedApidoc, requestTemporaryVariables);
-    const body = await getBody(copiedApidoc, requestTemporaryVariables);
+    let body = await getBody(copiedApidoc, requestTemporaryVariables);
+    // 项目级三层报文自动加壳（发送前将业务体包入 bizBody，不污染编辑区）
+    try {
+      const mergedVars = getMergedTemplateVariables(requestTemporaryVariables, copiedApidoc._id);
+      const envelopeRes = await applyProjectEnvelope({
+        apidoc: copiedApidoc,
+        body,
+        envelopeConfig: projectWorkbenchStore.envelopeConfig,
+        variables: mergedVars,
+      });
+      if (envelopeRes.wrapped) {
+        body = envelopeRes.body;
+        if (!getHeaderValue(finalSendHeaders, 'content-type')) {
+          setHeaderValue(finalSendHeaders, 'Content-Type', 'application/json');
+        }
+      }
+    } catch (error) {
+      cleanup();
+      const errMsg = (error as Error).message || '三层报文加壳失败';
+      ElMessage.error(errMsg);
+      changeResponseInfo({
+        responseData: {
+          canApiKeelParseType: 'error',
+          errorData: errMsg,
+        },
+      });
+      changeRequestState('finish');
+      return;
+    }
     if (!isCookieEditedByPreRequest) {
       const latestMatchedCookies = getMachtedCookies(url);
       finalCookies = await convertPropertyToObject(latestMatchedCookies.map(cookie => ({

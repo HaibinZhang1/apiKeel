@@ -14,6 +14,20 @@
           </el-radio>
         </div>
       </div>
+      <div v-if="showEnvelopeBanner" class="envelope-banner">
+        <el-tag
+          size="small"
+          :type="isEnvelopeDisabledForNode ? 'info' : 'success'"
+          effect="light"
+        >
+          {{ isEnvelopeDisabledForNode
+            ? t('本接口已跳过三层加壳')
+            : t('自动加壳：发送时包入 {field}', { field: envelopeBodyField }) }}
+        </el-tag>
+        <el-button link type="primary" size="small" @click="toggleNodeEnvelopeMode">
+          {{ isEnvelopeDisabledForNode ? t('恢复加壳') : t('本接口跳过') }}
+        </el-button>
+      </div>
     </div>
     <div v-if="bodyType === 'json' || bodyType === 'formdata' || bodyType === 'urlencoded'" class="params-wrap" @click="handleFocus">
       <SJsonEditor v-show="bodyType === 'json'" ref="jsonComponent" manual-undo-redo :model-value="rawJsonData" :config="jsonEditorConfig"
@@ -122,6 +136,7 @@ import { isNaturalLanguageRequest, isValidJson } from '@/helper/aiRequestParser'
 import { appStateCache } from '@/cache/appState/appStateCache'
 import { useVariable } from '@/store/projectWorkbench/variablesStore';
 import { useHttpNode } from '@/store/httpNode/httpNodeStore';
+import { useProjectWorkbench } from '@/store/projectWorkbench/projectWorkbenchStore';
 import { config } from '@src/config/config';
 import SParamsTree from '@/components/apidoc/paramsTree/ClParamsTree.vue'
 import SContextmenu from '@/components/common/contextmenu/ClContextmenu.vue'
@@ -146,6 +161,7 @@ const rawEditor = ref<{
   setCursorPosition?: (position: Monaco.IPosition) => void,
 } | null>(null)
 const httpNodeStore = useHttpNode()
+const projectWorkbenchStore = useProjectWorkbench()
 const httpRedoUndoStore = useHttpRedoUndo()
 const projectNavStore = useProjectNav()
 const projectId = router.currentRoute.value.query.id as string;
@@ -229,6 +245,18 @@ const bodyType = computed<HttpNodeBodyMode>({
 const requestBody = computed<HttpNodeBodyParams>(() => {
   return httpNodeStore.httpNodeInfo.item.requestBody
 })
+const envelopeBodyField = computed(() => projectWorkbenchStore.envelopeConfig.bodyField || 'bizBody')
+const showEnvelopeBanner = computed(() => {
+  const cfg = projectWorkbenchStore.envelopeConfig
+  if (!cfg.enabled) return false
+  const method = (httpNodeStore.httpNodeInfo.item.method || 'GET').toUpperCase()
+  const onlyMethods = (cfg.onlyMethods?.length ? cfg.onlyMethods : ['POST']).map(m => m.toUpperCase())
+  return onlyMethods.includes(method) && (bodyType.value === 'json' || bodyType.value === 'none')
+})
+const isEnvelopeDisabledForNode = computed(() => httpNodeStore.httpNodeInfo.envelopeMode === 'disabled')
+const toggleNodeEnvelopeMode = () => {
+  httpNodeStore.changeEnvelopeMode(isEnvelopeDisabledForNode.value ? 'inherit' : 'disabled')
+}
 /*
 |--------------------------------------------------------------------------
 | json类型操作
@@ -688,6 +716,14 @@ const recordRawDataOperation = (oldValue: { data: string; dataType: string }, ne
 .body-params {
   .body-type {
     margin-top: -10px;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .envelope-banner {
+    display: flex;
+    align-items: center;
+    gap: 6px;
   }
   .body-mode-list {
     height: 34px;
