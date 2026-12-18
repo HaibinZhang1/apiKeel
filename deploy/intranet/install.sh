@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# ApiKeel 内网离线一键安装 / 升级脚本（目标：Kylin Linux Advanced Server V10 x86_64）
+# ApiKeel 内网离线一键安装 / 底座镜像升级脚本（目标：Kylin Linux Advanced Server V10 x86_64）
+# 架构模式：Docker 运行底座 + 宿主机 ./app/ 热补丁目录挂载
 # 约定：安装包放于 /app 目录，默认安装目录为 /app/ApiKeel
 
 DEFAULT_INSTALL_DIR="${INSTALL_DIR:-/app/ApiKeel}"
@@ -62,22 +63,42 @@ ok "Docker 与 Docker Compose 环境校验通过（$(docker --version) / $(docke
 TARGET_DIR="$DEFAULT_INSTALL_DIR"
 if [[ "$SCRIPT_DIR" != "$TARGET_DIR" ]]; then
   info "当前目录为 ${SCRIPT_DIR}，正在同步部署文件至 ${TARGET_DIR} ..."
-  mkdir -p "$TARGET_DIR/images" "$TARGET_DIR/backups"
+  mkdir -p "$TARGET_DIR/images" "$TARGET_DIR/backups" "$TARGET_DIR/patches"
+  # 若目标目录已存在旧版热部署代码目录，先自动备份再更新
+  if [[ -d "$TARGET_DIR/app" ]]; then
+    BACKUP_NAME="pre-install-$(date +%Y%m%d-%H%M%S)"
+    cp -a "$TARGET_DIR/app" "$TARGET_DIR/patches/${BACKUP_NAME}"
+    echo "${BACKUP_NAME}" > "$TARGET_DIR/patches/.latest_backup"
+    ok "已备份原有 app/ 目录至 ${TARGET_DIR}/patches/${BACKUP_NAME}"
+  fi
   cp -f "$SCRIPT_DIR/docker-compose.yml" "$TARGET_DIR/"
   cp -f "$SCRIPT_DIR/.env.example" "$TARGET_DIR/"
   cp -f "$SCRIPT_DIR/install.sh" "$TARGET_DIR/"
+  cp -f "$SCRIPT_DIR/apply-patch.sh" "$TARGET_DIR/"
   cp -f "$SCRIPT_DIR/backup-mongo.sh" "$TARGET_DIR/"
   cp -f "$SCRIPT_DIR/uninstall.sh" "$TARGET_DIR/"
   cp -f "$SCRIPT_DIR/README.md" "$TARGET_DIR/"
   [[ -f "$SCRIPT_DIR/reset_admin_password.sh" ]] && cp -f "$SCRIPT_DIR/reset_admin_password.sh" "$TARGET_DIR/"
   cp -f "$SCRIPT_DIR/images/"* "$TARGET_DIR/images/"
+  if [[ -d "$SCRIPT_DIR/app" ]]; then
+    rm -rf "$TARGET_DIR/app.new"
+    cp -a "$SCRIPT_DIR/app" "$TARGET_DIR/app.new"
+    rm -rf "$TARGET_DIR/app"
+    mv "$TARGET_DIR/app.new" "$TARGET_DIR/app"
+  fi
   chmod +x "$TARGET_DIR/"*.sh
 else
-  mkdir -p "$TARGET_DIR/backups"
+  mkdir -p "$TARGET_DIR/backups" "$TARGET_DIR/patches"
 fi
 
 cd "$TARGET_DIR"
 ok "安装目录就绪：${TARGET_DIR}"
+
+# 校验热更新挂载目录完整并赋予容器只读权限
+[[ -d "app/server-dist" ]] || fail "缺少 ${TARGET_DIR}/app/server-dist 目录，请检查安装包是否完整"
+[[ -d "app/web-dist" ]] || fail "缺少 ${TARGET_DIR}/app/web-dist 目录，请检查安装包是否完整"
+[[ -f "app/nginx/nginx.user.conf" ]] || fail "缺少 ${TARGET_DIR}/app/nginx/nginx.user.conf，请检查安装包是否完整"
+chmod -R a+rX "${TARGET_DIR}/app"
 
 # 检查目标目录所在分区剩余空间（建议至少 5GB）
 AVAIL_KB="$(df -Pk "$TARGET_DIR" | awk 'NR==2 {print $4}')"
@@ -106,16 +127,14 @@ done
 ok "全部离线镜像导入完成"
 
 # 4. 初始化或保留 .env 配置
-ENV_CREATED=false
 if [[ ! -f ".env" ]]; then
   cp .env.example .env
   GEN_PWD="$(generate_random_password)"
   sed -i "s/^MONGO_ROOT_PASSWORD=.*/MONGO_ROOT_PASSWORD=${GEN_PWD}/" .env
   chmod 600 .env
-  ENV_CREATED=true
   ok "已首次生成 ${TARGET_DIR}/.env（已自动生成 24 位随机 MongoDB 密码）"
 else
-  # 升级场景：保留原有数据库密码和白名单配置，仅同步新版本号
+  # 升级场景：保留原有数据库密码、白名单与端口配置，仅同步新版本号
   NEW_VER="$(grep -E '^APIKEEL_VERSION=' .env.example | cut -d= -f2- || true)"
   if [[ -n "$NEW_VER" ]]; then
     if grep -qE '^APIKEEL_VERSION=' .env; then
@@ -171,7 +190,7 @@ wait_healthy "apikeel-web" 60
 HOST_IP="$(get_host_ip)"
 echo ""
 echo "============================================================"
-ok "ApiKeel 内网部署完成！"
+ok "ApiKeel 内网部署完成！（Docker 底座 + 热补丁模式）"
 echo "============================================================"
 echo "  安装目录    : ${TARGET_DIR}"
 echo "  访问地址    : http://${HOST_IP}:${APP_PORT}"
@@ -185,6 +204,10 @@ if [[ -z "${PROXY_ALLOWED_PRIVATE_HOSTS:-}" ]]; then
 fi
 echo "  如已开启 firewalld，请放行端口："
 echo "    firewall-cmd --permanent --add-port=${APP_PORT}/tcp && firewall-cmd --reload"
+echo "  后续日常代码热更新（无需重传 350MB+ 镜像，仅传 0.35MB~11MB 补丁包）："
+echo "    应用补丁 : ./apply-patch.sh /app/apikeel-patch-<scope>-<时间>.tar.gz"
+echo "    一键回滚 : ./apply-patch.sh --rollback"
+echo "    查看版本 : ./apply-patch.sh --status"
 echo "  常用运维命令（在 ${TARGET_DIR} 下执行）："
 echo "    查看状态 : docker compose ps"
 echo "    查看日志 : docker compose logs -f server"

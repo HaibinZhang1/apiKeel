@@ -61,6 +61,8 @@ services:
       https_proxy: ""
       all_proxy: ""
     volumes:
+      # 方案 1（Docker 底座 + 热补丁）：只读挂载业务编译产物目录，日常升级仅需替换 ./app/server-dist（约 0.35MB）
+      - ./app/server-dist:/app/dist:ro,z
       - apikeel_server_logs:/app/logs
       - apikeel_uploads:/data/apikeel_upload
     networks:
@@ -90,6 +92,10 @@ services:
     ports:
       # 仅对外暴露单个不常见 Web 端口，mongo 与 server 仅在内部容器网络通信
       - "${APP_PORT:-18080}:80"
+    volumes:
+      # 方案 1（Docker 底座 + 热补丁）：只读挂载前端静态产物与 Nginx 模板目录（目录挂载避免单文件替换 inode 失效）
+      - ./app/web-dist:/usr/share/nginx/html:ro,z
+      - ./app/nginx:/etc/nginx/templates:ro,z
     networks:
       - apikeel-net
     healthcheck:

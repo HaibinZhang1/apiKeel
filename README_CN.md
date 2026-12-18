@@ -139,6 +139,10 @@ curl http://localhost
 curl http://localhost/api/health
 ```
 
+#### 内网离线部署与轻量热更新（Kylin V10 x86_64 等无外网环境）
+
+针对无法访问外网的私有化内网服务器，仓库提供了 **“Docker 运行底座 + 轻量代码补丁热更新”** 方案：首次通过 `./scripts/build-intranet-bundle.sh` 打出全量一键包部署到 `/app/ApiKeel`，后续日常改代码仅需执行 `./scripts/build-intranet-patch.sh [server|web|all]` 生成 **0.35MB~11MB** 的纯代码补丁包并运行 `./apply-patch.sh` 热更新（支持一键回滚与依赖变更自动检测），无需反复搬运几百 MB 镜像。详见 [docs/intranet-hot-deploy.md](./docs/intranet-hot-deploy.md)。
+
 #### 部署后添加用户
 
 部署成功后,按照以下步骤添加用户:

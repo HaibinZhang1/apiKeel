@@ -139,6 +139,10 @@ curl http://localhost
 curl http://localhost/api/health
 ```
 
+#### Air-Gapped Intranet Deployment & Lightweight Hot Patching
+
+For offline/intranet Linux servers (e.g. Kylin Linux V10 x86_64), ApiKeel provides a **Docker base + bind-mounted build artifact hot-patch** workflow: build the initial all-in-one bundle via `./scripts/build-intranet-bundle.sh`, then ship tiny code-only patches (**~0.35MB** server / **~11MB** web) via `./scripts/build-intranet-patch.sh [server|web|all]` and apply or roll back with `/app/ApiKeel/apply-patch.sh` without re-transferring large container images. See [docs/intranet-hot-deploy.md](./docs/intranet-hot-deploy.md).
+
 #### Adding Users After Deployment
 
 After successfully deploying ApiKeel, follow these steps to add users:
