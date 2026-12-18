@@ -66,7 +66,7 @@ const handleRefresh = async () => {
 .mock-config-content {
   display: flex;
   flex-direction: column;
-  height: calc(100vh - var(--apiflow-header-height) - var(--apiflow-doc-nav-height) - 50px);
+  height: calc(100vh - var(--apikeel-header-height) - var(--apikeel-doc-nav-height) - 50px);
   margin: 0 auto;
 }
 

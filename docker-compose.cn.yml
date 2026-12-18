@@ -1,9 +1,9 @@
 services:
   mongo:
-    image: crpi-pg92ewko9k2kfyck.cn-hangzhou.personal.cr.aliyuncs.com/apiflow_docker/apiflow-mongo:6
+    image: ${ALIYUN_REGISTRY:-registry.cn-hangzhou.aliyuncs.com}/${ALIYUN_NAMESPACE:-apikeel}/apikeel-mongo:6
   server:
-    image: crpi-pg92ewko9k2kfyck.cn-hangzhou.personal.cr.aliyuncs.com/apiflow_docker/apiflow-server:latest
+    image: ${ALIYUN_REGISTRY:-registry.cn-hangzhou.aliyuncs.com}/${ALIYUN_NAMESPACE:-apikeel}/apikeel-server:latest
   website:
-    image: crpi-pg92ewko9k2kfyck.cn-hangzhou.personal.cr.aliyuncs.com/apiflow_docker/apiflow-website:latest
+    image: ${ALIYUN_REGISTRY:-registry.cn-hangzhou.aliyuncs.com}/${ALIYUN_NAMESPACE:-apikeel}/apikeel-website:latest
   web:
-    image: crpi-pg92ewko9k2kfyck.cn-hangzhou.personal.cr.aliyuncs.com/apiflow_docker/apiflow-web:latest
+    image: ${ALIYUN_REGISTRY:-registry.cn-hangzhou.aliyuncs.com}/${ALIYUN_NAMESPACE:-apikeel}/apikeel-web:latest

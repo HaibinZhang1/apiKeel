@@ -470,7 +470,7 @@ onUnmounted(() => {
 <style lang="scss" scoped>
 .websocket {
   overflow-y: auto;
-  height: calc(100vh - var(--apiflow-doc-nav-height));
+  height: calc(100vh - var(--apikeel-doc-nav-height));
   display: flex;
 
   &.vertical {

@@ -4,7 +4,7 @@ import {
   Post,
   Inject,
 } from '@midwayjs/core';
-import { ExportAsApiflowDto, ExportAsHTMLDto, ExportAsWordDto, ImportApiflowDto } from '../../types/dto/doc/doc.import.export.js';
+import { ExportAsApiKeelDto, ExportAsHTMLDto, ExportAsWordDto, ImportApiKeelDto } from '../../types/dto/doc/doc.import.export.js';
 import { DocImportAndExportService } from '../../service/doc/doc_import_export.js';
 
 @Controller('/api')
@@ -29,19 +29,19 @@ export class DocImportAndExport {
     return data;
   }
   /**
-   * 导出为apiflow文档
+   * 导出为ApiKeel文档
    */
   @Post('/project/export/json')
-  async exportAsApiflow(@Body() params: ExportAsApiflowDto) {
-    const data = await this.docImportAndExportService.exportAsApiflow(params);  
+  async exportAsApiKeel(@Body() params: ExportAsApiKeelDto) {
+    const data = await this.docImportAndExportService.exportAsApiKeel(params);  
     return data;
   }
   /**
-   * 导入apiflow文档
+   * 导入ApiKeel文档
    */
   @Post('/project/import/moyu')
-  async importApiflow(@Body() params: ImportApiflowDto) {
-    await this.docImportAndExportService.importApiflow(params);
+  async importApiKeel(@Body() params: ImportApiKeelDto) {
+    await this.docImportAndExportService.importApiKeel(params);
     return { success: true };
   }
 }

@@ -71,7 +71,7 @@ fn create_window(app: &tauri::App) -> tauri::Result<()> {
     });
     if let Some(directory) = settings::test_directory(app.handle()) { executor = executor.data_directory(directory.join("webview")); }
     executor.build()?;
-    let name = app.config().product_name.as_deref().unwrap_or("ApiFlow");
+    let name = app.config().product_name.as_deref().unwrap_or("ApiKeel");
     let window = tauri::window::WindowBuilder::new(app, "main").title(name).decorations(false).maximized(true)
         .inner_size(1280.0, 900.0).min_inner_size(1200.0, 900.0).build()?;
     let size = window.inner_size()?.to_logical::<f64>(window.scale_factor()?);
@@ -151,12 +151,12 @@ pub fn run() {
             tauri::async_runtime::spawn(async move {
                 tokio::time::sleep(std::time::Duration::from_secs(5)).await;
                 let auto_check = handle.state::<settings::Store>().data.lock().is_ok_and(|settings| settings.update["autoCheck"] == true);
-                if auto_check && !cfg!(feature = "app-store") { if let Err(error) = handle.state::<update::Updates>().check(&handle).await { let _ = shell::send(&handle, "content", "apiflow:update:error", serde_json::json!({"message":error})); } }
+                if auto_check && !cfg!(feature = "app-store") { if let Err(error) = handle.state::<update::Updates>().check(&handle).await { let _ = shell::send(&handle, "content", "apikeel:update:error", serde_json::json!({"message":error})); } }
             });
             Ok(())
         })
         .build(tauri::generate_context!())
-        .expect("Failed to build ApiFlow desktop")
+        .expect("Failed to build ApiKeel desktop")
         .run(|app, event| {
             if let tauri::RunEvent::Exit = event {
                 app.state::<mock::Mocks>().shutdown();

@@ -1,5 +1,5 @@
 {
-  "identifier": "cn.apiflow.test",
+  "identifier": "cn.apikeel.test",
   "build": { "beforeBuildCommand": "npm run build:renderer:tauri -- --mode test" },
   "bundle": { "active": false }
 }

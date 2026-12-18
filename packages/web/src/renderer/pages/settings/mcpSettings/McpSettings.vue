@@ -19,7 +19,7 @@
       <div class="setting-row">
         <div class="setting-info">
           <div class="setting-title">{{ t('启用 MCP 服务') }}</div>
-          <div class="setting-description">{{ t('开启后 Codex 等本地客户端可调用 ApiFlow 离线数据工具') }}</div>
+          <div class="setting-description">{{ t('开启后 Codex 等本地客户端可调用 ApiKeel 离线数据工具') }}</div>
         </div>
         <ElSwitch v-model="form.enabled" data-testid="mcp-enabled-switch" :disabled="saving" />
       </div>
@@ -78,7 +78,7 @@
       <div class="section-heading">
         <div>
           <span class="eyebrow">{{ t('Codex 配置示例') }}</span>
-          <p>{{ t('开启后 Codex 等本地客户端可调用 ApiFlow 离线数据工具') }}</p>
+          <p>{{ t('开启后 Codex 等本地客户端可调用 ApiKeel 离线数据工具') }}</p>
         </div>
         <ElButton circle data-testid="mcp-copy-codex-config-btn" :title="t('复制')" @click="copyText(codexConfig)">
           <Copy :size="16" />
@@ -237,7 +237,7 @@ const executorStatusType = computed(() => {
   return 'info'
 })
 const codexConfig = computed(() => {
-  return `[mcp_servers.apiflow]
+  return `[mcp_servers.apikeel]
 url = "${status.value.endpoint}"
 http_headers = { Authorization = "Bearer ${status.value.authToken}" }
 enabled = true`

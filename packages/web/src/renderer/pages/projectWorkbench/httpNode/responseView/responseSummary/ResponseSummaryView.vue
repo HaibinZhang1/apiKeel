@@ -79,7 +79,7 @@ const formatedMs = computed(() => formatUnit(responseInfo.value.rt, 'time'))
   padding-right: 15px;
   width: 100%;
   overflow: hidden;
-  height: var(--apiflow-response-summary-height);
+  height: var(--apikeel-response-summary-height);
 }
 .content-type-wrap {
   overflow: hidden;

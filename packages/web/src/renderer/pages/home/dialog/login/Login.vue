@@ -145,7 +145,7 @@ const handleLogin = async () => {
         } else {
           runtimeStore.updateUserInfo(res.data)
           window.desktopAPI?.ipcManager.sendToMain(
-            IPC_EVENTS.apiflow.contentToTopBar.userInfoChanged,
+            IPC_EVENTS.apikeel.contentToTopBar.userInfoChanged,
             {
               id: res.data.id,
               loginName: res.data.loginName,

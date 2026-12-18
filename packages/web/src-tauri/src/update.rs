@@ -38,7 +38,7 @@ struct State {
 #[derive(Default)]
 pub struct Updates { state: Arc<Mutex<State>>, actions: Mutex<()> }
 fn emit(app: &AppHandle, event: &str, payload: Value) {
-    let _ = shell::send(app, "content", &format!("apiflow:update:{event}"), payload);
+    let _ = shell::send(app, "content", &format!("apikeel:update:{event}"), payload);
 }
 fn public_key(app: &AppHandle) -> Result<String, String> {
     let key = option_env!("TAURI_UPDATER_PUBLIC_KEY").filter(|value| !value.is_empty()).map(str::to_owned)
@@ -50,7 +50,7 @@ fn endpoint(settings: &Value) -> Result<String, String> {
         let url = settings["customUrl"].as_str().unwrap_or_default().trim();
         if url.is_empty() { return Err("UPDATE_SOURCE_NOT_CONFIGURED".into()); }
         if url.ends_with(".json") || url.contains("{{") { url.to_owned() } else { format!("{}/latest.json", url.trim_end_matches('/')) }
-    } else { "https://github.com/trueleaf/apiflow/releases/latest/download/latest.json".into() };
+    } else { "https://github.com/HaibinZhang1/apiKeel/releases/latest/download/latest.json".into() };
     let url = crate::content::validate_url(&value)?;
     if url.scheme() != "https" && !(cfg!(debug_assertions) && matches!(url.host_str(), Some("127.0.0.1" | "localhost" | "[::1]"))) { return Err("UPDATE_SOURCE_REQUIRES_HTTPS".into()); }
     Ok(value)

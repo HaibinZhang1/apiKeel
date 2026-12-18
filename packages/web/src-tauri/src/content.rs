@@ -99,15 +99,15 @@ pub fn content_load(app: AppHandle, state: State<'_, ContentState>, action: Stri
 pub async fn shell_query(app: AppHandle, view: Webview, channel: String, payload: Value) -> Result<Value, String> {
     if !matches!(view.label(), "content" | "topbar") { return Err("INVALID_MESSAGE_SENDER".into()); }
     match channel.as_str() {
-        "apiflow:renderer:to:main:get-online-url" => Ok(json!(app.state::<Store>().data.lock().map_err(|error| error.to_string())?.online_url)),
-        "apiflow:renderer:to:main:set-online-url" => {
+        "apikeel:renderer:to:main:get-online-url" => Ok(json!(app.state::<Store>().data.lock().map_err(|error| error.to_string())?.online_url)),
+        "apikeel:renderer:to:main:set-online-url" => {
             let url = payload.as_str().ok_or("INVALID_ONLINE_URL")?.trim().to_owned();
             if !url.is_empty() { validate_url(&url)?; }
             app.state::<Store>().update(|settings| settings.online_url = url)?;
             tauri::async_runtime::spawn(async move { tokio::time::sleep(std::time::Duration::from_millis(250)).await; app.restart(); });
             Ok(json!({"code":0,"msg":"success"}))
         }
-        "apiflow:renderer:to:main:clear-desktop-store" => {
+        "apikeel:renderer:to:main:clear-desktop-store" => {
             let had_remote = !app.state::<Store>().data.lock().map_err(|error| error.to_string())?.online_url.is_empty();
             app.state::<Store>().update(|settings| *settings = Default::default())?;
             app.state::<crate::mcp::McpService>().restart(&app).await?;

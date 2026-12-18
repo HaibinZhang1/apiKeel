@@ -51,7 +51,7 @@ export type ParsedSSeData = {
 // 响应解析类型
 // ============================================================================
 
-export type CanApiflowParseType =
+export type CanApiKeelParseType =
   | 'textEventStream'
   | 'text'
   | 'json'
@@ -112,7 +112,7 @@ export type ResponseInfo = {
     body: string | FormData;
   },
   responseData: {
-    canApiflowParseType: CanApiflowParseType,
+    canApiKeelParseType: CanApiKeelParseType,
     jsonData: string;
     textData: string;
     errorData: string;

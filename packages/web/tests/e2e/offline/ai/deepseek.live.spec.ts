@@ -14,7 +14,7 @@ for (const scenario of [
   { name: 'V4 Pro 配置可用性', model: 'deepseek-v4-pro', kind: 'text' },
 ]) {
   test(`${scenario.name} @live-api`, async ({}, testInfo) => {
-    test.skip(process.env.APIFLOW_LIVE_API !== '1', '仅设置 APIFLOW_LIVE_API=1 时调用真实服务')
+    test.skip(process.env.APIKEEL_LIVE_API !== '1', '仅设置 APIKEEL_LIVE_API=1 时调用真实服务')
     test.skip(!process.env.DEEPSEEK_API_KEY, '缺少 DEEPSEEK_API_KEY，跳过 live-api')
     const model = createDeepSeek({ apiKey: process.env.DEEPSEEK_API_KEY, baseURL: normalizeLLMBaseURL(process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com') })(scenario.model)
     // 每个场景只允许一次真实请求，关闭自动重试与推理以限制费用

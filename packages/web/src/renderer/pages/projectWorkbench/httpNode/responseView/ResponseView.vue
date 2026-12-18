@@ -89,8 +89,8 @@ const cookies = computed(() => httpNodeResponseStore.responseInfo.headers['set-c
 const responseInfo = computed(() => httpNodeResponseStore.responseInfo);
 const responseBodyViewMode = ref<'text' | 'json'>('text');
 const canSwitchResponseBodyViewMode = computed(() => {
-  const { canApiflowParseType, textData } = responseInfo.value.responseData;
-  if (canApiflowParseType !== 'text' || requestState.value !== 'finish') {
+  const { canApiKeelParseType, textData } = responseInfo.value.responseData;
+  if (canApiKeelParseType !== 'text' || requestState.value !== 'finish') {
     return false;
   }
   const trimmedText = textData.trim();
@@ -147,7 +147,7 @@ const canSaveResponseExample = computed(() => {
     && !httpNodeStore.saveHttpNodeLoading
     && !httpNodeStore.httpContentLoading
     && !httpNodeStore.httpNodeInfo._id.startsWith('local_')
-    && (httpNodeResponseStore.isResponseBodyEmpty || ['json', 'text', 'xml', 'html', 'js', 'css', 'csv'].includes(responseData.canApiflowParseType));
+    && (httpNodeResponseStore.isResponseBodyEmpty || ['json', 'text', 'xml', 'html', 'js', 'css', 'csv'].includes(responseData.canApiKeelParseType));
 });
 // 保存当前响应为接口示例
 const handleSaveResponseExample = async () => {
@@ -160,9 +160,9 @@ const handleSaveResponseExample = async () => {
     title: t('响应示例 {statusCode}', { statusCode }),
     statusCode,
     value: {
-      dataType: httpNodeResponseStore.isResponseBodyEmpty ? '' : (contentType.split(';')[0].trim().toLowerCase() || (responseData.canApiflowParseType === 'json' ? 'application/json' : 'text/plain')) as HttpNodeResponseParams['value']['dataType'],
-      strJson: responseData.canApiflowParseType === 'json' ? responseData.jsonData : '',
-      text: responseData.canApiflowParseType === 'json' ? '' : responseData.textData,
+      dataType: httpNodeResponseStore.isResponseBodyEmpty ? '' : (contentType.split(';')[0].trim().toLowerCase() || (responseData.canApiKeelParseType === 'json' ? 'application/json' : 'text/plain')) as HttpNodeResponseParams['value']['dataType'],
+      strJson: responseData.canApiKeelParseType === 'json' ? responseData.jsonData : '',
+      text: responseData.canApiKeelParseType === 'json' ? '' : responseData.textData,
       file: { url: '', raw: '' },
     },
   };
@@ -193,12 +193,12 @@ watch(() => [
 
 <style lang='scss' scoped>
 .loading-wrap {
-  height: calc(100vh - var(--apiflow-apidoc-request-view-height) - var(--apiflow-doc-nav-height) - var(--apiflow-response-summary-height));
+  height: calc(100vh - var(--apikeel-apidoc-request-view-height) - var(--apikeel-doc-nav-height) - var(--apikeel-response-summary-height));
   position: relative;
 }
 .remote-response-wrap {
   position: relative;
-  height: calc(100vh - var(--apiflow-apidoc-request-view-height) - var(--apiflow-doc-nav-height) - var(--apiflow-response-summary-height));
+  height: calc(100vh - var(--apikeel-apidoc-request-view-height) - var(--apikeel-doc-nav-height) - var(--apikeel-response-summary-height));
   overflow-y: auto;
 
   .e2e-status-code {
@@ -212,7 +212,7 @@ watch(() => [
   
   :deep(.el-tabs__header) {
     margin-bottom: 0px;
-    height: var(--apiflow-response-tabs-header-height);
+    height: var(--apikeel-response-tabs-header-height);
     padding-right: 130px;
   }
   .save-response-example {

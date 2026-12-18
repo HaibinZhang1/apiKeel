@@ -23,7 +23,7 @@ export default function Header() {
   const repositoryLinks = [
     {
       name: t('GitHub'),
-      href: 'https://github.com/trueleaf/apiflow',
+      href: 'https://github.com/HaibinZhang1/apiKeel',
       icon: '/github.svg',
       showStars: true
     }
@@ -38,12 +38,12 @@ export default function Header() {
             <Link href={`/${locale}`} className="flex items-center space-x-2">
               <Image
                 src="/logo.png"
-                alt={t('Apiflow Logo')}
+                alt={t('ApiKeel Logo')}
                 width={32}
                 height={32}
                 className="w-8 h-8"
               />
-              <span className="text-xl font-bold text-foreground">Apiflow</span>
+              <span className="text-xl font-bold text-foreground">ApiKeel</span>
             </Link>
           </div>
 
@@ -82,7 +82,7 @@ export default function Header() {
                       className="w-4 h-4" 
                     />
                     {repo.showStars && (
-                      <GitHubStars repo="trueleaf/apiflow" className="ml-1" />
+                      <GitHubStars repo="HaibinZhang1/apiKeel" className="ml-1" />
                     )}
                   </Link>
                 ))}
@@ -141,7 +141,7 @@ export default function Header() {
                       className="w-4 h-4" 
                     />
                     {repo.showStars && (
-                      <GitHubStars repo="trueleaf/apiflow" className="ml-auto" />
+                      <GitHubStars repo="HaibinZhang1/apiKeel" className="ml-auto" />
                     )}
                   </Link>
                 ))}

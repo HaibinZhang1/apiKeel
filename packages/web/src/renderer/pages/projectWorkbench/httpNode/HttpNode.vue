@@ -141,7 +141,7 @@ onMounted(() => {
 <style lang='scss' scoped>
 .apidoc {
   overflow-y: auto;
-  height: calc(100vh - var(--apiflow-doc-nav-height));
+  height: calc(100vh - var(--apikeel-doc-nav-height));
   display: flex;
 
   &.vertical {

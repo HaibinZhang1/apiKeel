@@ -390,7 +390,7 @@ const getBody = async (apidoc: HttpNode, temporaryVariables?: Record<string, unk
     } catch (error) {
       changeResponseInfo({
         responseData: {
-          canApiflowParseType: 'error',
+          canApiKeelParseType: 'error',
           errorData: `Body参数JSON数据格式解析错误，原始数据：${replacedRawJson},\n${(error as Error).message}`
         }
       });
@@ -743,7 +743,7 @@ export const sendRequest = async (options?: { abortSignal?: AbortSignal }) => {
         }
         changeResponseInfo({
           responseData: {
-            canApiflowParseType: 'error',
+            canApiKeelParseType: 'error',
             errorData: i18n.global.t('请求已取消')
           }
         });
@@ -753,7 +753,7 @@ export const sendRequest = async (options?: { abortSignal?: AbortSignal }) => {
         changeResponseInfo({
           redirectList: [],
           responseData: {
-            canApiflowParseType: 'error',
+            canApiKeelParseType: 'error',
             errorData: err.message
           }
         });
@@ -794,7 +794,7 @@ export const sendRequest = async (options?: { abortSignal?: AbortSignal }) => {
         httpNodeStore.changeFormDataErrorInfoById(options.id, options.msg);
         changeResponseInfo({
           responseData: {
-            canApiflowParseType: 'error',
+            canApiKeelParseType: 'error',
             errorData: options.fullMsg
           }
         });
@@ -804,7 +804,7 @@ export const sendRequest = async (options?: { abortSignal?: AbortSignal }) => {
         cleanup(); // 清理 worker
         changeResponseInfo({
           responseData: {
-            canApiflowParseType: 'error',
+            canApiKeelParseType: 'error',
             errorData: options.fullMsg
           }
         });
@@ -866,7 +866,7 @@ export const sendRequest = async (options?: { abortSignal?: AbortSignal }) => {
             name: "",
             ext: ''
           };
-          storedResponseInfo.responseData.canApiflowParseType = 'cachedBodyIsTooLarge';
+          storedResponseInfo.responseData.canApiKeelParseType = 'cachedBodyIsTooLarge';
           changeResponseCacheAllowed(selectedNav?._id ?? '', false);
         } else {
           changeResponseCacheAllowed(selectedNav?._id ?? '', true);
@@ -937,7 +937,7 @@ export const sendRequest = async (options?: { abortSignal?: AbortSignal }) => {
             if (!afterScriptResult.success) {
               changeResponseInfo({
                 responseData: {
-                  canApiflowParseType: 'error',
+                  canApiKeelParseType: 'error',
                   errorData: i18n.global.t('后置脚本执行失败') + `: ${afterScriptResult.error?.message || ''}`
                 }
               });
@@ -1026,7 +1026,7 @@ export const sendRequest = async (options?: { abortSignal?: AbortSignal }) => {
       cleanup(); // 前置脚本错误时清理 worker
       changeResponseInfo({
         responseData: {
-          canApiflowParseType: 'error',
+          canApiKeelParseType: 'error',
           errorData: `前置脚本执行错误: ${JSON.stringify(e.data.value)}`
         }
       });
@@ -1208,7 +1208,7 @@ export const sendRequest = async (options?: { abortSignal?: AbortSignal }) => {
   worker.addEventListener('error', (error) => {
     changeResponseInfo({
       responseData: {
-        canApiflowParseType: 'error',
+        canApiKeelParseType: 'error',
         errorData: `Pre-request script error: ${error.message}`
       }
     });
@@ -1217,7 +1217,7 @@ export const sendRequest = async (options?: { abortSignal?: AbortSignal }) => {
   worker.addEventListener('messageerror', () => {
     changeResponseInfo({
       responseData: {
-        canApiflowParseType: 'error',
+        canApiKeelParseType: 'error',
         errorData: 'Pre-request script message error: Failed to deserialize message'
       }
     });

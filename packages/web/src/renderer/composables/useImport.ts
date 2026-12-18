@@ -8,10 +8,10 @@ import { useI18n } from 'vue-i18n'
 // 支持的导入来源类型
 export type ImportSourceType = 'file' | 'url' | 'paste'
 // 支持的文档格式类型
-export type ImportFormatType = 'apiflow' | 'openapi' | 'swagger' | 'postman' | 'ai' | 'unknown'
-// ApiFlow 标准格式
-export type ApiflowDocument = {
-  type: 'apiflow'
+export type ImportFormatType = 'apikeel' | 'openapi' | 'swagger' | 'postman' | 'ai' | 'unknown'
+// ApiKeel 标准格式
+export type ApiKeelDocument = {
+  type: 'apikeel'
   docs: HttpNode[]
   info: {
     projectName: string
@@ -71,8 +71,8 @@ export const detectDocumentFormat = (data: unknown): ImportTypeInfo => {
     return { name: 'unknown', version: '' }
   }
   const doc = data as Record<string, unknown>
-  if (doc.type === 'apiflow') {
-    return { name: 'apiflow', version: '1.0' }
+  if (doc.type === 'apikeel') {
+    return { name: 'apikeel', version: '1.0' }
   }
   if (doc.openapi && typeof doc.openapi === 'string') {
     return { name: 'openapi', version: doc.openapi }
@@ -281,9 +281,9 @@ export const useImport = () => {
     const typeInfo = detectDocumentFormat(data)
     importTypeInfo.value = typeInfo
     formInfo.value.type = typeInfo.name
-    if (typeInfo.name === 'apiflow') {
-      const apiflowData = data as ApiflowDocument
-      formInfo.value.moyuData.docs = apiflowData.docs || []
+    if (typeInfo.name === 'apikeel') {
+      const apikeelData = data as ApiKeelDocument
+      formInfo.value.moyuData.docs = apikeelData.docs || []
     }
   }
   // 处理文件上传

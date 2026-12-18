@@ -385,7 +385,7 @@ test.describe('Online后台管理-用户管理', () => {
     const user2 = `import_user_${suffix}_2`;
     const user3 = `import_user_${suffix}_3`;
     createdUsers.push(user1, user2, user3);
-    const csvPath = join(tmpdir(), `apiflow-user-import-${suffix}.csv`);
+    const csvPath = join(tmpdir(), `apikeel-user-import-${suffix}.csv`);
     const csvContent = [
       'loginName,role',
       `${user1},user`,

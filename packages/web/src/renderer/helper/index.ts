@@ -278,7 +278,7 @@ export const isDesktop = () => typeof window !== "undefined" && isTauri();
 export const reloadApp = async (): Promise<void> => {
   if (isDesktop() && window.desktopAPI?.ipcManager) {
     const { IPC_EVENTS } = await import('@src/types/ipc');
-    window.desktopAPI.ipcManager.sendToMain(IPC_EVENTS.apiflow.rendererToMain.refreshApp);
+    window.desktopAPI.ipcManager.sendToMain(IPC_EVENTS.apikeel.rendererToMain.refreshApp);
   } else {
     window.location.reload();
   }
@@ -2761,7 +2761,7 @@ export const generateEmptyResponse = (): ResponseInfo => {
       host: "",
     },
     responseData: {
-      canApiflowParseType: 'none',
+      canApiKeelParseType: 'none',
       jsonData: '',
       textData: '',
       errorData: '',

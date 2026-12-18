@@ -9,7 +9,7 @@ export default function ContactSection() {
       icon: Mail,
       title: t('联系_方式_邮件_标题'),
       description: t('联系_方式_邮件_描述'),
-      contact: 'support@apiflow.cn',
+      contact: 'support@apikeel.example.com',
       availability: t('联系_方式_邮件_可用性')
     },
     {

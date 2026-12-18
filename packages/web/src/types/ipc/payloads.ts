@@ -17,104 +17,104 @@ import type { IPC_EVENTS } from './events';
  * 定义每个事件名对应的请求和响应类型
  */
 export interface IPCEventMap {
-  // ==================== APIFLOW ====================
+  // ==================== APIKEEL ====================
 
   // 顶栏 -> 内容窗口
-  [IPC_EVENTS.apiflow.topBarToContent.topBarReady]: {
+  [IPC_EVENTS.apikeel.topBarToContent.topBarReady]: {
     request: void;
     response: void;
   };
 
-  [IPC_EVENTS.apiflow.topBarToContent.initTabsData]: {
+  [IPC_EVENTS.apikeel.topBarToContent.initTabsData]: {
     request: { tabs: any[] };
     response: void;
   };
 
-  [IPC_EVENTS.apiflow.topBarToContent.projectCreated]: {
+  [IPC_EVENTS.apikeel.topBarToContent.projectCreated]: {
     request: { projectId: string; projectName: string };
     response: void;
   };
 
-  [IPC_EVENTS.apiflow.topBarToContent.projectChanged]: {
+  [IPC_EVENTS.apikeel.topBarToContent.projectChanged]: {
     request: { projectId: string; projectName: string };
     response: void;
   };
 
-  [IPC_EVENTS.apiflow.topBarToContent.projectDeleted]: {
+  [IPC_EVENTS.apikeel.topBarToContent.projectDeleted]: {
     request: string;
     response: void;
   };
 
-  [IPC_EVENTS.apiflow.topBarToContent.projectRenamed]: {
+  [IPC_EVENTS.apikeel.topBarToContent.projectRenamed]: {
     request: { projectId: string; projectName: string };
     response: void;
   };
 
-  [IPC_EVENTS.apiflow.topBarToContent.navigate]: {
+  [IPC_EVENTS.apikeel.topBarToContent.navigate]: {
     request: string;
     response: void;
   };
 
-  [IPC_EVENTS.apiflow.topBarToContent.languageChanged]: {
+  [IPC_EVENTS.apikeel.topBarToContent.languageChanged]: {
     request: string;
     response: void;
   };
 
-  [IPC_EVENTS.apiflow.topBarToContent.networkModeChanged]: {
+  [IPC_EVENTS.apikeel.topBarToContent.networkModeChanged]: {
     request: string;
     response: void;
   };
 
-  [IPC_EVENTS.apiflow.topBarToContent.reloadAfterNetworkModeChange]: {
+  [IPC_EVENTS.apikeel.topBarToContent.reloadAfterNetworkModeChange]: {
     request: void;
     response: void;
   };
 
-  [IPC_EVENTS.apiflow.topBarToContent.showLanguageMenu]: {
+  [IPC_EVENTS.apikeel.topBarToContent.showLanguageMenu]: {
     request: { position: any; currentLanguage: string };
     response: void;
   };
 
-  [IPC_EVENTS.apiflow.topBarToContent.hideLanguageMenu]: {
+  [IPC_EVENTS.apikeel.topBarToContent.hideLanguageMenu]: {
     request: void;
     response: void;
   };
 
-  [IPC_EVENTS.apiflow.topBarToContent.showUserMenu]: {
+  [IPC_EVENTS.apikeel.topBarToContent.showUserMenu]: {
     request: { position: AnchorRect };
     response: void;
   };
 
-  [IPC_EVENTS.apiflow.topBarToContent.hideUserMenu]: {
+  [IPC_EVENTS.apikeel.topBarToContent.hideUserMenu]: {
     request: void;
     response: void;
   };
 
-  [IPC_EVENTS.apiflow.topBarToContent.showHeaderTabContextmenu]: {
+  [IPC_EVENTS.apikeel.topBarToContent.showHeaderTabContextmenu]: {
     request: AppWorkbenchHeaderTabContextmenuData;
     response: void;
   };
 
-  [IPC_EVENTS.apiflow.topBarToContent.hideHeaderTabContextmenu]: {
+  [IPC_EVENTS.apikeel.topBarToContent.hideHeaderTabContextmenu]: {
     request: void;
     response: void;
   };
 
-  [IPC_EVENTS.apiflow.topBarToContent.tabsUpdated]: {
+  [IPC_EVENTS.apikeel.topBarToContent.tabsUpdated]: {
     request: any[];
     response: void;
   };
 
-  [IPC_EVENTS.apiflow.topBarToContent.activeTabUpdated]: {
+  [IPC_EVENTS.apikeel.topBarToContent.activeTabUpdated]: {
     request: string;
     response: void;
   };
 
-  [IPC_EVENTS.apiflow.topBarToContent.openSettingsTab]: {
+  [IPC_EVENTS.apikeel.topBarToContent.openSettingsTab]: {
     request: { targetTab?: string } | void;
     response: void;
   };
-  [IPC_EVENTS.apiflow.topBarToContent.appSettingsChanged]: {
+  [IPC_EVENTS.apikeel.topBarToContent.appSettingsChanged]: {
     request: {
       appTitle: string;
       appLogo: string;
@@ -125,103 +125,103 @@ export interface IPCEventMap {
   };
 
   // 内容窗口 -> 顶栏
-  [IPC_EVENTS.apiflow.contentToTopBar.contentReady]: {
+  [IPC_EVENTS.apikeel.contentToTopBar.contentReady]: {
     request: void;
     response: void;
   };
 
-  [IPC_EVENTS.apiflow.contentToTopBar.initTabs]: {
+  [IPC_EVENTS.apikeel.contentToTopBar.initTabs]: {
     request: { tabs: any[]; activeTabId: string };
     response: void;
   };
 
-  [IPC_EVENTS.apiflow.contentToTopBar.headerTabContextAction]: {
+  [IPC_EVENTS.apikeel.contentToTopBar.headerTabContextAction]: {
     request: AppWorkbenchHeaderTabContextActionPayload;
     response: void;
   };
 
-  [IPC_EVENTS.apiflow.contentToTopBar.createProject]: {
+  [IPC_EVENTS.apikeel.contentToTopBar.createProject]: {
     request: { name: string; path?: string };
     response: void;
   };
 
-  [IPC_EVENTS.apiflow.contentToTopBar.showAiDialog]: {
+  [IPC_EVENTS.apikeel.contentToTopBar.showAiDialog]: {
     request: { position?: AnchorRect };
     response: void;
   };
 
-  [IPC_EVENTS.apiflow.contentToTopBar.projectCreated]: {
+  [IPC_EVENTS.apikeel.contentToTopBar.projectCreated]: {
     request: { projectId: string; projectName: string };
     response: void;
   };
 
-  [IPC_EVENTS.apiflow.contentToTopBar.switchProject]: {
+  [IPC_EVENTS.apikeel.contentToTopBar.switchProject]: {
     request: { projectId: string; projectName: string };
     response: void;
   };
 
-  [IPC_EVENTS.apiflow.contentToTopBar.projectChanged]: {
+  [IPC_EVENTS.apikeel.contentToTopBar.projectChanged]: {
     request: { projectId: string; projectName: string };
     response: void;
   };
 
-  [IPC_EVENTS.apiflow.contentToTopBar.projectDeleted]: {
+  [IPC_EVENTS.apikeel.contentToTopBar.projectDeleted]: {
     request: string;
     response: void;
   };
 
-  [IPC_EVENTS.apiflow.contentToTopBar.projectRenamed]: {
+  [IPC_EVENTS.apikeel.contentToTopBar.projectRenamed]: {
     request: { projectId: string; projectName: string };
     response: void;
   };
 
-  [IPC_EVENTS.apiflow.contentToTopBar.languageChanged]: {
+  [IPC_EVENTS.apikeel.contentToTopBar.languageChanged]: {
     request: string;
     response: void;
   };
 
-  [IPC_EVENTS.apiflow.contentToTopBar.userInfoChanged]: {
+  [IPC_EVENTS.apikeel.contentToTopBar.userInfoChanged]: {
     request: Partial<PermissionUserInfo>;
     response: void;
   };
 
-  [IPC_EVENTS.apiflow.contentToTopBar.quickLoginCredentialChanged]: {
+  [IPC_EVENTS.apikeel.contentToTopBar.quickLoginCredentialChanged]: {
     request: QuickLoginCredential;
     response: void;
   };
 
-  [IPC_EVENTS.apiflow.contentToTopBar.showLanguageMenu]: {
+  [IPC_EVENTS.apikeel.contentToTopBar.showLanguageMenu]: {
     request: { position: AnchorRect; currentLanguage: string };
     response: void;
   };
 
-  [IPC_EVENTS.apiflow.contentToTopBar.hideLanguageMenu]: {
+  [IPC_EVENTS.apikeel.contentToTopBar.hideLanguageMenu]: {
     request: void;
     response: void;
   };
 
-  [IPC_EVENTS.apiflow.contentToTopBar.navigateToHome]: {
+  [IPC_EVENTS.apikeel.contentToTopBar.navigateToHome]: {
     request: void;
     response: void;
   };
-  [IPC_EVENTS.apiflow.contentToTopBar.navigateToLogin]: {
+  [IPC_EVENTS.apikeel.contentToTopBar.navigateToLogin]: {
     request: void;
     response: void;
   };
 
-  [IPC_EVENTS.apiflow.contentToTopBar.openSettingsTab]: {
+  [IPC_EVENTS.apikeel.contentToTopBar.openSettingsTab]: {
     request: void;
     response: void;
   };
-  [IPC_EVENTS.apiflow.contentToTopBar.openMcpService]: {
+  [IPC_EVENTS.apikeel.contentToTopBar.openMcpService]: {
     request: { projectId: string };
     response: void;
   };
-  [IPC_EVENTS.apiflow.contentToTopBar.activeTabUpdated]: {
+  [IPC_EVENTS.apikeel.contentToTopBar.activeTabUpdated]: {
     request: string;
     response: void;
   };
-  [IPC_EVENTS.apiflow.contentToTopBar.appSettingsChanged]: {
+  [IPC_EVENTS.apikeel.contentToTopBar.appSettingsChanged]: {
     request: {
       appTitle: string;
       appLogo: string;
@@ -232,90 +232,90 @@ export interface IPCEventMap {
   };
 
   // 渲染进程 -> 主进程 (请求-响应)
-  [IPC_EVENTS.apiflow.rendererToMain.topBarIsReady]: {
+  [IPC_EVENTS.apikeel.rendererToMain.topBarIsReady]: {
     request: void;
     response: boolean;
   };
 
-  [IPC_EVENTS.apiflow.rendererToMain.contentIsReady]: {
+  [IPC_EVENTS.apikeel.rendererToMain.contentIsReady]: {
     request: void;
     response: boolean;
   };
 
-  [IPC_EVENTS.apiflow.rendererToMain.createProject]: {
+  [IPC_EVENTS.apikeel.rendererToMain.createProject]: {
     request: { name: string; path?: string };
     response: CommonResponse<{ projectId?: string }>;
   };
 
-  [IPC_EVENTS.apiflow.rendererToMain.showAiDialog]: {
+  [IPC_EVENTS.apikeel.rendererToMain.showAiDialog]: {
     request: { position?: AnchorRect };
     response: void;
   };
-  [IPC_EVENTS.apiflow.rendererToMain.openMcpService]: {
+  [IPC_EVENTS.apikeel.rendererToMain.openMcpService]: {
     request: { projectId: string };
     response: void;
   };
 
-  [IPC_EVENTS.apiflow.rendererToMain.changeProject]: {
+  [IPC_EVENTS.apikeel.rendererToMain.changeProject]: {
     request: { projectId: string };
     response: void;
   };
 
-  [IPC_EVENTS.apiflow.rendererToMain.deleteProject]: {
+  [IPC_EVENTS.apikeel.rendererToMain.deleteProject]: {
     request: { projectId: string };
     response: void;
   };
 
-  [IPC_EVENTS.apiflow.rendererToMain.changeProjectName]: {
+  [IPC_EVENTS.apikeel.rendererToMain.changeProjectName]: {
     request: { projectId: string; newName: string };
     response: void;
   };
 
-  [IPC_EVENTS.apiflow.rendererToMain.changeRoute]: {
+  [IPC_EVENTS.apikeel.rendererToMain.changeRoute]: {
     request: { route: string };
     response: void;
   };
 
-  [IPC_EVENTS.apiflow.rendererToMain.goBack]: {
+  [IPC_EVENTS.apikeel.rendererToMain.goBack]: {
     request: void;
     response: void;
   };
 
-  [IPC_EVENTS.apiflow.rendererToMain.goForward]: {
+  [IPC_EVENTS.apikeel.rendererToMain.goForward]: {
     request: void;
     response: void;
   };
 
-  [IPC_EVENTS.apiflow.rendererToMain.refreshApp]: {
+  [IPC_EVENTS.apikeel.rendererToMain.refreshApp]: {
     request: void;
     response: void;
   };
 
-  [IPC_EVENTS.apiflow.rendererToMain.refreshContentView]: {
+  [IPC_EVENTS.apikeel.rendererToMain.refreshContentView]: {
     request: void;
     response: void;
   };
 
-  [IPC_EVENTS.apiflow.rendererToMain.readFileAsBlob]: {
+  [IPC_EVENTS.apikeel.rendererToMain.readFileAsBlob]: {
     request: { filePath: string };
     response: Blob | null;
   };
-  [IPC_EVENTS.apiflow.rendererToMain.setWindowIcon]: {
+  [IPC_EVENTS.apikeel.rendererToMain.setWindowIcon]: {
     request: string;
     response: void;
   };
 
-  [IPC_EVENTS.apiflow.rendererToMain.setOnlineUrl]: {
+  [IPC_EVENTS.apikeel.rendererToMain.setOnlineUrl]: {
     request: string;
     response: void;
   };
 
-  [IPC_EVENTS.apiflow.rendererToMain.getOnlineUrl]: {
+  [IPC_EVENTS.apikeel.rendererToMain.getOnlineUrl]: {
     request: void;
     response: string;
   };
 
-  [IPC_EVENTS.apiflow.rendererToMain.clearDesktopStore]: {
+  [IPC_EVENTS.apikeel.rendererToMain.clearDesktopStore]: {
     request: void;
     response: boolean;
   };

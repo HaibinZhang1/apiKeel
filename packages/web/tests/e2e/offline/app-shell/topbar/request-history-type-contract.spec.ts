@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import type { CanApiflowParseType, ResponseInfo } from '@src/types/request';
+import type { CanApiKeelParseType, ResponseInfo } from '@src/types/request';
 import type { HttpHistory, HttpHistoryStore } from '@src/types/history/httpHistory';
 import type { HttpNode } from '@src/types/httpNode/httpNode';
 
@@ -11,7 +11,7 @@ test.describe('RequestHistoryTypeContract', () => {
   // 请求响应类型与历史记录类型在类型层保持契约一致
   test('请求解析类型与历史结构关键字段保持稳定', async () => {
     // 编译期校验：响应解析类型应覆盖关键渲染分支
-    const parseTypes: Array<CanApiflowParseType> = [
+    const parseTypes: Array<CanApiKeelParseType> = [
       'textEventStream',
       'cachedBodyIsTooLarge',
       'forceDownload',
@@ -25,8 +25,8 @@ test.describe('RequestHistoryTypeContract', () => {
     // 编译期校验：历史存储结构 value 必须是 HttpHistory 数组
     const historyStoreTypeAssert: IsTypeEqual<HttpHistoryStore[string][number], HttpHistory> = true;
     expect(historyStoreTypeAssert).toBeTruthy();
-    // 编译期校验：响应结构里的解析类型字段与 CanApiflowParseType 保持同源
-    const responseParseTypeAssert: IsTypeEqual<ResponseInfo['responseData']['canApiflowParseType'], CanApiflowParseType> = true;
+    // 编译期校验：响应结构里的解析类型字段与 CanApiKeelParseType 保持同源
+    const responseParseTypeAssert: IsTypeEqual<ResponseInfo['responseData']['canApiKeelParseType'], CanApiKeelParseType> = true;
     expect(responseParseTypeAssert).toBeTruthy();
   });
 });

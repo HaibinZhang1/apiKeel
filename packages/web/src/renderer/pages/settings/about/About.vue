@@ -24,19 +24,19 @@
           <div v-if="brandConfig.officialLinksEnabled" class="divider"></div>
           
           <div v-if="brandConfig.officialLinksEnabled" class="links-buttons">
-            <a class="link-item" role="button" tabindex="0" @click.prevent="openLink(brandConfig.githubUrl)">
+            <a v-if="brandConfig.githubUrl" class="link-item" role="button" tabindex="0" @click.prevent="openLink(brandConfig.githubUrl)">
               <Github :size="16" />
               <span class="link-text">GitHub</span>
             </a>
-            <a class="link-item" role="button" tabindex="0" @click.prevent="openLink(brandConfig.officialUrl)">
+            <a v-if="brandConfig.officialUrl" class="link-item" role="button" tabindex="0" @click.prevent="openLink(brandConfig.officialUrl)">
               <Globe :size="16" />
               <span class="link-text">{{ t('官网') }}</span>
             </a>
-            <a class="link-item" role="button" tabindex="0" @click.prevent="openLink(brandConfig.licenseUrl)">
+            <a v-if="brandConfig.licenseUrl" class="link-item" role="button" tabindex="0" @click.prevent="openLink(brandConfig.licenseUrl)">
               <FileText :size="14" />
               <span class="link-text">License(MIT)</span>
             </a>
-            <a class="link-item" role="button" tabindex="0" @click.prevent="openLink(brandConfig.releaseUrl)">
+            <a v-if="brandConfig.releaseUrl" class="link-item" role="button" tabindex="0" @click.prevent="openLink(brandConfig.releaseUrl)">
               <FileText :size="14" />
               <span class="link-text">{{ t('更新日志') }}</span>
             </a>

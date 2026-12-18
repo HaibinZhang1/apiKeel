@@ -1,6 +1,6 @@
 import { test, expect } from '../../../../../fixtures/desktop-online.fixture';
 
-test.describe('ApiflowImport', () => {
+test.describe('ApiKeelImport', () => {
   // 测试用例1: 打开导入页面并选择本地文件导入方式
   test('打开导入页面并选择本地文件导入方式', async ({ contentPage, clearCache, createProject, loginAccount }) => {
     await clearCache();
@@ -26,8 +26,8 @@ test.describe('ApiflowImport', () => {
     const activeSource = contentPage.locator('.source-item.active');
     await expect(activeSource).toContainText(/本地文件|Local File/);
   });
-  // 测试用例2: 导入apiflow格式数据预览正确显示
-  test('导入apiflow格式数据预览正确显示', async ({ contentPage, clearCache, createProject, loginAccount }) => {
+  // 测试用例2: 导入apikeel格式数据预览正确显示
+  test('导入apikeel格式数据预览正确显示', async ({ contentPage, clearCache, createProject, loginAccount }) => {
     await clearCache();
 
     await loginAccount();
@@ -212,8 +212,8 @@ test.describe('ApiflowImport', () => {
     // 验证粘贴内容选项被选中
     await expect(pasteSource).toHaveClass(/active/);
   });
-  // 测试用例7: 粘贴apiflow内容后预览树与导入按钮状态正确
-  test('粘贴apiflow格式内容后预览树展示节点且可导入', async ({ contentPage, clearCache, createProject, loginAccount }) => {
+  // 测试用例7: 粘贴apikeel内容后预览树与导入按钮状态正确
+  test('粘贴apikeel格式内容后预览树展示节点且可导入', async ({ contentPage, clearCache, createProject, loginAccount }) => {
     await clearCache();
 
     await loginAccount();
@@ -235,8 +235,8 @@ test.describe('ApiflowImport', () => {
     const pasteTextarea = importPage.locator('.paste-import textarea');
     await expect(pasteTextarea).toBeVisible({ timeout: 5000 });
     const now = new Date().toISOString();
-    const apiflowJson = JSON.stringify({
-      type: 'apiflow',
+    const apikeelJson = JSON.stringify({
+      type: 'apikeel',
       info: { projectName: '在线导入测试' },
       docs: [
         {
@@ -278,7 +278,7 @@ test.describe('ApiflowImport', () => {
         },
       ],
     });
-    await pasteTextarea.fill(apiflowJson);
+    await pasteTextarea.fill(apikeelJson);
     const parseBtn = importPage.locator('.paste-actions .el-button--primary').filter({ hasText: /解析内容|Parse/ });
     await expect(parseBtn).toBeEnabled();
     await parseBtn.click();

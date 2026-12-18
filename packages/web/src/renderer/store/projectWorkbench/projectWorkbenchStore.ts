@@ -46,7 +46,7 @@ export const useProjectWorkbench = defineStore('projectWorkbench', () => {
   }
   //更新响应区域高度 CSS 变量
   const updateResponseHeightCssVar = (height: number): void => {
-    document.documentElement.style.setProperty('--apiflow-response-height', `${height}px`);
+    document.documentElement.style.setProperty('--apikeel-response-height', `${height}px`);
   }
   //改变响应区域高度
   const changeResponseHeight = (height: number): void => {

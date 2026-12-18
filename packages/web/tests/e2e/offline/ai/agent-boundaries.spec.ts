@@ -4,7 +4,7 @@ for (const scenario of ['retryable', 'duplicate-change', 'untrusted-id', 'duplic
   test(`Agent ${scenario} 保持重试上限和业务标识边界`, async ({ topBarPage, contentPage }) => {
     test.setTimeout(60000)
     await contentPage.evaluate(() => {
-      localStorage.setItem('apiflow/ai/llmProvider', JSON.stringify({ version: 2, activeVendor: 'custom', profiles: { custom: { id: 'agent-e2e', name: 'Test', provider: 'OpenAICompatible', vendor: 'custom', apiKey: '', baseURL: 'https://ai.test/v1', model: 'ai-test-script', customHeaders: [], extraBody: '', thinkingMode: 'default', reasoningEffort: 'default', thinkingBudget: null, maxTokens: 128 } } }))
+      localStorage.setItem('apikeel/ai/llmProvider', JSON.stringify({ version: 2, activeVendor: 'custom', profiles: { custom: { id: 'agent-e2e', name: 'Test', provider: 'OpenAICompatible', vendor: 'custom', apiKey: '', baseURL: 'https://ai.test/v1', model: 'ai-test-script', customHeaders: [], extraBody: '', thinkingMode: 'default', reasoningEffort: 'default', thinkingBudget: null, maxTokens: 128 } } }))
       localStorage.setItem('appState/aiDialog/mode', 'agent')
     })
     await contentPage.reload()
@@ -39,7 +39,7 @@ test('缺少官方 Key 时 main 拒绝请求，关闭窗口中断正在运行的
   const rejected = await contentPage.evaluate(async () => window.desktopAPI!.aiManager.run({ conversationId: 'missing-key', runId: 'missing-key', messageId: 'missing-key', mode: 'ask', prompt: 'must reject', history: [], context: { projectId: null, activeNodeId: null, activeTabType: null, language: 'en', networkMode: 'offline' }, provider: { id: 'deepseek', name: 'DeepSeek', vendor: 'deepseek', provider: 'OpenAICompatible', apiKey: '', baseURL: 'https://api.deepseek.com', model: 'deepseek-v4-pro', customHeaders: [], extraBody: '', thinkingMode: 'default', reasoningEffort: 'default', thinkingBudget: null, maxTokens: 32 } }))
   expect(rejected).toMatchObject({ accepted: false, errorCode: 'AI_INVALID_CONFIG' })
   await contentPage.evaluate(() => {
-    localStorage.setItem('apiflow/ai/llmProvider', JSON.stringify({ version: 2, activeVendor: 'custom', profiles: { custom: { id: 'agent-e2e', name: 'Test', provider: 'OpenAICompatible', vendor: 'custom', apiKey: '', baseURL: 'https://ai.test/v1', model: 'ai-test-slow', customHeaders: [], extraBody: '', thinkingMode: 'default', reasoningEffort: 'default', thinkingBudget: null, maxTokens: 128 } } }))
+    localStorage.setItem('apikeel/ai/llmProvider', JSON.stringify({ version: 2, activeVendor: 'custom', profiles: { custom: { id: 'agent-e2e', name: 'Test', provider: 'OpenAICompatible', vendor: 'custom', apiKey: '', baseURL: 'https://ai.test/v1', model: 'ai-test-slow', customHeaders: [], extraBody: '', thinkingMode: 'default', reasoningEffort: 'default', thinkingBudget: null, maxTokens: 128 } } }))
     localStorage.setItem('appState/aiDialog/mode', 'ask')
   })
   await contentPage.reload()

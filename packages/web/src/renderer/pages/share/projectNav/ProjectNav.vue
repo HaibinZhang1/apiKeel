@@ -222,7 +222,7 @@ onUnmounted(() => {
 <style lang='scss' scoped>
 .nav {
   width: 100%;
-  height: var(--apiflow-doc-nav-height);
+  height: var(--apikeel-doc-nav-height);
   background: var(--project-nav-bg);
   display: flex;
 
@@ -239,10 +239,10 @@ onUnmounted(() => {
   .tab-list {
     flex: 1;
     min-width: 0;
-    max-width: calc(100% - var(--apiflow-doc-nav-height));
-    line-height: var(--apiflow-doc-nav-height);
+    max-width: calc(100% - var(--apikeel-doc-nav-height));
+    line-height: var(--apikeel-doc-nav-height);
     display: flex;
-    height: var(--apiflow-doc-nav-height);
+    height: var(--apikeel-doc-nav-height);
     color: var(--project-nav-text);
     white-space: nowrap;
     transition: left .1s;

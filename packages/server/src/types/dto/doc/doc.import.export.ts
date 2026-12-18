@@ -34,9 +34,9 @@ export class ExportAsWordDto {
 }
 
 /**
- * 导出为apiflow
+ * 导出为ApiKeel
  */
-export class ExportAsApiflowDto {
+export class ExportAsApiKeelDto {
   /**
    * 项目id
    */
@@ -91,7 +91,7 @@ class DocPrefixInfo {
   @Rule(RuleType.string().required())
     url: string;
 }
-class ApiflowDocInfo {
+class ApiKeelDocInfo {
   /**
    * 文档信息
    */
@@ -104,9 +104,9 @@ class ApiflowDocInfo {
     hosts: DocPrefixInfo[];
 }
 /**
- * 导入apiflow文档
+ * 导入ApiKeel文档
  */
-export class ImportApiflowDto {
+export class ImportApiKeelDto {
   /**
    * 项目id
    */
@@ -123,9 +123,9 @@ export class ImportApiflowDto {
   /**
    * 导入文档信息
    */
-  @Rule(getSchema(ApiflowDocInfo))
-    moyuData?: ApiflowDocInfo;
+  @Rule(getSchema(ApiKeelDocInfo))
+    moyuData?: ApiKeelDocInfo;
   // 目录覆盖数据独立提交，防止旧服务端误执行整项目覆盖
-  @Rule(getSchema(ApiflowDocInfo))
-    folderData?: ApiflowDocInfo;
+  @Rule(getSchema(ApiKeelDocInfo))
+    folderData?: ApiKeelDocInfo;
 }

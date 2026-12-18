@@ -18,7 +18,7 @@ export const generateStaticParams = () => locales.map(locale => ({locale}));
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
   const t = await getTranslations({ locale, namespace: 'Metadata' });
-  const baseUrl = 'https://apiflow.cn';
+  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000';
  
   return {
     metadataBase: new URL(baseUrl),
@@ -41,10 +41,10 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
       title: t('title'),
       description: t('description'),
       url: `${baseUrl}/${locale}`,
-      siteName: 'Apiflow',
+      siteName: 'ApiKeel',
       locale: locale,
       type: 'website',
-      images: [{url: '/og-image.png', width: 1200, height: 630, alt: 'Apiflow'}],
+      images: [{url: '/og-image.png', width: 1200, height: 630, alt: 'ApiKeel'}],
     },
     twitter: {
       card: 'summary_large_image',

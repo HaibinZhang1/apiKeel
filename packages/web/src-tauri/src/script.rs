@@ -38,8 +38,8 @@ mod tests {
 
     #[test]
     fn evaluates_variables_and_modern_javascript() {
-        let result = evaluate("({ total: values.reduce((sum, value) => sum + value, 0), name: user?.name ?? 'unknown' })".into(), json!({"values":[1,2,3], "user":{"name":"ApiFlow"}}), Duration::from_secs(1)).unwrap();
-        assert_eq!(result, json!({"total":6,"name":"ApiFlow"}));
+        let result = evaluate("({ total: values.reduce((sum, value) => sum + value, 0), name: user?.name ?? 'unknown' })".into(), json!({"values":[1,2,3], "user":{"name":"ApiKeel"}}), Duration::from_secs(1)).unwrap();
+        assert_eq!(result, json!({"total":6,"name":"ApiKeel"}));
     }
     #[test]
     fn interrupts_infinite_loops() {

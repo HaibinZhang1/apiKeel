@@ -382,7 +382,7 @@ export class AgentRuntime {
   }
   // 获取 Agent 指令
   private getInstructions(request: AgentRunRequest): string {
-    return `You are ApiFlow's offline API design agent. Reply in ${request.context.language}. Read context before acting. Never invent IDs. All changes must be proposed as a ChangeSet and applied only with applyChangeSet approval. If approval is denied, do not retry or use another write tool. Current context: ${JSON.stringify(redactAIValue(request.context))}`
+    return `You are ApiKeel's offline API design agent. Reply in ${request.context.language}. Read context before acting. Never invent IDs. All changes must be proposed as a ChangeSet and applied only with applyChangeSet approval. If approval is denied, do not retry or use another write tool. Current context: ${JSON.stringify(redactAIValue(request.context))}`
   }
   // 创建事件
   private createEvent(record: RunRecord, data: AgentEventData): AgentEvent {

@@ -5,13 +5,13 @@ const path = require("path");
 function parseArgs(argv) {
   const args = {
     user: process.env.DOCKERHUB_USER || "",
-    serverImage: "apiflow-server",
-    webImage: "apiflow-web",
-    websiteImage: "apiflow-website",
+    serverImage: "apikeel-server",
+    webImage: "apikeel-web",
+    websiteImage: "apikeel-website",
     platforms: "linux/amd64,linux/arm64",
     useNpmMirror: false,
     pushMongo: false,
-    mongoImage: "apiflow-mongo",
+    mongoImage: "apikeel-mongo",
     mongoTag: "6",
   };
 
@@ -72,13 +72,13 @@ function printUsage() {
 
 Options:
   -u, --user <name>           Docker Hub username (or env DOCKERHUB_USER)
-  --server-image <name>       Server image name (default: apiflow-server)       
-  --web-image <name>          Web image name (default: apiflow-web)
-  --website-image <name>      Website image name (default: apiflow-website)
+  --server-image <name>       Server image name (default: apikeel-server)       
+  --web-image <name>          Web image name (default: apikeel-web)
+  --website-image <name>      Website image name (default: apikeel-website)
   --platforms <list>          Platforms (default: linux/amd64,linux/arm64)      
   --use-npm-mirror            Use npm mirror during build
   --push-mongo                Mirror mongo image to the same registry
-  --mongo-image <name>        Target mongo image name (default: apiflow-mongo)
+  --mongo-image <name>        Target mongo image name (default: apikeel-mongo)
   --mongo-tag <tag>           Mongo image tag to mirror (default: 6)
   -h, --help                  Show help
 `);

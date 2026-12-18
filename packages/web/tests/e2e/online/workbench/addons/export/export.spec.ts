@@ -179,7 +179,7 @@ test.describe('Export', () => {
       info?: { projectName?: string };
       docs?: { info?: { name?: string; type?: string } }[];
     };
-    expect(exportJson.type).toBe('apiflow');
+    expect(exportJson.type).toBe('apikeel');
     expect(exportJson.info?.projectName).toBe(projectName);
     expect(exportJson.docs?.some((d) => d.info?.name === '导出测试文件夹' && d.info?.type === 'folder')).toBeTruthy();
     expect(exportJson.docs?.some((d) => d.info?.name === '导出测试WebSocket节点' && d.info?.type === 'websocket')).toBeTruthy();

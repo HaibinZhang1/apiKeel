@@ -51,9 +51,9 @@ test.describe('McpSourceContract', () => {
     expect(registrySource).not.toContain('localStorage.setItem')
   })
 
-  test('MCP resources 只读取 apiflow URI 且拒绝路径穿透', async () => {
+  test('MCP resources 只读取 apikeel URI 且拒绝路径穿透', async () => {
     const resourceSource = await fs.readFile(path.resolve('src/renderer/mcp/resourceRegistry.ts'), 'utf8')
-    expect(resourceSource).toContain("uri.startsWith('apiflow://')")
+    expect(resourceSource).toContain("uri.startsWith('apikeel://')")
     expect(resourceSource).toContain("part === '..'")
     expect(resourceSource).toContain("part.includes('\\\\')")
     expect(resourceSource).toContain("part.includes('/')")

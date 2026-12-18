@@ -70,16 +70,16 @@ export default function PricingSection() {
 
   const faqs = [
     {
-      question: 'Is Apiflow really free forever?',
-      answer: 'Yes. Apiflow is open source, and all core features are free to use—forever.'
+      question: 'Is ApiKeel really free forever?',
+      answer: 'Yes. ApiKeel is open source, and all core features are free to use—forever.'
     },
     {
       question: 'Do I need a credit card to get started?',
-      answer: 'No. You can download Apiflow and start using it right away.'
+      answer: 'No. You can download ApiKeel and start using it right away.'
     },
     {
-      question: 'Can I self-host Apiflow?',
-      answer: 'Yes. Apiflow supports local and Docker-based deployment so you can run it in your own stack.'
+      question: 'Can I self-host ApiKeel?',
+      answer: 'Yes. ApiKeel supports local and Docker-based deployment so you can run it in your own stack.'
     },
     {
       question: 'How do I get help or support?',
@@ -96,7 +96,7 @@ export default function PricingSection() {
             Free forever
           </h2>
           <p className="mx-auto mt-6 max-w-3xl text-lg text-muted-foreground">
-            Apiflow is open source and free to use. Pick the setup that fits your team.
+            ApiKeel is open source and free to use. Pick the setup that fits your team.
           </p>
         </div>
 

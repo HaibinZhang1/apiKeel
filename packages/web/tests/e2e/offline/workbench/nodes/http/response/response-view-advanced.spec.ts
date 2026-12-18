@@ -226,7 +226,7 @@ test.describe('ResponseViewAdvanced-Offline', () => {
               host: '',
             },
             responseData: {
-              canApiflowParseType: 'cachedBodyIsTooLarge',
+              canApiKeelParseType: 'cachedBodyIsTooLarge',
               jsonData: '',
               textData: '',
               errorData: '',

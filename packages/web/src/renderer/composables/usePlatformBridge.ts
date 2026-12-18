@@ -62,21 +62,21 @@ export const offMain = <T>(event: string, callback: (payload: T) => void) => {
 // 将 IPC 事件名映射为浏览器事件名
 const eventToName = (event: string): string | null => {
   const eventMap: Record<string, keyof BrowserBridgeEvents> = {
-    [IPC_EVENTS.apiflow.contentToTopBar.projectCreated]: 'project:created',
-    [IPC_EVENTS.apiflow.contentToTopBar.projectChanged]: 'project:changed',
-    [IPC_EVENTS.apiflow.contentToTopBar.projectDeleted]: 'project:deleted',
-    [IPC_EVENTS.apiflow.contentToTopBar.projectRenamed]: 'project:renamed',
-    [IPC_EVENTS.apiflow.topBarToContent.tabsUpdated]: 'tabs:updated',
-    [IPC_EVENTS.apiflow.topBarToContent.activeTabUpdated]: 'tabs:activeUpdated',
-    [IPC_EVENTS.apiflow.contentToTopBar.languageChanged]: 'language:changed',
-    [IPC_EVENTS.apiflow.topBarToContent.networkModeChanged]: 'networkMode:changed',
-    [IPC_EVENTS.apiflow.topBarToContent.navigate]: 'navigate',
-    [IPC_EVENTS.apiflow.contentToTopBar.navigateToHome]: 'navigateToHome',
-    [IPC_EVENTS.apiflow.rendererToMain.createProject]: 'createProject',
-    [IPC_EVENTS.apiflow.contentToTopBar.showAiDialog]: 'showAiDialog',
-    [IPC_EVENTS.apiflow.rendererToMain.goBack]: 'goBack',
-    [IPC_EVENTS.apiflow.rendererToMain.goForward]: 'goForward',
-    [IPC_EVENTS.apiflow.rendererToMain.refreshApp]: 'refreshApp',
+    [IPC_EVENTS.apikeel.contentToTopBar.projectCreated]: 'project:created',
+    [IPC_EVENTS.apikeel.contentToTopBar.projectChanged]: 'project:changed',
+    [IPC_EVENTS.apikeel.contentToTopBar.projectDeleted]: 'project:deleted',
+    [IPC_EVENTS.apikeel.contentToTopBar.projectRenamed]: 'project:renamed',
+    [IPC_EVENTS.apikeel.topBarToContent.tabsUpdated]: 'tabs:updated',
+    [IPC_EVENTS.apikeel.topBarToContent.activeTabUpdated]: 'tabs:activeUpdated',
+    [IPC_EVENTS.apikeel.contentToTopBar.languageChanged]: 'language:changed',
+    [IPC_EVENTS.apikeel.topBarToContent.networkModeChanged]: 'networkMode:changed',
+    [IPC_EVENTS.apikeel.topBarToContent.navigate]: 'navigate',
+    [IPC_EVENTS.apikeel.contentToTopBar.navigateToHome]: 'navigateToHome',
+    [IPC_EVENTS.apikeel.rendererToMain.createProject]: 'createProject',
+    [IPC_EVENTS.apikeel.contentToTopBar.showAiDialog]: 'showAiDialog',
+    [IPC_EVENTS.apikeel.rendererToMain.goBack]: 'goBack',
+    [IPC_EVENTS.apikeel.rendererToMain.goForward]: 'goForward',
+    [IPC_EVENTS.apikeel.rendererToMain.refreshApp]: 'refreshApp',
   }
   return eventMap[event] || null
 }

@@ -59,7 +59,7 @@ export const createTauriApi = async (): Promise<DesktopAPI> => {
   if (info.networkMode) runtimeCache.setNetworkMode(info.networkMode);
   const setMode = (mode: 'offline' | 'online') => { globalLLMClient.setNetworkMode(mode); agentRuntime.setNetworkMode(mode); };
   setMode(runtimeCache.getNetworkMode());
-  onDesktopEvent(IPC_EVENTS.apiflow.topBarToContent.networkModeChanged, setMode);
+  onDesktopEvent(IPC_EVENTS.apikeel.topBarToContent.networkModeChanged, setMode);
   window.addEventListener('storage', event => { if (event.key === 'runtime/networkMode') setMode(runtimeCache.getNetworkMode()); });
   window.addEventListener('beforeunload', () => { agentRuntime.abortAll('window-unloaded'); globalLLMClient.setNetworkMode('online'); });
   onDesktopEvent('desktop:window-hidden', () => agentRuntime.abortAll('window-hidden'));

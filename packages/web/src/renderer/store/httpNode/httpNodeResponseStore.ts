@@ -15,8 +15,8 @@ export const useHttpNodeResponse = defineStore('httpNodeResponse', () => {
     return requestState.value === 'finish'
       && statusCode > 0
       && bodyByteLength === 0
-      && responseData.canApiflowParseType !== 'error'
-      && responseData.canApiflowParseType !== 'cachedBodyIsTooLarge';
+      && responseData.canApiKeelParseType !== 'error'
+      && responseData.canApiKeelParseType !== 'cachedBodyIsTooLarge';
   });
   const rawResponseBody = ref<Uint8Array | string>(''); //响应体
   const cookies = ref<ApidocCookieInfo[]>([]);
@@ -38,7 +38,7 @@ export const useHttpNodeResponse = defineStore('httpNodeResponse', () => {
   }
   const changeResponseInfo = (payload: DeepPartial<ResponseInfo>) => {
     //重新生成blobUrl
-    const type = payload.responseData?.canApiflowParseType;
+    const type = payload.responseData?.canApiKeelParseType;
     if (type === 'image' || type === 'word' || type === 'pdf' || type === 'excel' || type === 'ppt' || type === 'video') {
       const body = payload.body as unknown;
       if (body instanceof Uint8Array) {

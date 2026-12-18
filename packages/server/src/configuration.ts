@@ -232,7 +232,7 @@ export class ContainerLifeCycle {
     });
   }
   async onReady() {
-    if (!this.jwtConfig.secretOrPrivateKey || this.jwtConfig.secretOrPrivateKey === 'apiflow') {
+    if (!this.jwtConfig.secretOrPrivateKey || this.jwtConfig.secretOrPrivateKey === 'apikeel') {
       const signingKey = await this.jwtSigningKeyModel.findOneAndUpdate(
         { _id: '000000000000000000000001' },
         { $setOnInsert: { secret: randomBytes(32).toString('hex') } },

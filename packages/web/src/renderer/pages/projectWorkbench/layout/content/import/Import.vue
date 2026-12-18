@@ -30,7 +30,7 @@
       <AiImport v-else-if="currentSourceType === 'ai'" :project-id="projectId" @success="handleAiDataLoaded" @error="handleError" />
       <!-- 格式支持说明 -->
       <div v-if="currentSourceType === 'file'" class="format-support-hint">
-        <div class="format-list">{{ t('支持格式：') }}OpenAPI 3.0、Postman、Swagger、YAPI、ApiFlow</div>
+        <div class="format-list">{{ t('支持格式：') }}OpenAPI 3.0、Postman、Swagger、YAPI、ApiKeel</div>
         <div class="ai-hint">{{ t('若导入格式不满足上述格式，可以采用 AI 智能识别方式进行导入') }}</div>
       </div>
     </SFieldset>
@@ -185,7 +185,7 @@ import {
   detectDocumentFormat,
   type ImportSourceType,
   type ImportFormatType,
-  type ApiflowDocument,
+  type ApiKeelDocument,
   type PostmanCollection,
 } from '@/composables/useImport'
 
@@ -325,9 +325,9 @@ const handleAiDataLoaded = (data: { docs: (HttpNode | FolderNode)[]; type: 'ai' 
 const convertData = (format: ImportFormatType) => {
   if (!parsedData.value) return
   try {
-    if (format === 'apiflow') {
-      const apiflowData = parsedData.value as ApiflowDocument
-      formInfo.value.moyuData.docs = apiflowData.docs || []
+    if (format === 'apikeel') {
+      const apikeelData = parsedData.value as ApiKeelDocument
+      formInfo.value.moyuData.docs = apikeelData.docs || []
     } else if (format === 'openapi' || format === 'swagger') {
       const translator = new OpenApiTranslator(
         projectId,
@@ -492,7 +492,7 @@ const handleSubmit = async () => {
 <style lang="scss" scoped>
 .doc-import {
   overflow-y: auto;
-  height: calc(100vh - var(--apiflow-doc-nav-height));
+  height: calc(100vh - var(--apikeel-doc-nav-height));
   width: 70%;
   min-width: 768px;
   margin: 0 auto;

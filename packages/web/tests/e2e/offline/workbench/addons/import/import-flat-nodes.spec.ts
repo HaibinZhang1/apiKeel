@@ -26,7 +26,7 @@ test('多层目录导入移除旧预览 children，保留原创建者和父子�
   await importPage.locator('.source-item').filter({ hasText: '粘贴内容' }).click();
   // 扁平节点列表附带旧版预览产生的 children，嵌套副本的创建者为空
   await importPage.locator('.paste-import textarea').fill(JSON.stringify({
-    type: 'apiflow', info: { projectName: '旧预览数据' },
+    type: 'apikeel', info: { projectName: '旧预览数据' },
     docs: [
       { _id: 'import-root-folder', pid: '', projectId, sort: 0, info: { name: '根目录', type: 'folder', creator: '原创建者' } },
       {

@@ -7,9 +7,9 @@ test.describe('IpcEventsPayloadContract', () => {
   test('关键 IPC 事件在 IPCEventMap 中都有 request/response 定义', async () => {
     // 编译期校验：以下事件若未在 IPCEventMap 建立映射，TypeScript 会在这里直接报错
     const contractEvents: Array<keyof IPCEventMap> = [
-      IPC_EVENTS.apiflow.topBarToContent.appSettingsChanged,
-      IPC_EVENTS.apiflow.contentToTopBar.appSettingsChanged,
-      IPC_EVENTS.apiflow.rendererToMain.setWindowIcon,
+      IPC_EVENTS.apikeel.topBarToContent.appSettingsChanged,
+      IPC_EVENTS.apikeel.contentToTopBar.appSettingsChanged,
+      IPC_EVENTS.apikeel.rendererToMain.setWindowIcon,
       IPC_EVENTS.contentViewLifecycle.rendererToMain.retry,
       IPC_EVENTS.contentViewLifecycle.rendererToMain.fallback,
       IPC_EVENTS.contentViewLifecycle.rendererToMain.getLoadState,
@@ -19,7 +19,7 @@ test.describe('IpcEventsPayloadContract', () => {
     ];
     expect(contractEvents).toHaveLength(9);
     // 运行时再校验关键事件名常量，防止字符串值被误改
-    expect(IPC_EVENTS.apiflow.rendererToMain.setWindowIcon).toBe('apiflow:renderer:to:main:set-window-icon');
+    expect(IPC_EVENTS.apikeel.rendererToMain.setWindowIcon).toBe('apikeel:renderer:to:main:set-window-icon');
     expect(IPC_EVENTS.contentViewLifecycle.rendererToMain.getLoadState).toBe('content-view-lifecycle:renderer:to:main:get-load-state');
     expect(IPC_EVENTS.tempFile.rendererToMain.create).toBe('temp-file:renderer:to:main:create');
   });

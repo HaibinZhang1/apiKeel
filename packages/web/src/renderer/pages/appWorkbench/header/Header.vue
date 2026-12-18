@@ -183,15 +183,15 @@ const scrollToActiveTab = () => {
 |--------------------------------------------------------------------------
 */
 const refreshApp = () => {
-  window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apiflow.rendererToMain.refreshApp)
+  window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apikeel.rendererToMain.refreshApp)
 }
 
 const goBack = () => {
-  window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apiflow.rendererToMain.goBack)
+  window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apikeel.rendererToMain.goBack)
 }
 
 const goForward = () => {
-  window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apiflow.rendererToMain.goForward)
+  window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apikeel.rendererToMain.goForward)
 }
 
 /*
@@ -211,8 +211,8 @@ const currentLanguageDisplay = computed(() => {
 const languageButtonRef = ref<HTMLElement>()
 const handleChangeLanguage = () => {
   if (languageButtonRef.value) {
-    window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apiflow.topBarToContent.hideUserMenu)
-    window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apiflow.topBarToContent.hideHeaderTabContextmenu)
+    window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apikeel.topBarToContent.hideUserMenu)
+    window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apikeel.topBarToContent.hideHeaderTabContextmenu)
     const rect = languageButtonRef.value.getBoundingClientRect()
     const buttonPosition = {
       x: rect.left,
@@ -222,7 +222,7 @@ const handleChangeLanguage = () => {
     }
 
     // 发送显示语言菜单事件到主进程，包含按钮位置信息
-    window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apiflow.topBarToContent.showLanguageMenu, {
+    window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apikeel.topBarToContent.showLanguageMenu, {
       position: buttonPosition,
       currentLanguage: language.value
     })
@@ -232,8 +232,8 @@ const handleChangeLanguage = () => {
 const userAvatarButtonRef = ref<HTMLElement>()
 const handleOpenUserMenu = () => {
   if (userAvatarButtonRef.value) {
-    window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apiflow.topBarToContent.hideLanguageMenu)
-    window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apiflow.topBarToContent.hideHeaderTabContextmenu)
+    window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apikeel.topBarToContent.hideLanguageMenu)
+    window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apikeel.topBarToContent.hideHeaderTabContextmenu)
     const rect = userAvatarButtonRef.value.getBoundingClientRect()
     const buttonPosition = {
       x: rect.left,
@@ -241,7 +241,7 @@ const handleOpenUserMenu = () => {
       width: rect.width,
       height: rect.height
     }
-    window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apiflow.topBarToContent.showUserMenu, {
+    window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apikeel.topBarToContent.showUserMenu, {
       position: buttonPosition
     })
   }
@@ -254,14 +254,14 @@ const handleOpenUserMenu = () => {
 // 同步 tabs 到 contentView
 const syncTabsToContentView = () => {
   window.desktopAPI?.ipcManager.sendToMain(
-    IPC_EVENTS.apiflow.topBarToContent.tabsUpdated,
+    IPC_EVENTS.apikeel.topBarToContent.tabsUpdated,
     JSON.parse(JSON.stringify(tabs.value))
   )
 }
 // 同步 activeTabId 到 contentView
 const syncActiveTabToContentView = () => {
   window.desktopAPI?.ipcManager.sendToMain(
-    IPC_EVENTS.apiflow.topBarToContent.activeTabUpdated,
+    IPC_EVENTS.apikeel.topBarToContent.activeTabUpdated,
     JSON.parse(JSON.stringify(activeTabId.value))
   )
 }
@@ -300,12 +300,12 @@ const switchTab = (tabId: string) => {
   const currentTab = tabs.value.find(t => t.id === tabId);
   if (!currentTab) return;
   if (currentTab.type === 'project') {
-    window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apiflow.contentToTopBar.switchProject, {
+    window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apikeel.contentToTopBar.switchProject, {
       projectId: tabId,
       projectName: currentTab.title
     })
   } else if (currentTab.type === 'settings') {
-    window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apiflow.topBarToContent.navigate, '/settings')
+    window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apikeel.topBarToContent.navigate, '/settings')
   }
 }
 const deleteTabsByIds = (tabIds: string[], preferredActiveTabId?: string) => {
@@ -350,8 +350,8 @@ const handleHeaderTabContextAction = (payload: AppWorkbenchHeaderTabContextActio
   }
 }
 const handleTabContextmenu = (e: MouseEvent, tab: AppWorkbenchHeaderTab) => {
-  window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apiflow.topBarToContent.hideLanguageMenu)
-  window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apiflow.topBarToContent.hideUserMenu)
+  window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apikeel.topBarToContent.hideLanguageMenu)
+  window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apikeel.topBarToContent.hideUserMenu)
   const currentNetworkTabs = filteredTabs.value
   const tabIndex = currentNetworkTabs.findIndex(t => t.id === tab.id)
   const hasAny = currentNetworkTabs.length > 0
@@ -363,7 +363,7 @@ const handleTabContextmenu = (e: MouseEvent, tab: AppWorkbenchHeaderTab) => {
   const position = rect
     ? { x: rect.left, y: 0, width: rect.width, height: rect.height }
     : { x: e.clientX, y: 0, width: 0, height: 0 }
-  window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apiflow.topBarToContent.showHeaderTabContextmenu, {
+  window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apikeel.topBarToContent.showHeaderTabContextmenu, {
     position,
     tabId: tab.id,
     hasLeft,
@@ -383,7 +383,7 @@ const jumpToHome = () => {
   }
   activeTabId.value = '';
   syncActiveTabToContentView()
-  window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apiflow.topBarToContent.navigate, '/home')
+  window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apikeel.topBarToContent.navigate, '/home')
 }
 // 跳转到设置
 const jumpToSettings = (targetTab?: string) => {
@@ -400,7 +400,7 @@ const jumpToSettings = (targetTab?: string) => {
   }
   switchTab(settingsTabId);
   if (targetTab) {
-    window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apiflow.topBarToContent.openSettingsTab, { targetTab })
+    window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apikeel.topBarToContent.openSettingsTab, { targetTab })
   }
 }
 const toggleNetworkMode = () => {
@@ -412,16 +412,16 @@ const toggleNetworkMode = () => {
     runtimeStore.setNetworkMode(newMode)
   }
   networkMode.value = newMode
-  window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apiflow.topBarToContent.networkModeChanged, newMode)
-  window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apiflow.topBarToContent.reloadAfterNetworkModeChange)
+  window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apikeel.topBarToContent.networkModeChanged, newMode)
+  window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apikeel.topBarToContent.reloadAfterNetworkModeChange)
 }
-const handleAddProject = () => window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apiflow.contentToTopBar.createProject)
-const handleShowAiDialog = () => window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apiflow.contentToTopBar.showAiDialog)
+const handleAddProject = () => window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apikeel.contentToTopBar.createProject)
+const handleShowAiDialog = () => window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apikeel.contentToTopBar.showAiDialog)
 // 打开 MCP 服务页
 const handleOpenMcpService = () => {
   const currentProject = activeProjectTab.value
   if (currentProject) {
-    window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apiflow.contentToTopBar.openMcpService, { projectId: currentProject.id })
+    window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apikeel.contentToTopBar.openMcpService, { projectId: currentProject.id })
     return
   }
   jumpToSettings('mcp-settings')
@@ -439,7 +439,7 @@ const jumpToDownloadPage = () => {
     syncTabsToContentView()
   }
   switchTab(settingsTabId)
-  window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apiflow.topBarToContent.openSettingsTab, { targetTab: 'about' })
+  window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apikeel.topBarToContent.openSettingsTab, { targetTab: 'about' })
 }
 // 绑定事件
 const bindEvent = () => {
@@ -449,7 +449,7 @@ const bindEvent = () => {
     isMaximized.value = state.isMaximized
   })
   
-  window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apiflow.topBarToContent.languageChanged, (lang: string) => {
+  window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apikeel.topBarToContent.languageChanged, (lang: string) => {
     language.value = lang as Language
     changeLanguage(lang as Language)
     // 更新设置 tab 的标题
@@ -461,7 +461,7 @@ const bindEvent = () => {
     syncTabsToContentView()
   })
 
-  window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apiflow.topBarToContent.projectCreated, (data: { projectId: string, projectName: string }) => {
+  window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apikeel.topBarToContent.projectCreated, (data: { projectId: string, projectName: string }) => {
     const insertIndex = getProjectTabInsertIndex()
     tabs.value.splice(insertIndex, 0, { id: data.projectId, title: data.projectName, type: 'project', network: networkMode.value })
     activeTabId.value = data.projectId
@@ -470,7 +470,7 @@ const bindEvent = () => {
     scrollToActiveTab()
   })
 
-  window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apiflow.topBarToContent.projectChanged, (data: { projectId: string, projectName: string }) => {
+  window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apikeel.topBarToContent.projectChanged, (data: { projectId: string, projectName: string }) => {
     activeTabId.value = data.projectId;
     const matchedProject = tabs.value.find(t => t.id === data.projectId)
     if (!matchedProject) {
@@ -485,11 +485,11 @@ const bindEvent = () => {
     scrollToActiveTab()
   })
   
-  window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apiflow.topBarToContent.projectDeleted, (projectId: string) => {
+  window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apikeel.topBarToContent.projectDeleted, (projectId: string) => {
     deleteTab(projectId)
   })
 
-  window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apiflow.topBarToContent.projectRenamed, (data: { projectId: string, projectName: string }) => {
+  window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apikeel.topBarToContent.projectRenamed, (data: { projectId: string, projectName: string }) => {
     const index = tabs.value.findIndex(t => t.id === data.projectId)
     if (index !== -1) {
       tabs.value[index].title = data.projectName
@@ -497,7 +497,7 @@ const bindEvent = () => {
     }
   })
 
-  window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apiflow.topBarToContent.openSettingsTab, (data?: { targetTab?: string }) => {
+  window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apikeel.topBarToContent.openSettingsTab, (data?: { targetTab?: string }) => {
     jumpToSettings(data?.targetTab)
   })
 
@@ -513,23 +513,23 @@ const bindEvent = () => {
   })
 
   // 监听导航到首页事件
-  window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apiflow.contentToTopBar.navigateToHome, () => {
+  window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apikeel.contentToTopBar.navigateToHome, () => {
     activeTabId.value = ''
     syncActiveTabToContentView()
   })
   // 监听导航到登录页事件（联网模式）
-  window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apiflow.contentToTopBar.navigateToLogin, () => {
+  window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apikeel.contentToTopBar.navigateToLogin, () => {
     activeTabId.value = 'login'
     syncActiveTabToContentView()
   })
-  window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apiflow.contentToTopBar.activeTabUpdated, (nextActiveTabId: string) => {
+  window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apikeel.contentToTopBar.activeTabUpdated, (nextActiveTabId: string) => {
     activeTabId.value = nextActiveTabId
     syncActiveTabToContentView()
     scrollToActiveTab()
   })
 
   // 监听来自 App.vue 的初始化数据
-  window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apiflow.topBarToContent.initTabsData, (data: { tabs: AppWorkbenchHeaderTab[], activeTabId: string, language: Language, networkMode: RuntimeNetworkMode }) => {
+  window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apikeel.topBarToContent.initTabsData, (data: { tabs: AppWorkbenchHeaderTab[], activeTabId: string, language: Language, networkMode: RuntimeNetworkMode }) => {
     tabs.value = brandConfig.offlineOnly ? (data.tabs || []).filter(tab => tab.network === 'offline') : data.tabs || [];
     activeTabId.value = tabs.value.some(tab => tab.id === data.activeTabId) ? data.activeTabId : '';
     language.value = data.language || 'zh-cn';
@@ -546,11 +546,11 @@ const bindEvent = () => {
   });
 
   // 监听网络模式变更
-  window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apiflow.topBarToContent.networkModeChanged, (mode: RuntimeNetworkMode) => {
+  window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apikeel.topBarToContent.networkModeChanged, (mode: RuntimeNetworkMode) => {
     networkMode.value = brandConfig.offlineOnly ? 'offline' : mode;
   });
 
-  window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apiflow.topBarToContent.appSettingsChanged, (data?: { appTitle: string, appLogo: string, appTheme: string, serverUrl?: string }) => {
+  window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apikeel.topBarToContent.appSettingsChanged, (data?: { appTitle: string, appLogo: string, appTheme: string, serverUrl?: string }) => {
     if (data) {
       appSettingsStore.updateFromIPC({
         appTitle: data.appTitle,
@@ -565,11 +565,11 @@ const bindEvent = () => {
     applyTheme(appSettingsStore.appTheme)
   });
 
-  window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apiflow.contentToTopBar.userInfoChanged, (payload: Partial<PermissionUserInfo>) => {
+  window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apikeel.contentToTopBar.userInfoChanged, (payload: Partial<PermissionUserInfo>) => {
     runtimeStore.updateUserInfo(payload)
   })
 
-  window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apiflow.contentToTopBar.headerTabContextAction, (payload: AppWorkbenchHeaderTabContextActionPayload) => {
+  window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apikeel.contentToTopBar.headerTabContextAction, (payload: AppWorkbenchHeaderTabContextActionPayload) => {
     handleHeaderTabContextAction(payload)
   })
 }
@@ -577,12 +577,12 @@ const bindEvent = () => {
 // 处理document点击事件以关闭语言菜单
 const handleDocumentClick = (event: MouseEvent) => {
   const clickedNode = event.target as Node
-  window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apiflow.topBarToContent.hideHeaderTabContextmenu)
+  window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apikeel.topBarToContent.hideHeaderTabContextmenu)
   if (languageButtonRef.value && !languageButtonRef.value.contains(clickedNode)) {
-    window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apiflow.topBarToContent.hideLanguageMenu)
+    window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apikeel.topBarToContent.hideLanguageMenu)
   }
   if (userAvatarButtonRef.value && !userAvatarButtonRef.value.contains(clickedNode)) {
-    window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apiflow.topBarToContent.hideUserMenu)
+    window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apikeel.topBarToContent.hideUserMenu)
   }
 }
 
@@ -629,7 +629,7 @@ onMounted(async () => {
   } else {
     // Tauri环境：使用IPC通信
     await nextTick()
-    window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apiflow.topBarToContent.topBarReady)
+    window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apikeel.topBarToContent.topBarReady)
   }
   
   window.addEventListener('click', handleDocumentClick)
@@ -660,7 +660,7 @@ watch(() => networkMode.value, (mode, prevMode) => {
 
 <style lang="scss" scoped>
 :root {
-  --apiflow-header-height: 35px;
+  --apikeel-header-height: 35px;
 }
 
 * {
@@ -677,7 +677,7 @@ body {
 }
 
 .s-header {
-  height: var(--apiflow-header-height);
+  height: var(--apikeel-header-height);
   display: flex;
   align-items: center;
   background: linear-gradient(to right, var(--color-header-bg-start), var(--color-header-bg-end));

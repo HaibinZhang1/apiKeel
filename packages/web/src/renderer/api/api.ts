@@ -101,7 +101,7 @@ axiosInstance.interceptors.response.use(
     const headers = res.headers || {};
     const clientKey = headers['x-client-key'];
     if (clientKey) {
-      sessionStorage.setItem('apiflow/x-client-key', clientKey)
+      sessionStorage.setItem('apikeel/x-client-key', clientKey)
     }
     const contentType = headers['content-type'];
     const contentDisposition = headers['content-disposition'];

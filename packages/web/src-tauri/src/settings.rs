@@ -29,8 +29,8 @@ pub struct Store {
     path: PathBuf,
 }
 pub fn test_directory(app: &AppHandle) -> Option<PathBuf> {
-    if cfg!(debug_assertions) && app.config().identifier == "cn.apiflow.test" {
-        std::env::var_os("APIFLOW_TEST_DATA_DIR").map(PathBuf::from).filter(|path| path.is_absolute())
+    if cfg!(debug_assertions) && app.config().identifier == "cn.apikeel.test" {
+        std::env::var_os("APIKEEL_TEST_DATA_DIR").map(PathBuf::from).filter(|path| path.is_absolute())
     } else { None }
 }
 impl Store {

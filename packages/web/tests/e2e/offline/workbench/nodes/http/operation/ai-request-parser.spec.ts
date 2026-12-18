@@ -3,7 +3,7 @@ import { test, expect } from '../../../../../../fixtures/desktop.fixture'
 test('自然语言请求预览、校验、合并和整体撤销重做', async ({ contentPage, clearCache, reload, createProject, createNode }) => {
   test.setTimeout(90000)
   await clearCache()
-  await contentPage.evaluate(() => localStorage.setItem('apiflow/ai/llmProvider', JSON.stringify({ id: 'parser-test', name: 'parser-test', provider: 'custom', baseURL: 'http://127.0.0.1:3456', apiKey: 'mock-key', model: 'mock-model', customHeaders: [], extraBody: '' })))
+  await contentPage.evaluate(() => localStorage.setItem('apikeel/ai/llmProvider', JSON.stringify({ id: 'parser-test', name: 'parser-test', provider: 'custom', baseURL: 'http://127.0.0.1:3456', apiKey: 'mock-key', model: 'mock-model', customHeaders: [], extraBody: '' })))
   await reload()
   await createProject()
   await createNode(contentPage, { nodeType: 'http', name: '自然语言请求' })
@@ -55,7 +55,7 @@ test('自然语言请求预览、校验、合并和整体撤销重做', async ({
 test('JSON 自然语言生成和修改保留类型，失败与取消不覆盖原文', async ({ contentPage, clearCache, reload, createProject, createNode }) => {
   test.setTimeout(90000)
   await clearCache()
-  await contentPage.evaluate(() => localStorage.setItem('apiflow/ai/llmProvider', JSON.stringify({ id: 'parser-test', name: 'parser-test', provider: 'custom', baseURL: 'http://127.0.0.1:3456', apiKey: 'mock-key', model: 'mock-model', customHeaders: [], extraBody: '' })))
+  await contentPage.evaluate(() => localStorage.setItem('apikeel/ai/llmProvider', JSON.stringify({ id: 'parser-test', name: 'parser-test', provider: 'custom', baseURL: 'http://127.0.0.1:3456', apiKey: 'mock-key', model: 'mock-model', customHeaders: [], extraBody: '' })))
   await reload()
   await createProject()
   await createNode(contentPage, { nodeType: 'http', name: '自然语言 JSON' })
@@ -101,7 +101,7 @@ test('JSON 自然语言生成和修改保留类型，失败与取消不覆盖原
 test('普通粘贴不触发 AI，取消解析后丢弃迟到结果', async ({ contentPage, clearCache, reload, createProject, createNode }) => {
   test.setTimeout(90000)
   await clearCache()
-  await contentPage.evaluate(() => localStorage.setItem('apiflow/ai/llmProvider', JSON.stringify({ id: 'parser-test', name: 'parser-test', provider: 'custom', baseURL: 'http://127.0.0.1:3456', apiKey: 'mock-key', model: 'mock-model', customHeaders: [], extraBody: '' })))
+  await contentPage.evaluate(() => localStorage.setItem('apikeel/ai/llmProvider', JSON.stringify({ id: 'parser-test', name: 'parser-test', provider: 'custom', baseURL: 'http://127.0.0.1:3456', apiKey: 'mock-key', model: 'mock-model', customHeaders: [], extraBody: '' })))
   await reload()
   await createProject()
   await createNode(contentPage, { nodeType: 'http', name: '取消自然语言解析' })

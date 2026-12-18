@@ -534,7 +534,7 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  height: calc(100vh - var(--apiflow-header-height) - var(--apiflow-doc-nav-height) - 50px);
+  height: calc(100vh - var(--apikeel-header-height) - var(--apikeel-doc-nav-height) - 50px);
   padding: 0 20px 20px 20px;
   background: var(--bg-primary);
   overflow: hidden;

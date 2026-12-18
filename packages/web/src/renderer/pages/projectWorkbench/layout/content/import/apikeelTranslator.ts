@@ -2,9 +2,9 @@ import { BaseTranslator } from './baseTranslator'
 import type { HttpNode, FolderNode } from '@src/types'
 import type { ImportFormatType } from '@/composables/useImport'
 
-// ApiFlow 文档格式
-interface ApiflowDocument {
-  type: 'apiflow'
+// ApiKeel 文档格式
+interface ApiKeelDocument {
+  type: 'apikeel'
   version?: string
   docs: (HttpNode | FolderNode)[]
   info?: {
@@ -18,14 +18,14 @@ interface ApiflowDocument {
   }>
 }
 
-// ApiFlow 格式解析器
-export class ApiflowTranslator extends BaseTranslator {
-  type: ImportFormatType = 'apiflow'
-  private document: ApiflowDocument
+// ApiKeel 格式解析器
+export class ApiKeelTranslator extends BaseTranslator {
+  type: ImportFormatType = 'apikeel'
+  private document: ApiKeelDocument
   
   constructor(projectId: string, data: unknown) {
     super(projectId, data)
-    this.document = data as ApiflowDocument
+    this.document = data as ApiKeelDocument
   }
   
   // 校验数据格式
@@ -34,10 +34,10 @@ export class ApiflowTranslator extends BaseTranslator {
       return false
     }
     
-    const doc = data as ApiflowDocument
+    const doc = data as ApiKeelDocument
     
-    // 必须包含 type 字段且值为 'apiflow'
-    if (doc.type !== 'apiflow') {
+    // 必须包含 type 字段且值为 'apikeel'
+    if (doc.type !== 'apikeel') {
       return false
     }
     
@@ -52,10 +52,10 @@ export class ApiflowTranslator extends BaseTranslator {
   // 解析数据
   parse(data?: unknown): (HttpNode | FolderNode)[] {
     try {
-      const document = (data || this.document) as ApiflowDocument
+      const document = (data || this.document) as ApiKeelDocument
       
       if (!this.validate(document)) {
-        this.handleError(new Error('Invalid ApiFlow document'), '数据验证')
+        this.handleError(new Error('Invalid ApiKeel document'), '数据验证')
       }
       
       // 更新节点的 projectId
@@ -67,7 +67,7 @@ export class ApiflowTranslator extends BaseTranslator {
       // 版本兼容处理
       return this.handleVersionCompatibility(nodes, document.version || '1.0')
     } catch (error) {
-      this.handleError(error, '解析 ApiFlow 文档')
+      this.handleError(error, '解析 ApiKeel 文档')
     }
   }
   
@@ -83,7 +83,7 @@ export class ApiflowTranslator extends BaseTranslator {
       return nodes
     }
     
-    console.warn(`ApiFlow 版本 ${version} 可能与当前版本不完全兼容`)
+    console.warn(`ApiKeel 版本 ${version} 可能与当前版本不完全兼容`)
     return nodes
   }
   
@@ -100,7 +100,7 @@ export class ApiflowTranslator extends BaseTranslator {
   }
   
   getName(): string {
-    return 'ApiFlow'
+    return 'ApiKeel'
   }
   
   getVersion(): string {

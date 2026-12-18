@@ -36,9 +36,9 @@ class TranslatorFactory {
     
     const obj = data as Record<string, unknown>
     
-    // 检测 ApiFlow 格式
-    if (obj.type === 'apiflow' && Array.isArray(obj.docs)) {
-      return 'apiflow'
+    // 检测 ApiKeel 格式
+    if (obj.type === 'apikeel' && Array.isArray(obj.docs)) {
+      return 'apikeel'
     }
     
     // 检测 OpenAPI 3.x

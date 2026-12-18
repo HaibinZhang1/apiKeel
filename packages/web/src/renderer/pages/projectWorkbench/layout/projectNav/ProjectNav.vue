@@ -710,7 +710,7 @@ onUnmounted(() => {
 <style lang='scss' scoped>
 .nav {
   width: 100%;
-  height: var(--apiflow-doc-nav-height);
+  height: var(--apikeel-doc-nav-height);
   background: var(--project-nav-bg);
   display: flex;
 
@@ -725,7 +725,7 @@ onUnmounted(() => {
 
     .btn {
       flex: 0 0 auto;
-      height: var(--apiflow-doc-nav-height);
+      height: var(--apikeel-doc-nav-height);
       width: 25px;
       z-index: var(--zIndex-tabs);
       background: var(--gray-200);
@@ -745,9 +745,9 @@ onUnmounted(() => {
     flex: 1;
     min-width: 0;
     max-width: none;
-    line-height: var(--apiflow-doc-nav-height);
+    line-height: var(--apikeel-doc-nav-height);
     display: flex;
-    height: var(--apiflow-doc-nav-height);
+    height: var(--apikeel-doc-nav-height);
     color: var(--project-nav-text);
     white-space: nowrap;
     transition: left .1s;
@@ -893,12 +893,12 @@ onUnmounted(() => {
   }
 
   .add-tab {
-    flex: 0 0 var(--apiflow-doc-nav-height);
+    flex: 0 0 var(--apikeel-doc-nav-height);
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: var(--apiflow-doc-nav-height);
-    height: var(--apiflow-doc-nav-height);
+    width: var(--apikeel-doc-nav-height);
+    height: var(--apikeel-doc-nav-height);
     padding: 0;
     border: none;
     background: transparent;
@@ -923,7 +923,7 @@ onUnmounted(() => {
       display: flex;
       align-items: center;
       gap: 5px;
-      height: var(--apiflow-doc-nav-height);
+      height: var(--apikeel-doc-nav-height);
       padding: 0 10px;
       background: transparent;
       border: none;

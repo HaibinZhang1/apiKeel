@@ -1,9 +1,9 @@
 {
-  "name": "apiflow",
-  "description": "ApiFlow is a visual API design tool that allows users to create, manage, and visualize APIs in a graphical way.",
+  "name": "apikeel",
+  "description": "ApiKeel is a visual API design tool that allows users to create, manage, and visualize APIs in a graphical way.",
   "author": "TrueLeaf Team",
   "license": "MIT",
-  "homepage": "https://github.com/trueleaf/apiflow",
+  "homepage": "https://github.com/HaibinZhang1/apiKeel",
   "private": true,
   "version": "0.9.87",
   "type": "module",

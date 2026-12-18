@@ -331,7 +331,7 @@ const handleClearAllCache = async () => {
     }
     let willRestart = false
     if (isDesktop()) {
-      willRestart = await window.desktopAPI?.ipcManager.invoke(IPC_EVENTS.apiflow.rendererToMain.clearDesktopStore) ?? false
+      willRestart = await window.desktopAPI?.ipcManager.invoke(IPC_EVENTS.apikeel.rendererToMain.clearDesktopStore) ?? false
     }
     if (willRestart) {
       message.success(t('清空缓存成功，即将重启应用'))

@@ -16,16 +16,16 @@
   --zIndex-copy: 2599;
   --zIndex-language: 2600;
   /* 业务变量 */
-  --apiflow-header-height: 35px;
-  --apiflow-quick-actions-height: 35px;
-  --apiflow-doc-nav-height: 40px;
-  --apiflow-banner-tool-height: 150px;
-  --apiflow-apidoc-operation-height: 90px;
-  --apiflow-apidoc-request-view-height: 170px;
-  --apiflow-params-tabs-height: 55px;
-  --apiflow-response-height: 350px;
-  --apiflow-response-summary-height: 30px;
-  --apiflow-response-tabs-header-height: 40px;
+  --apikeel-header-height: 35px;
+  --apikeel-quick-actions-height: 35px;
+  --apikeel-doc-nav-height: 40px;
+  --apikeel-banner-tool-height: 150px;
+  --apikeel-apidoc-operation-height: 90px;
+  --apikeel-apidoc-request-view-height: 170px;
+  --apikeel-params-tabs-height: 55px;
+  --apikeel-response-height: 350px;
+  --apikeel-response-summary-height: 30px;
+  --apikeel-response-tabs-header-height: 40px;
 }
 
 /* 禁用某些元素的过渡动画 */

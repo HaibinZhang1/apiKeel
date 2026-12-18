@@ -481,7 +481,7 @@ watch(
   box-shadow: 0 3px 2px var(--gray-400);
   background: var(--white);
   z-index: var(--zIndex-request-info-wrap);
-  height: var(--apiflow-apidoc-operation-height);
+  height: var(--apikeel-apidoc-operation-height);
   display: flex;
   flex-direction: column;
   justify-content: center;

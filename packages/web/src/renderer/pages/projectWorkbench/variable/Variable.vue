@@ -473,7 +473,7 @@ onUnmounted(() => {
 .s-variable {
   overflow-y: auto;
   overflow-x: hidden;
-  height: calc(100vh - var(--apiflow-doc-nav-height));
+  height: calc(100vh - var(--apikeel-doc-nav-height));
   width: 100%;
   padding: 20px 30px;
   display: flex;

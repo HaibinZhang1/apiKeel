@@ -6,7 +6,7 @@ import path from 'node:path'
 test('Web 构建隐藏 AI 入口且不会发起模型请求', async () => {
   test.setTimeout(60000)
   const unexpectedRequests: string[] = []
-  const root = path.resolve(process.env.APIFLOW_WEB_TEST_DIST || 'dist/web')
+  const root = path.resolve(process.env.APIKEEL_WEB_TEST_DIST || 'dist/web')
   const server = createServer(async (request, response) => {
     const pathname = new URL(request.url || '/', 'http://localhost').pathname
     const filePath = path.resolve(root, `.${pathname === '/' ? '/index.html' : decodeURIComponent(pathname)}`)
@@ -36,10 +36,10 @@ test('Web 构建隐藏 AI 入口且不会发起模型请求', async () => {
       localStorage.setItem('runtime/networkMode', 'offline')
       localStorage.setItem('runtime/language', 'zh-cn')
       localStorage.setItem('runtime/hasCreatedExampleProject', 'true')
-      localStorage.setItem('apiflow/ai/llmProvider', JSON.stringify({ apiKey: 'must-not-be-read' }))
+      localStorage.setItem('apikeel/ai/llmProvider', JSON.stringify({ apiKey: 'must-not-be-read' }))
       const original = Storage.prototype.getItem
       Storage.prototype.getItem = function(key: string) {
-        if (key === 'apiflow/ai/llmProvider' || key === 'apiflow/ai/config') document.documentElement.dataset.aiKeyRead = 'true'
+        if (key === 'apikeel/ai/llmProvider' || key === 'apikeel/ai/config') document.documentElement.dataset.aiKeyRead = 'true'
         return original.call(this, key)
       }
     })

@@ -44,7 +44,7 @@ test.describe('UpdateManagerStateMachine', () => {
           getStateDataIsNull: false,
         }
       }
-      const unreachableUrl = 'http://127.0.0.1:1/apiflow-update'
+      const unreachableUrl = 'http://127.0.0.1:1/apikeel-update'
       const setSource = await bridge.updateManager.setUpdateSource('custom', unreachableUrl)
       const testConnection = await bridge.updateManager.testConnection(unreachableUrl)
       const checkForUpdates = await bridge.updateManager.checkForUpdates()

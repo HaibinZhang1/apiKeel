@@ -9,14 +9,14 @@
       <el-button link type="primary" text @click="() => downloadStringAsText(textResponse, 'raw.txt')">{{ t("下载到本地预览") }}</el-button>
     </div>
     <SJsonEditor 
-      v-else-if="httpNodeResponseStore.responseInfo.responseData.canApiflowParseType !== 'cachedBodyIsTooLarge'"  
+      v-else-if="httpNodeResponseStore.responseInfo.responseData.canApiKeelParseType !== 'cachedBodyIsTooLarge'"  
       read-only 
       :config="{ fontSize: 13, language: 'plaintext' }"
       :modelValue="textResponse"
     >
     </SJsonEditor>
 
-    <!-- <pre v-else-if="httpNodeResponseStore.responseInfo.responseData.canApiflowParseType !== 'cachedBodyIsTooLarge'" class="str-wrap pre">{{ textResponse }}</pre> -->
+    <!-- <pre v-else-if="httpNodeResponseStore.responseInfo.responseData.canApiKeelParseType !== 'cachedBodyIsTooLarge'" class="str-wrap pre">{{ textResponse }}</pre> -->
     <div v-else class="d-flex a-center j-center red">
       {{ t('返回值大于 {size}，响应缓存已失效，请重新请求最新数据', { size: formatUnit(httpNodeConfigStore.currentHttpNodeConfig.maxRawBodySize, 'bytes') }) }}
     </div>
@@ -51,7 +51,7 @@ watch(() => httpNodeResponseStore.responseInfo.bodyByteLength, () => {
 //布局
 const layout = computed(() => projectWorkbenchStore.layout);
 const handleCheckRawSize = () => {
-  if (httpNodeResponseStore.responseInfo.responseData.canApiflowParseType === 'cachedBodyIsTooLarge') {
+  if (httpNodeResponseStore.responseInfo.responseData.canApiKeelParseType === 'cachedBodyIsTooLarge') {
     return
   }
   const decoder = new TextDecoder("utf-8");
@@ -73,10 +73,10 @@ onMounted(() => {
 <style lang='scss' scoped>
 .raw-body {
   width: 100%;
-  height: calc(100vh - var(--apiflow-apidoc-request-view-height) - var(--apiflow-response-tabs-header-height) - var(--apiflow-response-summary-height) - var(--apiflow-doc-nav-height) - 10px);
+  height: calc(100vh - var(--apikeel-apidoc-request-view-height) - var(--apikeel-response-tabs-header-height) - var(--apikeel-response-summary-height) - var(--apikeel-doc-nav-height) - 10px);
   overflow: hidden;
   &.vertical {
-    height: calc(var(--apiflow-response-height) - var(--apiflow-response-tabs-header-height) - 10px);
+    height: calc(var(--apikeel-response-height) - var(--apikeel-response-tabs-header-height) - 10px);
   }
   .str-wrap {
     width: 100%;

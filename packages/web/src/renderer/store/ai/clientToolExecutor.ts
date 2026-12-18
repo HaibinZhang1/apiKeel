@@ -191,7 +191,7 @@ export const executeAgentClientTool = async (event: AgentEvent, signal: AbortSig
     })
     signal.throwIfAborted()
     const response = useHttpNodeResponse().responseInfo
-    if (response.statusCode === 0 || response.responseData.canApiflowParseType === 'error') return failure('AI_HTTP_REQUEST_FAILED', 'HTTP request failed; inspect the response panel')
+    if (response.statusCode === 0 || response.responseData.canApiKeelParseType === 'error') return failure('AI_HTTP_REQUEST_FAILED', 'HTTP request failed; inspect the response panel')
     return success('HTTP request completed', { statusCode: response.statusCode, contentType: response.contentType, bodyByteLength: response.bodyByteLength })
   }
   const nav = useProjectNav().currentSelectNav

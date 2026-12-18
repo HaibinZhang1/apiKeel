@@ -18,7 +18,7 @@ pub fn route_message(app: AppHandle, view: Webview, state: State<'_, Mutex<Shell
     if !matches!(view.label(), "topbar" | "content") { return Err("INVALID_MESSAGE_SENDER".into()); }
     let mut state = state.lock().map_err(|error| error.to_string())?;
     match channel.as_str() {
-        "apiflow:renderer:to:main:set-window-icon" => {
+        "apikeel:renderer:to:main:set-window-icon" => {
             let source = payload.as_str().ok_or("INVALID_ICON")?;
             if !source.starts_with("data:") { return Ok(()); }
             let (_, data) = source.split_once("base64,").ok_or("INVALID_ICON")?;
@@ -26,33 +26,33 @@ pub fn route_message(app: AppHandle, view: Webview, state: State<'_, Mutex<Shell
             let icon = tauri::image::Image::from_bytes(&bytes).map_err(|error| error.to_string())?;
             return app.get_window("main").ok_or("WINDOW_NOT_FOUND")?.set_icon(icon).map_err(|error| error.to_string());
         }
-        "apiflow:topbar:to:content:topbar-ready" => {
+        "apikeel:topbar:to:content:topbar-ready" => {
             if view.label() != "topbar" { return Err("INVALID_MESSAGE_SENDER".into()); }
             state.topbar_ready = true;
-            if let Some(tabs) = &state.tabs { send(&app, "topbar", "apiflow:topbar:to:content:init-tabs-data", tabs.clone())?; }
+            if let Some(tabs) = &state.tabs { send(&app, "topbar", "apikeel:topbar:to:content:init-tabs-data", tabs.clone())?; }
         }
-        "apiflow:content:to:topbar:content-ready" => {
+        "apikeel:content:to:topbar:content-ready" => {
             if view.label() != "content" { return Err("INVALID_MESSAGE_SENDER".into()); }
             state.content_ready = true;
             crate::content::ready(&app);
         }
-        "apiflow:content:to:topbar:init-tabs" => {
+        "apikeel:content:to:topbar:init-tabs" => {
             if view.label() != "content" { return Err("INVALID_MESSAGE_SENDER".into()); }
             state.tabs = Some(payload.clone());
-            return send(&app, "topbar", "apiflow:topbar:to:content:init-tabs-data", payload);
+            return send(&app, "topbar", "apikeel:topbar:to:content:init-tabs-data", payload);
         }
-        "apiflow:content:to:topbar:app-settings-changed" => {
+        "apikeel:content:to:topbar:app-settings-changed" => {
             if let (Some(window), Some(title)) = (app.get_window("main"), payload["appTitle"].as_str()) { window.set_title(title).map_err(|error| error.to_string())?; }
-            return send(&app, "topbar", "apiflow:topbar:to:content:app-settings-changed", payload);
+            return send(&app, "topbar", "apikeel:topbar:to:content:app-settings-changed", payload);
         }
-        "apiflow:content:to:topbar:create-project" => return send(&app, "content", "apiflow:renderer:to:main:create-project", payload),
-        "apiflow:content:to:topbar:show-ai-dialog" => return send(&app, "content", "apiflow:renderer:to:main:show-ai-dialog", payload),
-        "apiflow:content:to:topbar:open-mcp-service" => return send(&app, "content", "apiflow:renderer:to:main:open-mcp-service", payload),
-        "apiflow:content:to:topbar:switch-project" => return send(&app, "content", "apiflow:renderer:to:main:change-project", payload),
-        "apiflow:topbar:to:content:navigate" => return send(&app, "content", "apiflow:renderer:to:main:change-route", payload),
-        "apiflow:content:to:topbar:open-settings-tab" => return send(&app, "topbar", "apiflow:topbar:to:content:open-settings-tab", payload),
-        "apiflow:content:to:topbar:language-changed" | "apiflow:topbar:to:content:network-mode-changed" => {
-            let target = if channel.ends_with("language-changed") { "apiflow:topbar:to:content:language-changed" } else { "apiflow:topbar:to:content:network-mode-changed" };
+        "apikeel:content:to:topbar:create-project" => return send(&app, "content", "apikeel:renderer:to:main:create-project", payload),
+        "apikeel:content:to:topbar:show-ai-dialog" => return send(&app, "content", "apikeel:renderer:to:main:show-ai-dialog", payload),
+        "apikeel:content:to:topbar:open-mcp-service" => return send(&app, "content", "apikeel:renderer:to:main:open-mcp-service", payload),
+        "apikeel:content:to:topbar:switch-project" => return send(&app, "content", "apikeel:renderer:to:main:change-project", payload),
+        "apikeel:topbar:to:content:navigate" => return send(&app, "content", "apikeel:renderer:to:main:change-route", payload),
+        "apikeel:content:to:topbar:open-settings-tab" => return send(&app, "topbar", "apikeel:topbar:to:content:open-settings-tab", payload),
+        "apikeel:content:to:topbar:language-changed" | "apikeel:topbar:to:content:network-mode-changed" => {
+            let target = if channel.ends_with("language-changed") { "apikeel:topbar:to:content:language-changed" } else { "apikeel:topbar:to:content:network-mode-changed" };
             if channel.ends_with("language-changed") {
                 if let Some(tabs) = state.tabs.as_mut() { tabs["language"] = payload.clone(); }
             }
@@ -65,27 +65,27 @@ pub fn route_message(app: AppHandle, view: Webview, state: State<'_, Mutex<Shell
             send(&app, "executor", target, payload.clone())?;
             return send(&app, "content", target, payload);
         }
-        "apiflow:renderer:to:main:refresh-app" | "apiflow:topbar:to:content:reload-after-network-mode-change" => {
+        "apikeel:renderer:to:main:refresh-app" | "apikeel:topbar:to:content:reload-after-network-mode-change" => {
             state.topbar_ready = false;
             state.content_ready = false;
             drop(state);
             return super::window_action(app, "reload".into());
         }
-        "apiflow:renderer:to:main:refresh-content-view" => {
+        "apikeel:renderer:to:main:refresh-content-view" => {
             state.content_ready = false;
             drop(state);
             return app.get_webview("content").ok_or("VIEW_NOT_FOUND")?.reload().map_err(|error| error.to_string());
         }
-        "apiflow:renderer:to:main:go-back" | "apiflow:renderer:to:main:go-forward" => return send(&app, "content", &channel, payload),
+        "apikeel:renderer:to:main:go-back" | "apikeel:renderer:to:main:go-forward" => return send(&app, "content", &channel, payload),
         _ => {
-            let (target, outgoing) = if let Some(action) = channel.strip_prefix("apiflow:content:to:topbar:") {
+            let (target, outgoing) = if let Some(action) = channel.strip_prefix("apikeel:content:to:topbar:") {
                 match action {
-                    "project-created" | "project-changed" | "project-deleted" | "project-renamed" | "app-settings-changed" => ("topbar", format!("apiflow:topbar:to:content:{action}")),
+                    "project-created" | "project-changed" | "project-deleted" | "project-renamed" | "app-settings-changed" => ("topbar", format!("apikeel:topbar:to:content:{action}")),
                     "navigate-to-home" | "navigate-to-login" | "active-tab-updated" | "user-info-changed" | "header-tab-context-action" => ("topbar", channel.clone()),
                     "quick-login-credential-changed" => ("content", channel.clone()),
                     _ => return Err("UNKNOWN_SHELL_MESSAGE".into()),
                 }
-            } else if let Some(action) = channel.strip_prefix("apiflow:topbar:to:content:") {
+            } else if let Some(action) = channel.strip_prefix("apikeel:topbar:to:content:") {
                 match action {
                     "tabs-updated" => { if let Some(tabs) = state.tabs.as_mut() { tabs["tabs"] = payload.clone(); } }
                     "active-tab-updated" => { if let Some(tabs) = state.tabs.as_mut() { tabs["activeTabId"] = payload.clone(); } }
@@ -98,8 +98,8 @@ pub fn route_message(app: AppHandle, view: Webview, state: State<'_, Mutex<Shell
         }
     }
     if state.content_ready && state.topbar_ready {
-        send(&app, "content", "apiflow:renderer:to:main:topbar-is-ready", Value::Null)?;
-        send(&app, "topbar", "apiflow:renderer:to:main:content-is-ready", Value::Null)?;
+        send(&app, "content", "apikeel:renderer:to:main:topbar-is-ready", Value::Null)?;
+        send(&app, "topbar", "apikeel:renderer:to:main:content-is-ready", Value::Null)?;
     }
     Ok(())
 }

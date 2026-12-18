@@ -32,11 +32,11 @@ const hasInvalidPart = (part: string): boolean => {
   return part === '..' || part.includes('\\') || part.includes('/')
 }
 const parseMcpUri = (uri: string): ParsedMcpUri | null => {
-  if (!uri.startsWith('apiflow://')) {
+  if (!uri.startsWith('apikeel://')) {
     return null
   }
   try {
-    const rawParts = uri.slice('apiflow://'.length).split('/').filter(Boolean)
+    const rawParts = uri.slice('apikeel://'.length).split('/').filter(Boolean)
     const host = decodeURIComponent(rawParts[0] ?? '')
     const parts = rawParts.slice(1).map(part => decodeURIComponent(part))
     if (!host || [host, ...parts].some(hasInvalidPart)) {
@@ -108,7 +108,7 @@ const readNodesResource = async (parts: string[]): Promise<McpResourceReadResult
   return node ? { code: 0, data: node } : notFound('Node not found')
 }
 export const readMcpResource = async (uri: string): Promise<McpResourceReadResult> => {
-  if (!uri.startsWith('apiflow://')) {
+  if (!uri.startsWith('apikeel://')) {
     return invalidResource('Unsupported resource scheme')
   }
   const parsed = parseMcpUri(uri)

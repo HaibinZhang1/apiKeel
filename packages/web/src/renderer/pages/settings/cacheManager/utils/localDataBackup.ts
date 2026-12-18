@@ -265,7 +265,7 @@ const buildTimestampFileName = (timestamp: number): string => {
   const hh = pad2(d.getHours())
   const mi = pad2(d.getMinutes())
   const ss = pad2(d.getSeconds())
-  return `apiflow-backup-${yyyy}${mm}${dd}-${hh}${mi}${ss}.zip`
+  return `apikeel-backup-${yyyy}${mm}${dd}-${hh}${mi}${ss}.zip`
 }
 export const estimateLocalDataCount = async (includeResponseCache: boolean, onProgress?: (p: BackupProgress) => void): Promise<number> => {
   const entries = readLocalStorageEntries()
@@ -381,7 +381,7 @@ export const parseBackupManifest = async (file: File): Promise<{ zip: JSZip; man
   }
   return { zip, manifest, estimatedCount: total }
 }
-export const clearApiflowLocalData = async (): Promise<void> => {
+export const clearApiKeelLocalData = async (): Promise<void> => {
   localStorage.clear()
   const managedSchemas = getManagedDbSchemas()
   const existingVersions = await getExistingDbVersionMap()
@@ -405,7 +405,7 @@ export const clearApiflowLocalData = async (): Promise<void> => {
 }
 export const importLocalDataFromZip = async (zip: JSZip, manifest: BackupManifestV1, mode: 'merge' | 'override', onProgress: (p: BackupProgress) => void): Promise<{ importedCount: number }> => {
   if (mode === 'override') {
-    await clearApiflowLocalData()
+    await clearApiKeelLocalData()
   }
   const existingVersions = await getExistingDbVersionMap()
   const totalCount = manifest.localStorage.count + manifest.indexedDB.reduce((sum, db) => sum + db.stores.reduce((s, store) => s + store.count, 0), 0)

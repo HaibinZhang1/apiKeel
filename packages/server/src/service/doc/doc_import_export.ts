@@ -4,7 +4,7 @@ import { ReturnModelType } from '@typegoose/typegoose';
 import { CommonController } from '../../controller/common/common.js';
 import { LoginTokenInfo, RequestMethod } from '../../types/types.js';
 import { Doc } from '../../entity/doc/doc.js';
-import { ExportAsApiflowDto, ExportAsHTMLDto, ExportAsWordDto, ExportAsOpenApiDto, ExportAsMarkdownDto, ImportApiflowDto } from '../../types/dto/doc/doc.import.export.js';
+import { ExportAsApiKeelDto, ExportAsHTMLDto, ExportAsWordDto, ExportAsOpenApiDto, ExportAsMarkdownDto, ImportApiKeelDto } from '../../types/dto/doc/doc.import.export.js';
 import { ProjectService } from '../project/project.js';
 import { Context } from '@midwayjs/koa';
 import fsExtra from 'fs-extra'
@@ -586,9 +586,9 @@ export class DocImportAndExportService {
     return file;
   }
   /**
-   * 导出为apiflow文档
+   * 导出为ApiKeel文档
    */
-  async exportAsApiflow(params: ExportAsApiflowDto) {
+  async exportAsApiKeel(params: ExportAsApiKeelDto) {
     const { projectId, selectedNodes = [] } = params;
     await this.commonControl.checkDocOperationPermissions(projectId);
     const projectInfo = await this.projectModel.findOne({ _id: projectId });
@@ -607,7 +607,7 @@ export class DocImportAndExportService {
       }).lean();
     }
     const result = {
-      type: 'apiflow',
+      type: 'apikeel',
       info: {
         projectName: projectInfo.projectName,
       },
@@ -1157,7 +1157,7 @@ export class DocImportAndExportService {
   }
 
   // 按项目顺序执行导入
-  async importApiflow(params: ImportApiflowDto) {
+  async importApiKeel(params: ImportApiKeelDto) {
     const { projectId } = params;
     await this.commonControl.checkDocOperationPermissions(projectId);
     const previousImport = projectImports.get(projectId) ?? Promise.resolve();
@@ -1170,7 +1170,7 @@ export class DocImportAndExportService {
     }
   }
   // 验证导入目标并写入文档
-  private async importProjectDocs(params: ImportApiflowDto) {
+  private async importProjectDocs(params: ImportApiKeelDto) {
     const { projectId, cover, folderData } = params;
     const moyuData = folderData ?? params.moyuData;
     if (!moyuData || (folderData && (!cover || !params.targetFolderId || params.moyuData))) {

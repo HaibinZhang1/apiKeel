@@ -13,7 +13,7 @@ for (const scenario of [
     // 在独立测试实例配置确定性模型，通过用户输入触发完整运行链路
     await contentPage.evaluate(({ mode, model }) => {
       localStorage.setItem('runtime/hasCreatedExampleProject', 'true')
-      localStorage.setItem('apiflow/ai/llmProvider', JSON.stringify({ version: 2, activeVendor: 'custom', profiles: { custom: { id: 'agent-e2e', name: 'Test', provider: 'OpenAICompatible', vendor: 'custom', apiKey: '', baseURL: 'https://ai.test/v1', model, customHeaders: [], extraBody: '', thinkingMode: 'default', reasoningEffort: 'default', thinkingBudget: null, maxTokens: 128 } } }))
+      localStorage.setItem('apikeel/ai/llmProvider', JSON.stringify({ version: 2, activeVendor: 'custom', profiles: { custom: { id: 'agent-e2e', name: 'Test', provider: 'OpenAICompatible', vendor: 'custom', apiKey: '', baseURL: 'https://ai.test/v1', model, customHeaders: [], extraBody: '', thinkingMode: 'default', reasoningEffort: 'default', thinkingBudget: null, maxTokens: 128 } } }))
       localStorage.setItem('appState/aiDialog/mode', mode)
     }, scenario)
     await contentPage.reload()
@@ -52,7 +52,7 @@ for (const decision of ['允许', '拒绝', '停止'] as const) {
     test.setTimeout(60000)
     await contentPage.evaluate(() => {
       localStorage.setItem('runtime/hasCreatedExampleProject', 'true')
-      localStorage.setItem('apiflow/ai/llmProvider', JSON.stringify({ version: 2, activeVendor: 'custom', profiles: { custom: { id: 'agent-e2e', name: 'Test', provider: 'OpenAICompatible', vendor: 'custom', apiKey: '', baseURL: 'https://ai.test/v1', model: 'ai-test-script', customHeaders: [], extraBody: '', thinkingMode: 'default', reasoningEffort: 'default', thinkingBudget: null, maxTokens: 128 } } }))
+      localStorage.setItem('apikeel/ai/llmProvider', JSON.stringify({ version: 2, activeVendor: 'custom', profiles: { custom: { id: 'agent-e2e', name: 'Test', provider: 'OpenAICompatible', vendor: 'custom', apiKey: '', baseURL: 'https://ai.test/v1', model: 'ai-test-script', customHeaders: [], extraBody: '', thinkingMode: 'default', reasoningEffort: 'default', thinkingBudget: null, maxTokens: 128 } } }))
       localStorage.setItem('appState/aiDialog/mode', 'agent')
     })
     await contentPage.reload()

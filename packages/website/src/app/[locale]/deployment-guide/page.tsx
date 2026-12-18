@@ -20,7 +20,7 @@ export default async function DeploymentGuidePage({params}: {params: Promise<{lo
   const envVarsRequired = [
     { key: 'MONGO_ROOT_USERNAME', desc: t('部署教程_章节_环境变量_必需_1'), default: 'admin' },
     { key: 'MONGO_ROOT_PASSWORD', desc: t('部署教程_章节_环境变量_必需_2'), default: t('部署教程_章节_环境变量_必需_2_默认') },
-    { key: 'MONGO_DATABASE', desc: t('部署教程_章节_环境变量_必需_3'), default: 'apiflow' }
+    { key: 'MONGO_DATABASE', desc: t('部署教程_章节_环境变量_必需_3'), default: 'apikeel' }
   ];
 
   const envVarsMail = [

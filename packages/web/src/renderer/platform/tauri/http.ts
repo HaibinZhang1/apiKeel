@@ -4,7 +4,7 @@ import { generateEmptyResponse } from '@/helper';
 import { config } from '@src/config/config';
 import { i18n } from '@/i18n';
 import { getCertificateErrorMessage } from '@/server/request/certificateError';
-import type { CanApiflowParseType, HttpRequestOptions, ResponseInfo } from '@src/types';
+import type { CanApiKeelParseType, HttpRequestOptions, ResponseInfo } from '@src/types';
 import type { DesktopHttpEvent, DesktopHttpRequest, DesktopResponseHead } from '@src/types/desktop';
 
 // 转换为可跨进程传输的请求数据
@@ -27,7 +27,7 @@ const responseHeaders = (head: DesktopResponseHead): ResponseInfo['headers'] => 
   Object.entries(head.headers).map(([name, values]) => [name, name === 'set-cookie' ? values : values.join(', ')]),
 );
 // 按响应内容类型选择展示方式
-const responseType = (contentType: string): CanApiflowParseType => {
+const responseType = (contentType: string): CanApiKeelParseType => {
   const mime = contentType.toLowerCase().split(';')[0].trim();
   if (mime === 'text/event-stream') return 'textEventStream';
   if (mime.includes('json')) return 'json';
@@ -113,7 +113,7 @@ export const sendDesktopRequest = async (options: HttpRequestOptions): Promise<v
       const originalHeaderNames = new Map(Object.keys(options.headers).map(name => [name.toLowerCase(), name]));
       response.requestData.headers = Object.fromEntries(Object.entries(head.requestHeaders).map(([name, value]) => [originalHeaderNames.get(name.toLowerCase()) || name, value]));
       response.requestData.host = new URL(head.url).host;
-      response.responseData.canApiflowParseType = responseType(response.contentType);
+      response.responseData.canApiKeelParseType = responseType(response.contentType);
       options.onResponse?.(structuredClone(response));
       return;
     }
@@ -139,7 +139,7 @@ export const sendDesktopRequest = async (options: HttpRequestOptions): Promise<v
       void (async () => {
         const detected = await fileTypeFromBuffer(body).catch(() => undefined);
         const type = received === 0 ? 'none' : responseType(detected?.mime || response.contentType);
-        response.responseData.canApiflowParseType = type;
+        response.responseData.canApiKeelParseType = type;
         if (type === 'json') response.responseData.jsonData = new TextDecoder().decode(body);
         if (['text', 'html', 'xml', 'css', 'csv', 'js'].includes(type)) response.responseData.textData = new TextDecoder().decode(body);
         const disposition = response.headers['content-disposition'];

@@ -372,7 +372,7 @@ const handleShowContextmenu = async (evt: Event, data: ApidocBanner) => {
     
     const copyData = await navigator.clipboard.readText();
     const copyDataJson = JSON.parse(copyData) as { type?: string; data?: ApidocBanner[] };
-    pasteValue.value = copyDataJson?.type === 'apiflow-apidoc-node' && Array.isArray(copyDataJson.data) ? copyDataJson.data : null;
+    pasteValue.value = copyDataJson?.type === 'apikeel-apidoc-node' && Array.isArray(copyDataJson.data) ? copyDataJson.data : null;
   } catch {
     pasteValue.value = null;
   }
@@ -388,7 +388,7 @@ const handleWrapContextmenu = async (e: MouseEvent) => {
   try {
     const copyData = await navigator.clipboard.readText();
     const copyDataJson = JSON.parse(copyData) as { type?: string; data?: ApidocBanner[] };
-    pasteValue.value = copyDataJson?.type === 'apiflow-apidoc-node' && Array.isArray(copyDataJson.data) ? copyDataJson.data : null;
+    pasteValue.value = copyDataJson?.type === 'apikeel-apidoc-node' && Array.isArray(copyDataJson.data) ? copyDataJson.data : null;
   } catch {
     pasteValue.value = null;
   }
@@ -606,9 +606,9 @@ const cutNodes: Ref<ApidocBannerWithProjectId[]> = ref([]);
 const handleCopyNode = () => {
   cutNodes.value = [];
   // const buffer = Buffer.from(JSON.stringify(selectNodes.value), 'utf8')
-  // window.desktopAPI?.clipboard.writeBuffer('apiflow-apidoc-node', buffer)
+  // window.desktopAPI?.clipboard.writeBuffer('apikeel-apidoc-node', buffer)
   navigator.clipboard.writeText(JSON.stringify({
-    type: "apiflow-apidoc-node",
+    type: "apikeel-apidoc-node",
     data: selectNodes.value
   }));
 }
@@ -619,20 +619,20 @@ const handleForkNode = () => {
 const handleCutNode = () => {
   cutNodes.value = JSON.parse(JSON.stringify(selectNodes.value));
   // const buffer = Buffer.from(JSON.stringify(selectNodes.value), 'utf8')
-  // window.desktopAPI?.clipboard.writeBuffer('apiflow-apidoc-node', buffer)
+  // window.desktopAPI?.clipboard.writeBuffer('apikeel-apidoc-node', buffer)
   navigator.clipboard.writeText(JSON.stringify({
-    type: "apiflow-apidoc-node",
+    type: "apikeel-apidoc-node",
     data: selectNodes.value
   }));
 }
 //粘贴节点
 const handlePasteNode = async () => {
   if (currentOperationalNode.value && currentOperationalNode.value.type !== 'folder') return //只允许根元素或者文件夹粘贴
-  // const copyData = window.desktopAPI?.clipboard.readBuffer('apiflow-apidoc-node')?.toString();
+  // const copyData = window.desktopAPI?.clipboard.readBuffer('apikeel-apidoc-node')?.toString();
   try {
     const copyData = await navigator.clipboard.readText();
     const copyDataJson = JSON.parse(copyData);
-    if (copyDataJson.type !== 'apiflow-apidoc-node') {
+    if (copyDataJson.type !== 'apikeel-apidoc-node') {
       return
     }
     pasteValue.value = copyDataJson.data;
@@ -920,7 +920,7 @@ onUnmounted(() => {
 
   //树形组件包裹框
   .tree-wrap {
-    height: calc(100vh - var(--apiflow-banner-tool-height) - 63px);
+    height: calc(100vh - var(--apikeel-banner-tool-height) - 63px);
     overflow-y: auto;
 
     &:hover::-webkit-scrollbar {

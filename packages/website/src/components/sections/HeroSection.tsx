@@ -36,7 +36,7 @@ export default function HeroSection() {
             {/* CTA按钮 */}
             <div className="mt-10 flex flex-col sm:flex-row gap-4">
               <Link
-                href="https://github.com/trueleaf/apiflow/releases"
+                href="https://github.com/HaibinZhang1/apiKeel/releases"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="group w-full sm:w-auto inline-flex items-center justify-center rounded-full bg-primary px-8 py-3.5 text-base font-semibold text-white shadow-lg shadow-blue-500/20 hover:bg-blue-700 hover:scale-105 hover:shadow-blue-500/40 transition-all duration-200"
@@ -44,7 +44,7 @@ export default function HeroSection() {
                 {t('下载客户端')}
               </Link>
               <Link
-                href="https://app.apiflow.cn"
+                href={process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:4000'}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="group w-full sm:w-auto inline-flex items-center justify-center rounded-full bg-background/50 backdrop-blur-sm px-8 py-3.5 text-base font-semibold text-foreground shadow-sm ring-1 ring-inset ring-border hover:bg-muted/80 transition-all duration-200"

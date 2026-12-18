@@ -55,7 +55,7 @@ test.describe('AiConfigManagement', () => {
     test.setTimeout(60000);
     await clearCache();
     // 模拟升级前的缓存，不通过页面伪造配置迁移结果
-    await contentPage.evaluate(() => localStorage.setItem('apiflow/ai/llmProvider', JSON.stringify({
+    await contentPage.evaluate(() => localStorage.setItem('apikeel/ai/llmProvider', JSON.stringify({
       id: 'legacy-id', name: 'Legacy', provider: 'OpenAICompatible',
       baseURL: 'http://127.0.0.1:8080/chat/completions', model: 'legacy-model', apiKey: 'legacy-key',
       customHeaders: [{ key: 'X-Legacy', value: 'legacy-header' }], extraBody: '{"temperature":0.2}',
@@ -74,7 +74,7 @@ test.describe('AiConfigManagement', () => {
     await expect(form.getByPlaceholder('请输入 API Key')).toHaveValue('');
     await form.getByPlaceholder('请输入 API Key').fill('new-deepseek-key');
     await form.getByTestId('llm-save').click();
-    const cache = await contentPage.evaluate(() => JSON.parse(localStorage.getItem('apiflow/ai/llmProvider') || '{}'));
+    const cache = await contentPage.evaluate(() => JSON.parse(localStorage.getItem('apikeel/ai/llmProvider') || '{}'));
     expect(cache).toMatchObject({ version: 2 });
     expect(cache.profiles.custom).toMatchObject({ id: 'legacy-id', apiKey: 'legacy-key', customHeaders: [{ key: 'X-Legacy', value: 'legacy-header' }], extraBody: '{"temperature":0.2}', thinkingMode: 'default', reasoningEffort: 'default', thinkingBudget: null, maxTokens: null });
     expect(cache.profiles.deepseek).toMatchObject({ apiKey: 'new-deepseek-key', baseURL: 'https://api.deepseek.com', extraBody: '', customHeaders: [], thinkingMode: 'default' });
@@ -115,7 +115,7 @@ test.describe('AiConfigManagement', () => {
     await settings.getByTestId('llm-thinking-budget').locator('input').fill('2048');
     await settings.getByTestId('llm-max-tokens').locator('input').fill('8192');
     await settings.getByTestId('llm-save').click();
-    const cache = await contentPage.evaluate(() => JSON.parse(localStorage.getItem('apiflow/ai/llmProvider') || '{}'));
+    const cache = await contentPage.evaluate(() => JSON.parse(localStorage.getItem('apikeel/ai/llmProvider') || '{}'));
     expect(cache).toMatchObject({
       version: 2,
       activeVendor: 'qwen',
@@ -183,7 +183,7 @@ test.describe('AiConfigManagement', () => {
       expect(requests[0]).toMatchObject({ authorization: 'Bearer secret-draft-key', body: { model: 'draft-model' } });
       expect(requests[0].body.stream).toBeUndefined();
       expect(requests[1]).toMatchObject({ body: { model: 'draft-model', stream: true } });
-      expect(await contentPage.evaluate(() => JSON.parse(localStorage.getItem('apiflow/ai/llmProvider') || '{}').model)).toBe('saved-model');
+      expect(await contentPage.evaluate(() => JSON.parse(localStorage.getItem('apikeel/ai/llmProvider') || '{}').model)).toBe('saved-model');
       await settings.getByPlaceholder('请输入 API Base URL').fill('http://127.0.0.1:' + address.port + '/unauthorized');
       await settings.getByTestId('llm-test-send').click();
       await expect(settings.locator('.response-content')).toContainText('API Key 无效或已失效');

@@ -107,7 +107,7 @@ const handleAddSuccess = (data: { projectId: string, projectName: string }) => {
   dialogVisible.value = false;
   // Tauri 环境：通过 IPC 通知 Header
   if (isDesktopEnv) {
-    window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apiflow.contentToTopBar.projectCreated, {
+    window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apikeel.contentToTopBar.projectCreated, {
       projectId: data.projectId,
       projectName: data.projectName
     });
@@ -189,7 +189,7 @@ const hideHeaderTabContextmenu = () => {
 }
 const handleHeaderTabContextAction = (action: AppWorkbenchHeaderTabContextAction) => {
   if (!headerTabContextmenuTabId.value) return
-  window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apiflow.contentToTopBar.headerTabContextAction, {
+  window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apikeel.contentToTopBar.headerTabContextAction, {
     action,
     tabId: headerTabContextmenuTabId.value
   })
@@ -199,7 +199,7 @@ const handleLogout = () => {
   trackEvent('user_logout');
   runtimeStore.clearUserInfo()
   hideUserMenu()
-  window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apiflow.contentToTopBar.userInfoChanged, { id: '', loginName: '', role: 'user', token: '', avatar: '' })
+  window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apikeel.contentToTopBar.userInfoChanged, { id: '', loginName: '', role: 'user', token: '', avatar: '' })
   router.push('/login')
 }
 const handleChangePassword = () => {
@@ -214,17 +214,17 @@ const handleLanguageSelect = (language: Language) => {
   changeLanguage(language)
   hideLanguageMenu()
   // 发送语言切换事件到主进程
-  window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apiflow.contentToTopBar.languageChanged, language)
+  window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apikeel.contentToTopBar.languageChanged, language)
 }
 
 const initAppHeaderEvent = () => {
-  window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apiflow.rendererToMain.createProject, () => {
+  window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apikeel.rendererToMain.createProject, () => {
     dialogVisible.value = true;
   });
-  window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apiflow.rendererToMain.showAiDialog, () => {
+  window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apikeel.rendererToMain.showAiDialog, () => {
     if (runtimeStore.networkMode === 'offline') agentViewStore.showAgentViewDialog();
   });
-  window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apiflow.rendererToMain.openMcpService, (payload: { projectId: string }) => {
+  window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apikeel.rendererToMain.openMcpService, (payload: { projectId: string }) => {
     const currentProjectId = router.currentRoute.value.query.id
     if (router.currentRoute.value.path !== '/workbench' || currentProjectId !== payload.projectId) return
     projectNavStore.addNav({
@@ -238,14 +238,14 @@ const initAppHeaderEvent = () => {
       selected: true,
     })
   })
-  window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apiflow.rendererToMain.changeRoute, (path: string) => {
+  window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apikeel.rendererToMain.changeRoute, (path: string) => {
     router.push(path)
   })
-  window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apiflow.topBarToContent.openSettingsTab, (data?: { targetTab?: string }) => {
+  window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apikeel.topBarToContent.openSettingsTab, (data?: { targetTab?: string }) => {
     if (!data?.targetTab) return
     appStateCache.setActiveLocalDataMenu(data.targetTab === 'components' ? 'common-settings' : data.targetTab)
   })
-  window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apiflow.topBarToContent.networkModeChanged, (mode: RuntimeNetworkMode) => {
+  window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apikeel.topBarToContent.networkModeChanged, (mode: RuntimeNetworkMode) => {
     if (brandConfig.offlineOnly) {
       runtimeStore.setNetworkMode('offline')
       return
@@ -255,44 +255,44 @@ const initAppHeaderEvent = () => {
     }
   })
 
-  window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apiflow.rendererToMain.goBack, () => {
+  window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apikeel.rendererToMain.goBack, () => {
     handleGoBack()
   })
 
-  window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apiflow.rendererToMain.goForward, () => {
+  window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apikeel.rendererToMain.goForward, () => {
     handleGoForward()
   })
 
   // 显示语言菜单事件监听
-  window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apiflow.topBarToContent.showLanguageMenu, (data: { position: any, currentLanguage: string }) => {
+  window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apikeel.topBarToContent.showLanguageMenu, (data: { position: any, currentLanguage: string }) => {
     showLanguageMenu(data)
   })
 
   // 隐藏语言菜单事件监听
-  window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apiflow.topBarToContent.hideLanguageMenu, () => {
+  window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apikeel.topBarToContent.hideLanguageMenu, () => {
     hideLanguageMenu()
   })
 
   // 显示用户菜单事件监听
-  window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apiflow.topBarToContent.showUserMenu, (data: { position: AnchorRect }) => {
+  window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apikeel.topBarToContent.showUserMenu, (data: { position: AnchorRect }) => {
     showUserMenu(data)
   })
 
   // 隐藏用户菜单事件监听
-  window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apiflow.topBarToContent.hideUserMenu, () => {
+  window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apikeel.topBarToContent.hideUserMenu, () => {
     hideUserMenu()
   })
 
-  window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apiflow.topBarToContent.showHeaderTabContextmenu, (data: AppWorkbenchHeaderTabContextmenuData) => {
+  window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apikeel.topBarToContent.showHeaderTabContextmenu, (data: AppWorkbenchHeaderTabContextmenuData) => {
     showHeaderTabContextmenu(data)
   })
 
-  window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apiflow.topBarToContent.hideHeaderTabContextmenu, () => {
+  window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apikeel.topBarToContent.hideHeaderTabContextmenu, () => {
     hideHeaderTabContextmenu()
   })
 
   // 监听项目切换事件
-  window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apiflow.rendererToMain.changeProject, async (data: { projectId: string, projectName: string }) => {
+  window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apikeel.rendererToMain.changeProject, async (data: { projectId: string, projectName: string }) => {
     let matchedProject: ApidocProjectInfo | null = null;
 
     if (runtimeStore.networkMode === 'offline') {
@@ -318,12 +318,12 @@ const initAppHeaderEvent = () => {
         showClose: false,
         type: 'error'
       }).then(() => {
-        window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apiflow.contentToTopBar.projectDeleted, data.projectId)
+        window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apikeel.contentToTopBar.projectDeleted, data.projectId)
       })
       return
     }
     if (matchedProject.projectName !== data.projectName) {
-      window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apiflow.contentToTopBar.projectRenamed, {
+      window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apikeel.contentToTopBar.projectRenamed, {
         projectId: data.projectId,
         projectName: matchedProject.projectName
       })
@@ -340,12 +340,12 @@ const initAppHeaderEvent = () => {
   })
 
   // 监听 Header Tabs 更新事件,进行缓存
-  window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apiflow.topBarToContent.tabsUpdated, (tabs: any[]) => {
+  window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apikeel.topBarToContent.tabsUpdated, (tabs: any[]) => {
     appWorkbenchCache.setAppWorkbenchHeaderTabs(tabs)
   })
 
   // 监听 Header 激活 Tab 更新事件,进行缓存
-  window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apiflow.topBarToContent.activeTabUpdated, (activeTabId: string) => {
+  window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apikeel.topBarToContent.activeTabUpdated, (activeTabId: string) => {
     appWorkbenchCache.setAppWorkbenchHeaderActiveTab(activeTabId)
   })
 }
@@ -363,7 +363,7 @@ const initAppHeaderTabs = async () => {
   const activeTabId = tabs.some(tab => tab.id === cachedActiveTabId) ? cachedActiveTabId : ''
   // 发送给 header.vue，包含当前的语言和网络模式
   window.desktopAPI?.ipcManager.sendToMain(
-    IPC_EVENTS.apiflow.contentToTopBar.initTabs,
+    IPC_EVENTS.apikeel.contentToTopBar.initTabs,
     {
       tabs,
       activeTabId,
@@ -392,17 +392,14 @@ const initWelcom = async () => {
     3px 3px 0 #666;
   `
     );
-    console.log(`
-${t('官网地址')}：${brandConfig.officialUrl}
-
-${t('GitHub地址')}：${brandConfig.githubUrl}
-
-${t('Gitee地址')}：${brandConfig.giteeUrl}
-
-${t('最近一次更新')}：${__APP_BUILD_TIME__}
-
-${t('部署模式')}：${systemConfigStore.isOfficial ? 'official' : 'user'}
-    `)
+    const lines = [
+      brandConfig.officialUrl ? `${t('官网地址')}：${brandConfig.officialUrl}` : '',
+      brandConfig.githubUrl ? `${t('GitHub地址')}：${brandConfig.githubUrl}` : '',
+      brandConfig.giteeUrl ? `${t('Gitee地址')}：${brandConfig.giteeUrl}` : '',
+      `${t('最近一次更新')}：${__APP_BUILD_TIME__}`,
+      `${t('部署模式')}：${systemConfigStore.isOfficial ? 'official' : 'user'}`,
+    ].filter(Boolean);
+    console.log(`\n${lines.join('\n\n')}\n    `)
   }
 }
 const initLanguage = () => {
@@ -432,11 +429,11 @@ const initMockLogsListener = () => {
 // 发送 content 就绪信号到主进程（仅 Tauri 环境）
 const sendContentReadySignal = () => {
   if (!isDesktopEnv) return
-  window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apiflow.contentToTopBar.contentReady);
+  window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apikeel.contentToTopBar.contentReady);
   // 初始化窗口图标（从缓存读取自定义 Logo）
   const cachedLogo = appSettingsStore.appLogo
   if (cachedLogo) {
-    window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apiflow.rendererToMain.setWindowIcon, cachedLogo)
+    window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apikeel.rendererToMain.setWindowIcon, cachedLogo)
   }
 }
 // 初始化浏览器环境
@@ -461,11 +458,11 @@ const initAppHeader = () => {
   // 立即注册事件监听器，不依赖握手状态
   initAppHeaderEvent();
   // 等待 topBar 就绪后再发送初始化数据
-  window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apiflow.rendererToMain.topBarIsReady, async () => {
+  window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apikeel.rendererToMain.topBarIsReady, async () => {
     await router.isReady();
     await initAppHeaderTabs();
     // 主动推送应用设置给 topBarView，确保刷新后 topBarView 能获取最新设置
-    window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apiflow.contentToTopBar.appSettingsChanged, {
+    window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apikeel.contentToTopBar.appSettingsChanged, {
       appTitle: appSettingsStore.appTitle,
       appLogo: appSettingsStore.appLogo,
       appTheme: appSettingsStore.appTheme
@@ -480,20 +477,20 @@ const initAppHeader = () => {
           const projectId = newRoute.query.id as string;
           const projectName = newRoute.query.name as string;
           if (projectId && projectName) {
-            window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apiflow.contentToTopBar.projectChanged, {
+            window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apikeel.contentToTopBar.projectChanged, {
               projectId: projectId,
               projectName: projectName
             })
           }
         } else if (newRoute.path === '/home') {
-          window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apiflow.contentToTopBar.navigateToHome)
+          window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apikeel.contentToTopBar.navigateToHome)
         } else if (newRoute.path === '/login') {
           if (!brandConfig.offlineOnly && runtimeStore.networkMode === 'online') {
-            window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apiflow.contentToTopBar.navigateToLogin)
+            window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apikeel.contentToTopBar.navigateToLogin)
           }
         } else if (newRoute.path === '/settings') {
           window.desktopAPI?.ipcManager.sendToMain(
-            IPC_EVENTS.apiflow.contentToTopBar.activeTabUpdated,
+            IPC_EVENTS.apikeel.contentToTopBar.activeTabUpdated,
             `settings-${runtimeStore.networkMode}`
           )
         }
@@ -509,7 +506,7 @@ const initAppHeader = () => {
       if (router.currentRoute.value.path !== '/home') {
         await router.push('/home')
       }
-      window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apiflow.rendererToMain.refreshContentView)
+      window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apikeel.rendererToMain.refreshContentView)
     });
   });
 }

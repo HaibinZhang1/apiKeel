@@ -17,7 +17,7 @@ export const execCode = async (
   variables: Record<string, any>
 ): Promise<ExecCodeResult> => {
   try {
-    const codeArgName = '__apiflow_exec_code__';
+    const codeArgName = '__apikeel_exec_code__';
     const sandbox = buildSandbox(variables);
     if (Object.prototype.hasOwnProperty.call(sandbox, codeArgName)) {
       delete (sandbox as Record<string, any>)[codeArgName];

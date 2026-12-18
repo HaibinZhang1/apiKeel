@@ -9,7 +9,7 @@ test.describe('ShareRuntime', () => {
       localStorage.setItem('projectCache/share/password', JSON.stringify({
         local_share: 'wrong-pass',
       }));
-      localStorage.setItem('apiflow/projectWorkbench/node/navs', JSON.stringify({
+      localStorage.setItem('apikeel/projectWorkbench/node/navs', JSON.stringify({
         local_share: [
           {
             _id: 'doc-http-1',
@@ -192,7 +192,7 @@ test.describe('ShareRuntime', () => {
     await clearCache();
     // 预置分享 tab 缓存，验证刷新后恢复并再次触发 doc_detail
     await contentPage.evaluate(() => {
-      localStorage.setItem('apiflow/projectWorkbench/node/navs', JSON.stringify({
+      localStorage.setItem('apikeel/projectWorkbench/node/navs', JSON.stringify({
         local_share: [
           {
             _id: 'doc-http-2',
@@ -209,7 +209,7 @@ test.describe('ShareRuntime', () => {
           },
         ],
       }));
-      localStorage.removeItem('apiflow/share/collapse-state');
+      localStorage.removeItem('apikeel/share/collapse-state');
     });
     let shareInfoCount = 0;
     let shareDocDetailCount = 0;
@@ -319,7 +319,7 @@ test.describe('ShareRuntime', () => {
     // 折叠状态写入缓存后刷新，验证状态与 tab 都能恢复
     await expect.poll(async () => {
       return await contentPage.evaluate(() => {
-        const raw = localStorage.getItem('apiflow/share/collapse-state') || '{}';
+        const raw = localStorage.getItem('apikeel/share/collapse-state') || '{}';
         const parsed = JSON.parse(raw) as Record<string, { query?: boolean }>;
         const docState = parsed['doc-http-2'];
         if (!docState || typeof docState.query !== 'boolean') {

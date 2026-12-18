@@ -19,8 +19,8 @@ import { ILogger } from '@midwayjs/logger';
 
 @Provide()
 export class ProjectService {
-  @Config('apiflow')
-    config: GlobalConfig['apiflow'];
+  @Config('apikeel')
+    config: GlobalConfig['apikeel'];
   @InjectEntityModel(Project)
     projectModel: ReturnModelType<typeof Project>;
   @InjectEntityModel(DocMindParams)

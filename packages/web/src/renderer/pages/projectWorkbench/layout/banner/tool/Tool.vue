@@ -822,7 +822,7 @@ const handleChangeProject = (item: ApidocProjectInfo) => {
   }
   projectManagerStore.recordVisited(item._id);
   recordProjectVisit(item._id);
-  window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apiflow.contentToTopBar.switchProject, {
+  window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apikeel.contentToTopBar.switchProject, {
     projectId: item._id,
     projectName: item.projectName
   });
@@ -856,7 +856,7 @@ const handleToggleProjectModel = () => {
 .tool {
   position: relative;
   padding: 0 20px;
-  height: var(--apiflow-banner-tool-height);
+  height: var(--apikeel-banner-tool-height);
   background: var(--gray-200);
   flex: 0 0 auto;
   

@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# Apiflow Docker 回滚脚本
+# ApiKeel Docker 回滚脚本
 # 
 # 使用方法:
 #   方式一：回滚到最近一次快照（推荐）
@@ -161,13 +161,13 @@ if [ -n "$SNAPSHOT_FILE" ]; then
         else
             service=""
             image="$line"
-            if echo "$image" | grep -q "apiflow-server"; then
+            if echo "$image" | grep -q "apikeel-server"; then
                 service="server"
-            elif echo "$image" | grep -q "apiflow-web"; then
-                service="web"
-            elif echo "$image" | grep -q "apiflow-website"; then
+            elif echo "$image" | grep -q "apikeel-website"; then
                 service="website"
-            elif echo "$image" | grep -q "apiflow-mongo" || echo "$image" | grep -q "mongo:6"; then
+            elif echo "$image" | grep -q "apikeel-web"; then
+                service="web"
+            elif echo "$image" | grep -q "apikeel-mongo" || echo "$image" | grep -q "mongo:6"; then
                 service="mongo"
             fi
         fi

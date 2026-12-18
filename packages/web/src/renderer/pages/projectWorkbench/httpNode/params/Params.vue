@@ -1008,16 +1008,16 @@ onUnmounted(() => {
 </script>
 <style lang='scss' scoped>
 .api-params {
-  height: calc(100vh - var(--apiflow-apidoc-operation-height) - var(--apiflow-doc-nav-height));
+  height: calc(100vh - var(--apikeel-apidoc-operation-height) - var(--apikeel-doc-nav-height));
   position: relative;
   &.vertical {
     height: auto;
     .workbench {
-      height: calc(100vh - var(--apiflow-response-height) - var(--apiflow-apidoc-operation-height) - var(--apiflow-doc-nav-height) - var(--apiflow-quick-actions-height) - var(--apiflow-params-tabs-height) - 10px);
+      height: calc(100vh - var(--apikeel-response-height) - var(--apikeel-apidoc-operation-height) - var(--apikeel-doc-nav-height) - var(--apikeel-quick-actions-height) - var(--apikeel-params-tabs-height) - 10px);
     }
   }
   .quick-actions {
-    height: var(--apiflow-quick-actions-height);
+    height: var(--apikeel-quick-actions-height);
     display: flex;
     align-items: flex-end;
     padding: 0 20px;
@@ -1082,10 +1082,10 @@ onUnmounted(() => {
     padding-right: 20px;
     padding-left: 20px;
     overflow-y: auto;
-    height: calc(100vh -  var(--apiflow-apidoc-operation-height) - var(--apiflow-doc-nav-height) - var(--apiflow-quick-actions-height) - var(--apiflow-params-tabs-height) - 10px);
+    height: calc(100vh -  var(--apikeel-apidoc-operation-height) - var(--apikeel-doc-nav-height) - var(--apikeel-quick-actions-height) - var(--apikeel-params-tabs-height) - 10px);
   }
   .params-tabs {
-    height: var(--apiflow-params-tabs-height);
+    height: var(--apikeel-params-tabs-height);
   }
   .el-tabs__item {
     user-select: none;

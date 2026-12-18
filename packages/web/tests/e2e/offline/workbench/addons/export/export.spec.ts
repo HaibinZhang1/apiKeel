@@ -201,7 +201,7 @@ test.describe('Export', () => {
       return w.__exportContent || '';
     });
     const parsed = JSON.parse(exportContent) as { type: string; docs: { info: { name: string } }[] };
-    expect(parsed.type).toBe('apiflow');
+    expect(parsed.type).toBe('apikeel');
     // 验证只包含勾选的节点A,不含B和C
     const docNames = parsed.docs.map(d => d.info?.name);
     expect(docNames).toContain('导出节点A');

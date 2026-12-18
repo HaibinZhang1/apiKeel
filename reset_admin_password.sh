@@ -153,7 +153,7 @@ if ! check_password_strength "$PASSWORD"; then
   print_warning "密码不满足强度要求（至少 8 位，且包含字母 + 数字），但仍会执行重置"
 fi
 
-DB_NAME="${MONGO_DATABASE:-apiflow}"
+DB_NAME="${MONGO_DATABASE:-apikeel}"
 if [ -n "${MONGODB_URI:-}" ]; then
   uri_db="$(echo "$MONGODB_URI" | sed -E 's#^.+/([^/?]+).*$#\1#' || true)"
   if [ -n "$uri_db" ] && [ "$uri_db" != "$MONGODB_URI" ]; then

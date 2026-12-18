@@ -521,7 +521,7 @@ export class OpenApiTranslator {
     }
     return ''
   }
-  // 转换为 apiflow 格式文档
+  // 转换为 apikeel 格式文档
   getDocsInfo(folderNamedType: OpenApiFolderNamedType = 'tag'): (HttpNode | FolderNode)[] {
     const result: (HttpNode | FolderNode)[] = []
     const folderMap = new Map<string, FolderNode>()

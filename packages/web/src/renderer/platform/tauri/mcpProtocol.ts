@@ -126,7 +126,7 @@ export const createMcpProtocolServer = (options: McpProtocolOptions): Server => 
     return {
       resources: [
         {
-          uri: 'apiflow://projects',
+          uri: 'apikeel://projects',
           name: 'projects',
           title: 'Projects',
           description: `All offline ${appName} projects`,
@@ -139,35 +139,35 @@ export const createMcpProtocolServer = (options: McpProtocolOptions): Server => 
     return {
       resourceTemplates: [
         {
-          uriTemplate: 'apiflow://projects/{projectId}',
+          uriTemplate: 'apikeel://projects/{projectId}',
           name: 'project',
           title: 'Project',
           description: 'Offline project detail',
           mimeType: 'application/json',
         },
         {
-          uriTemplate: 'apiflow://projects/{projectId}/tree',
+          uriTemplate: 'apikeel://projects/{projectId}/tree',
           name: 'project-tree',
           title: 'Project Tree',
           description: 'Offline project node tree',
           mimeType: 'application/json',
         },
         {
-          uriTemplate: 'apiflow://projects/{projectId}/variables',
+          uriTemplate: 'apikeel://projects/{projectId}/variables',
           name: 'project-variables',
           title: 'Project Variables',
           description: 'Offline project variables',
           mimeType: 'application/json',
         },
         {
-          uriTemplate: 'apiflow://projects/{projectId}/common-headers',
+          uriTemplate: 'apikeel://projects/{projectId}/common-headers',
           name: 'project-common-headers',
           title: 'Project Common Headers',
           description: 'Offline project common headers',
           mimeType: 'application/json',
         },
         {
-          uriTemplate: 'apiflow://nodes/{nodeId}',
+          uriTemplate: 'apikeel://nodes/{nodeId}',
           name: 'node',
           title: 'Node',
           description: 'Offline node detail',

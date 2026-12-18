@@ -19,7 +19,7 @@ test('contentViewLifecycle 错误页 state 保持 failed', async ({ contentPage,
     if (!api?.ipcManager?.invoke) {
       throw new Error('ipcManager.invoke 不存在');
     }
-    void api.ipcManager.invoke('apiflow:test:content-view-lifecycle:init-and-load', {
+    void api.ipcManager.invoke('apikeel:test:content-view-lifecycle:init-and-load', {
       fallbackUrl,
       url: failUrl,
       config: {

@@ -37,7 +37,7 @@ export default (): MidwayConfig => {
   }
 
   return {
-    keys: 'apiflow',
+    keys: 'apikeel',
     koa: {
       port: 7001,
       http2: false,
@@ -75,7 +75,7 @@ export default (): MidwayConfig => {
     mongoose: {
       dataSource: {
         default: {
-          uri: process.env.MONGODB_URI || 'mongodb://localhost:27017/apiflow',
+          uri: process.env.MONGODB_URI || 'mongodb://localhost:27017/apikeel',
           options: {
             ...mongooseOptions,
           },
@@ -122,11 +122,11 @@ export default (): MidwayConfig => {
     },
     uploadConfig: {
       storageService: 'local',
-      dir: '/data/apiflow_upload',// 实际存储目录
+      dir: '/data/apikeel_upload',// 实际存储目录
       fileSize: 1024 * 1024 * 5,
       shareRange: ['project'], //用户自行部署时候，项目内上传附件，只要用户拥有项目访问权限，均可共享
     },
-    apiflow: {
+    apikeel: {
       projectMaxMembers: 50,
       canManagedGroupNum: process.env.NODE_ENV === 'production' ? 10 : 5, //一个用户最多创建10个项目
     },
@@ -165,7 +165,7 @@ export default (): MidwayConfig => {
       accessKeyId: process.env.ALIYUN_ACCESS_KEY_ID || '',
       accessKeySecret: process.env.ALIYUN_ACCESS_KEY_SECRET || '',
       accountName: process.env.ALIYUN_EMAIL_ACCOUNT || '', // 发件人地址
-      fromAlias: process.env.ALIYUN_EMAIL_FROM_ALIAS || 'ApiFlow', // 发件人名称
+      fromAlias: process.env.ALIYUN_EMAIL_FROM_ALIAS || 'ApiKeel', // 发件人名称
       region: process.env.ALIYUN_EMAIL_REGION || 'cn-hangzhou', // 地域
       verifyCodeExpire: 5 * 60 * 1000, // 验证码有效期 5分钟
       verifyCodeLength: 6, // 验证码长度

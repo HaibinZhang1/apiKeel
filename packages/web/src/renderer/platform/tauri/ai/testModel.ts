@@ -9,7 +9,7 @@ const usage = {
 export const createTestLanguageModel = (modelId: string): LanguageModel => {
   let callCount = 0
   return new MockLanguageModelV3({
-    provider: 'apiflow-test',
+    provider: 'apikeel-test',
     modelId,
     doGenerate: async () => ({
       content: [{ type: 'text', text: '测试完成' }],

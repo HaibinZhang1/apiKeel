@@ -30,10 +30,10 @@ export const test = base.extend<DesktopFixtures>({
     if (!address || typeof address === 'string') throw new Error('无法分配调试端口');
     const port = address.port;
     await new Promise<void>((resolve, reject) => portServer.close(error => error ? reject(error) : resolve()));
-    const testUserDataDir = await mkdtemp(path.join(tmpdir(), 'apiflow-e2e-'));
-    const executable = path.resolve(__dirname, '../../src-tauri/target/debug/apiflow-desktop.exe');
+    const testUserDataDir = await mkdtemp(path.join(tmpdir(), 'apikeel-e2e-'));
+    const executable = path.resolve(__dirname, '../../src-tauri/target/debug/apikeel-desktop.exe');
     const child = spawn(executable, [], { windowsHide: true, env: {
-      ...process.env, APIFLOW_TEST_DATA_DIR: testUserDataDir,
+      ...process.env, APIKEEL_TEST_DATA_DIR: testUserDataDir,
       WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=' + port + ' --disable-backgrounding-occluded-windows --disable-renderer-backgrounding --disable-background-timer-throttling',
     }, stdio: ['ignore', 'pipe', 'pipe'] });
     let output = '';
@@ -65,7 +65,7 @@ export const test = base.extend<DesktopFixtures>({
         await exited;
       }
       const directory = path.resolve(testUserDataDir);
-      if (path.dirname(directory) !== path.resolve(tmpdir()) || !path.basename(directory).startsWith('apiflow-e2e-')) throw new Error('拒绝清理非测试目录');
+      if (path.dirname(directory) !== path.resolve(tmpdir()) || !path.basename(directory).startsWith('apikeel-e2e-')) throw new Error('拒绝清理非测试目录');
       await rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
     }
   },
@@ -100,7 +100,7 @@ export const test = base.extend<DesktopFixtures>({
       return (await internals.invoke('desktop_info')).testDataDirectory;
     });
     expect(path.dirname(directory)).toBe(path.resolve(tmpdir()));
-    expect(path.basename(directory)).toMatch(/^apiflow-e2e-/);
+    expect(path.basename(directory)).toMatch(/^apikeel-e2e-/);
     await use(page);
     if (testInfo.status !== testInfo.expectedStatus) await testInfo.attach('content-dom', { body: await page.content().catch(() => ''), contentType: 'text/html' });
     if (pageErrors.length) await testInfo.attach('webview-errors', { body: pageErrors.join('\n'), contentType: 'text/plain' });
@@ -134,7 +134,7 @@ export const test = base.extend<DesktopFixtures>({
         sessionStorage.clear();
       });
       await contentPage.evaluate(() => {
-        (window as unknown as { desktopAPI?: { ipcManager?: { sendToMain: (channel: string, payload: { tabs: unknown[]; activeTabId: string; language: string; networkMode: string }) => void } } }).desktopAPI?.ipcManager?.sendToMain('apiflow:content:to:topbar:init-tabs', {
+        (window as unknown as { desktopAPI?: { ipcManager?: { sendToMain: (channel: string, payload: { tabs: unknown[]; activeTabId: string; language: string; networkMode: string }) => void } } }).desktopAPI?.ipcManager?.sendToMain('apikeel:content:to:topbar:init-tabs', {
           tabs: [],
           activeTabId: '',
           language: 'zh-cn',

@@ -1,5 +1,5 @@
 [package]
-name = "apiflow-desktop"
+name = "apikeel-desktop"
 version = "0.9.87"
 edition = "2021"
 rust-version = "1.85"
@@ -10,7 +10,7 @@ app-store = []
 custom-protocol = ["tauri/custom-protocol"]
 
 [lib]
-name = "apiflow_core"
+name = "apikeel_core"
 crate-type = ["lib"]
 
 [build-dependencies]

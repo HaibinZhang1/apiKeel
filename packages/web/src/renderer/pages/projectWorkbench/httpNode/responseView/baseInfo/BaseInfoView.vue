@@ -57,7 +57,7 @@ const httpNodeRequestStore = useHttpNodeRequest();
   flex-shrink: 0;
   box-shadow: 0 3px 2px var(--gray-400);
   padding: 10px;
-  height: var(--apiflow-apidoc-request-view-height);
+  height: var(--apikeel-apidoc-request-view-height);
   overflow: hidden;
 
   .svg-icon {

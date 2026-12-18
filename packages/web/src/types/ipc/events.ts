@@ -33,134 +33,134 @@ export const IPC_EVENTS = {
   /**
    * 应用核心功能事件
    */
-  apiflow: {
+  apikeel: {
     /** 顶栏 -> 内容窗口 */
     topBarToContent: {
       /** 顶栏已准备就绪 */
-      topBarReady: 'apiflow:topbar:to:content:topbar-ready',
+      topBarReady: 'apikeel:topbar:to:content:topbar-ready',
       /** 初始化标签页数据 */
-      initTabsData: 'apiflow:topbar:to:content:init-tabs-data',
+      initTabsData: 'apikeel:topbar:to:content:init-tabs-data',
       /** 项目已创建 */
-      projectCreated: 'apiflow:topbar:to:content:project-created',
+      projectCreated: 'apikeel:topbar:to:content:project-created',
       /** 项目已切换 */
-      projectChanged: 'apiflow:topbar:to:content:project-changed',
+      projectChanged: 'apikeel:topbar:to:content:project-changed',
       /** 项目已删除 */
-      projectDeleted: 'apiflow:topbar:to:content:project-deleted',
+      projectDeleted: 'apikeel:topbar:to:content:project-deleted',
       /** 项目已重命名 */
-      projectRenamed: 'apiflow:topbar:to:content:project-renamed',
+      projectRenamed: 'apikeel:topbar:to:content:project-renamed',
       /** 导航到指定路由 */
-      navigate: 'apiflow:topbar:to:content:navigate',
+      navigate: 'apikeel:topbar:to:content:navigate',
       /** 语言已变更 */
-      languageChanged: 'apiflow:topbar:to:content:language-changed',
+      languageChanged: 'apikeel:topbar:to:content:language-changed',
       /** 网络模式已变更 */
-      networkModeChanged: 'apiflow:topbar:to:content:network-mode-changed',
+      networkModeChanged: 'apikeel:topbar:to:content:network-mode-changed',
       /** 网络模式切换后重新加载页面 */
-      reloadAfterNetworkModeChange: 'apiflow:topbar:to:content:reload-after-network-mode-change',
+      reloadAfterNetworkModeChange: 'apikeel:topbar:to:content:reload-after-network-mode-change',
       /** 显示语言菜单 */
-      showLanguageMenu: 'apiflow:topbar:to:content:show-language-menu',
+      showLanguageMenu: 'apikeel:topbar:to:content:show-language-menu',
       /** 隐藏语言菜单 */
-      hideLanguageMenu: 'apiflow:topbar:to:content:hide-language-menu',
+      hideLanguageMenu: 'apikeel:topbar:to:content:hide-language-menu',
       /** 显示用户菜单 */
-      showUserMenu: 'apiflow:topbar:to:content:show-user-menu',
+      showUserMenu: 'apikeel:topbar:to:content:show-user-menu',
       /** 隐藏用户菜单 */
-      hideUserMenu: 'apiflow:topbar:to:content:hide-user-menu',
+      hideUserMenu: 'apikeel:topbar:to:content:hide-user-menu',
       /** 显示 Header Tab 右键菜单 */
-      showHeaderTabContextmenu: 'apiflow:topbar:to:content:show-header-tab-contextmenu',
+      showHeaderTabContextmenu: 'apikeel:topbar:to:content:show-header-tab-contextmenu',
       /** 隐藏 Header Tab 右键菜单 */
-      hideHeaderTabContextmenu: 'apiflow:topbar:to:content:hide-header-tab-contextmenu',
+      hideHeaderTabContextmenu: 'apikeel:topbar:to:content:hide-header-tab-contextmenu',
       /** Header Tabs 列表已更新 */
-      tabsUpdated: 'apiflow:topbar:to:content:tabs-updated',
+      tabsUpdated: 'apikeel:topbar:to:content:tabs-updated',
       /** Header 激活的 Tab 已变化 */
-      activeTabUpdated: 'apiflow:topbar:to:content:active-tab-updated',
+      activeTabUpdated: 'apikeel:topbar:to:content:active-tab-updated',
       /** 打开设置标签 */
-      openSettingsTab: 'apiflow:topbar:to:content:open-settings-tab',
+      openSettingsTab: 'apikeel:topbar:to:content:open-settings-tab',
       /** 应用设置已变更 */
-      appSettingsChanged: 'apiflow:topbar:to:content:app-settings-changed',
+      appSettingsChanged: 'apikeel:topbar:to:content:app-settings-changed',
     },
 
     /** 内容窗口 -> 顶栏 */
     contentToTopBar: {
       /** 内容窗口已准备就绪 */
-      contentReady: 'apiflow:content:to:topbar:content-ready',
+      contentReady: 'apikeel:content:to:topbar:content-ready',
       /** 初始化标签页 */
-      initTabs: 'apiflow:content:to:topbar:init-tabs',
+      initTabs: 'apikeel:content:to:topbar:init-tabs',
       /** 创建项目 */
-      createProject: 'apiflow:content:to:topbar:create-project',
+      createProject: 'apikeel:content:to:topbar:create-project',
       /** 显示AI对话框 */
-      showAiDialog: 'apiflow:content:to:topbar:show-ai-dialog',
+      showAiDialog: 'apikeel:content:to:topbar:show-ai-dialog',
       /** 项目已创建 */
-      projectCreated: 'apiflow:content:to:topbar:project-created',
+      projectCreated: 'apikeel:content:to:topbar:project-created',
       /** 切换项目 */
-      switchProject: 'apiflow:content:to:topbar:switch-project',
+      switchProject: 'apikeel:content:to:topbar:switch-project',
       /** 项目已切换 */
-      projectChanged: 'apiflow:content:to:topbar:project-changed',
+      projectChanged: 'apikeel:content:to:topbar:project-changed',
       /** 项目已删除 */
-      projectDeleted: 'apiflow:content:to:topbar:project-deleted',
+      projectDeleted: 'apikeel:content:to:topbar:project-deleted',
       /** 项目已重命名 */
-      projectRenamed: 'apiflow:content:to:topbar:project-renamed',
+      projectRenamed: 'apikeel:content:to:topbar:project-renamed',
       /** 语言已变更 */
-      languageChanged: 'apiflow:content:to:topbar:language-changed',
+      languageChanged: 'apikeel:content:to:topbar:language-changed',
       /** 用户信息已变更 */
-      userInfoChanged: 'apiflow:content:to:topbar:user-info-changed',
+      userInfoChanged: 'apikeel:content:to:topbar:user-info-changed',
       /** 快速登录凭证已变更 */
-      quickLoginCredentialChanged: 'apiflow:content:to:topbar:quick-login-credential-changed',
+      quickLoginCredentialChanged: 'apikeel:content:to:topbar:quick-login-credential-changed',
       /** 显示语言菜单 */
-      showLanguageMenu: 'apiflow:content:to:topbar:show-language-menu',
+      showLanguageMenu: 'apikeel:content:to:topbar:show-language-menu',
       /** 隐藏语言菜单 */
-      hideLanguageMenu: 'apiflow:content:to:topbar:hide-language-menu',
+      hideLanguageMenu: 'apikeel:content:to:topbar:hide-language-menu',
       /** 导航到首页 */
-      navigateToHome: 'apiflow:content:to:topbar:navigate-to-home',
+      navigateToHome: 'apikeel:content:to:topbar:navigate-to-home',
       /** 导航到登录页 */
-      navigateToLogin: 'apiflow:content:to:topbar:navigate-to-login',
+      navigateToLogin: 'apikeel:content:to:topbar:navigate-to-login',
       /** 打开设置标签 */
-      openSettingsTab: 'apiflow:content:to:topbar:open-settings-tab',
+      openSettingsTab: 'apikeel:content:to:topbar:open-settings-tab',
       /** 打开 MCP 服务页 */
-      openMcpService: 'apiflow:content:to:topbar:open-mcp-service',
-      activeTabUpdated: 'apiflow:content:to:topbar:active-tab-updated',
+      openMcpService: 'apikeel:content:to:topbar:open-mcp-service',
+      activeTabUpdated: 'apikeel:content:to:topbar:active-tab-updated',
       /** 应用设置已变更 */
-      appSettingsChanged: 'apiflow:content:to:topbar:app-settings-changed',
+      appSettingsChanged: 'apikeel:content:to:topbar:app-settings-changed',
       /** Header Tab 右键菜单操作 */
-      headerTabContextAction: 'apiflow:content:to:topbar:header-tab-context-action',
+      headerTabContextAction: 'apikeel:content:to:topbar:header-tab-context-action',
     },
 
     /** 渲染进程 -> 主进程 (请求-响应) */
     rendererToMain: {
       /** 检查顶栏是否就绪 */
-      topBarIsReady: 'apiflow:renderer:to:main:topbar-is-ready',
+      topBarIsReady: 'apikeel:renderer:to:main:topbar-is-ready',
       /** 检查内容窗口是否就绪 */
-      contentIsReady: 'apiflow:renderer:to:main:content-is-ready',
+      contentIsReady: 'apikeel:renderer:to:main:content-is-ready',
       /** 创建项目 */
-      createProject: 'apiflow:renderer:to:main:create-project',
+      createProject: 'apikeel:renderer:to:main:create-project',
       /** 显示AI对话框 */
-      showAiDialog: 'apiflow:renderer:to:main:show-ai-dialog',
+      showAiDialog: 'apikeel:renderer:to:main:show-ai-dialog',
       /** 打开 MCP 服务页 */
-      openMcpService: 'apiflow:renderer:to:main:open-mcp-service',
+      openMcpService: 'apikeel:renderer:to:main:open-mcp-service',
       /** 切换项目 */
-      changeProject: 'apiflow:renderer:to:main:change-project',
+      changeProject: 'apikeel:renderer:to:main:change-project',
       /** 删除项目 */
-      deleteProject: 'apiflow:renderer:to:main:delete-project',
+      deleteProject: 'apikeel:renderer:to:main:delete-project',
       /** 重命名项目 */
-      changeProjectName: 'apiflow:renderer:to:main:change-project-name',
+      changeProjectName: 'apikeel:renderer:to:main:change-project-name',
       /** 改变路由 */
-      changeRoute: 'apiflow:renderer:to:main:change-route',
+      changeRoute: 'apikeel:renderer:to:main:change-route',
       /** 后退 */
-      goBack: 'apiflow:renderer:to:main:go-back',
+      goBack: 'apikeel:renderer:to:main:go-back',
       /** 前进 */
-      goForward: 'apiflow:renderer:to:main:go-forward',
+      goForward: 'apikeel:renderer:to:main:go-forward',
       /** 刷新应用 */
-      refreshApp: 'apiflow:renderer:to:main:refresh-app',
+      refreshApp: 'apikeel:renderer:to:main:refresh-app',
       /** 刷新内容视图 */
-      refreshContentView: 'apiflow:renderer:to:main:refresh-content-view',
+      refreshContentView: 'apikeel:renderer:to:main:refresh-content-view',
       /** 以Blob格式读取文件 */
-      readFileAsBlob: 'apiflow:renderer:to:main:read-file-as-blob',
+      readFileAsBlob: 'apikeel:renderer:to:main:read-file-as-blob',
       /** 设置窗口图标 */
-      setWindowIcon: 'apiflow:renderer:to:main:set-window-icon',
+      setWindowIcon: 'apikeel:renderer:to:main:set-window-icon',
       /** 设置在线URL并刷新 */
-      setOnlineUrl: 'apiflow:renderer:to:main:set-online-url',
+      setOnlineUrl: 'apikeel:renderer:to:main:set-online-url',
       /** 获取当前在线URL配置 */
-      getOnlineUrl: 'apiflow:renderer:to:main:get-online-url',
+      getOnlineUrl: 'apikeel:renderer:to:main:get-online-url',
       /** 清空桌面设置存储缓存 */
-      clearDesktopStore: 'apiflow:renderer:to:main:clear-desktop-store',
+      clearDesktopStore: 'apikeel:renderer:to:main:clear-desktop-store',
     },
   },
 

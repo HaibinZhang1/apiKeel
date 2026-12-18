@@ -194,8 +194,8 @@ const handleExportAsHTML = async () => {
     loading.value = false;
   });
 }
-//导出为apiflow文档
-const handleExportAsApiflow = async () => {
+//导出为apikeel文档
+const handleExportAsApiKeel = async () => {
   if (isStandalone.value) {
     const selectedIds = allCheckedNodes.value.map((val) => val._id);
     const allDocs = await apiNodesCache.getNodesByProjectId(projectWorkbenchStore.projectId);
@@ -206,7 +206,7 @@ const handleExportAsApiflow = async () => {
       return selectedIds.includes(doc._id);
     });
     const result = {
-      type: 'apiflow',
+      type: 'apikeel',
       info: {
         projectName: projectWorkbenchStore.projectName,
       },
@@ -347,7 +347,7 @@ const handleExport = () => {
   if (selectedType.value === 'html') {
     handleExportAsHTML();
   } else if (selectedType.value === 'moyu') {
-    handleExportAsApiflow();
+    handleExportAsApiKeel();
   } else if (selectedType.value === 'pdf') {
     handleExportAsPdf();
   } else if (selectedType.value === 'word') {

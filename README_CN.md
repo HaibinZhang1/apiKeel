@@ -2,17 +2,17 @@
 
 ![logo](./docs/logo.jpg)
 
-# Apiflow
+# ApiKeel
 
 Postman / Apifox 开源替代方案
 
 [English](./README.md) | 中文
 
-[![GitHub Release](https://img.shields.io/github/v/release/trueleaf/apiflow?style=flat-square)](https://github.com/trueleaf/apiflow/releases/latest)
-[![License](https://img.shields.io/github/license/trueleaf/apiflow)](https://github.com/trueleaf/apiflow/blob/master/LICENSE)
-[![Downloads](https://img.shields.io/github/downloads/trueleaf/apiflow/total)](https://github.com/trueleaf/apiflow/releases/latest)
+[![GitHub Release](https://img.shields.io/github/v/release/HaibinZhang1/apiKeel?style=flat-square)](https://github.com/HaibinZhang1/apiKeel/releases/latest)
+[![License](https://img.shields.io/github/license/HaibinZhang1/apiKeel)](https://github.com/HaibinZhang1/apiKeel/blob/main/LICENSE)
+[![Downloads](https://img.shields.io/github/downloads/HaibinZhang1/apiKeel/total)](https://github.com/HaibinZhang1/apiKeel/releases/latest)
 
-[下载](https://github.com/trueleaf/apiflow/releases) | [在线演Demo](https://apiflow.cn/)
+[下载](https://github.com/HaibinZhang1/apiKeel/releases)
 
 
 </div>
@@ -29,9 +29,9 @@ Postman / Apifox 开源替代方案
 
 ---
 
-# Apiflow 是什么？
+# ApiKeel 是什么？
 
-**Apiflow** 是一个 **完全免费**、**内置 AI 能力** 的 API 接口工具，致力于成为**Postman、Apifox 的现代化开源替代方案**。
+**ApiKeel** 是一个 **完全免费**、**内置 AI 能力** 的 API 接口工具，致力于成为**Postman、Apifox 的现代化开源替代方案**。
 
 它集成了 **API 测试、Mock、WebSocket、AI Agent、团队协作、离线使用、本地部署** 等能力，并全面拥抱 **OpenAPI 3.0 生态体系**。
 
@@ -104,9 +104,9 @@ Postman / Apifox 开源替代方案
 
 | 平台 | 下载地址 |
 |------|----------|
-| Windows | https://github.com/trueleaf/apiflow/releases |
-| macOS | https://github.com/trueleaf/apiflow/releases |
-| Linux | https://github.com/trueleaf/apiflow/releases |
+| Windows | https://github.com/HaibinZhang1/apiKeel/releases |
+| macOS | https://github.com/HaibinZhang1/apiKeel/releases |
+| Linux | https://github.com/HaibinZhang1/apiKeel/releases |
 
 从 v0.9.82 起，桌面客户端使用 Tauri 与 Rust。由旧 Electron 客户端升级时，请先在“设置 → 本地数据 → 数据备份/导出”中备份本地数据，再安装新版并恢复备份。本次升级请直接下载安装包；新版使用带签名的 Tauri 更新源。
 
@@ -125,8 +125,8 @@ Postman / Apifox 开源替代方案
 #### 首次部署
 
 ```bash
-git clone https://gitee.com/wildsell/apiflow
-cd apiflow
+git clone https://github.com/HaibinZhang1/apiKeel
+cd apiKeel
 
 cp .env.example .env
 # 编辑 .env，配置 MongoDB 等参数
@@ -159,7 +159,7 @@ curl http://localhost/api/health
 
 #### 代码更新
 
-如果你是通过 Docker 运行 Apiflow，更新代码时无需在本地重新构建。
+如果你是通过 Docker 运行 ApiKeel，更新代码时无需在本地重新构建。
 
 **方式一：使用更新脚本（推荐）**
 
@@ -218,12 +218,12 @@ sudo systemctl start docker
 sudo systemctl enable docker
 
 yum install -y git
-git clone https://gitee.com/wildsell/apiflow.git
-cd apiflow
+git clone https://github.com/HaibinZhang1/apiKeel.git
+cd apiKeel
 cat > .env << 'EOF'
 MONGO_ROOT_USERNAME=admin
 MONGO_ROOT_PASSWORD=9sf9383jm8dpqbxxaaxs
-MONGO_DATABASE=apiflow
+MONGO_DATABASE=apikeel
 EOF
 
 docker compose -f docker-compose.yml -f docker-compose.cn.yml pull
@@ -256,8 +256,8 @@ registry=https://registry.npmmirror.com
 #### 第二步：克隆代码仓库并安装依赖
 
 ```bash
-git clone https://gitee.com/wildsell/apiflow.git
-cd apiflow
+git clone https://github.com/HaibinZhang1/apiKeel.git
+cd apiKeel
 npm install
 ```
 
@@ -342,8 +342,8 @@ registry=https://registry.npmmirror.com
 2. **克隆代码仓库并安装依赖**
 
 ```bash
-git clone https://gitee.com/wildsell/apiflow.git
-cd apiflow
+git clone https://github.com/HaibinZhang1/apiKeel.git
+cd apiKeel
 npm install
 ```
 

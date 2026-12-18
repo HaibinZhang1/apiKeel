@@ -106,7 +106,7 @@ const handleSSEStream = async (
         body: '',
       },
       responseData: {
-        canApiflowParseType: 'textEventStream',
+        canApiKeelParseType: 'textEventStream',
         jsonData: '',
         textData: '',
         errorData: '',
@@ -239,7 +239,7 @@ const handleNormalRequest = async (
       body: new Uint8Array(0),
       requestData: proxyResponse.requestData as ResponseInfo['requestData'],
       responseData: {
-        canApiflowParseType: 'none',
+        canApiKeelParseType: 'none',
         jsonData: '',
         textData: '',
         errorData: '',
@@ -271,29 +271,29 @@ const handleNormalRequest = async (
 
         //根据Content-Type判断类型
         if (responseInfo.contentType.includes('application/json')) {
-          responseInfo.responseData.canApiflowParseType = 'json';
+          responseInfo.responseData.canApiKeelParseType = 'json';
           responseInfo.responseData.jsonData = textContent;
         } else if (responseInfo.contentType.includes('text/html')) {
-          responseInfo.responseData.canApiflowParseType = 'html';
+          responseInfo.responseData.canApiKeelParseType = 'html';
           responseInfo.responseData.textData = textContent;
         } else if (responseInfo.contentType.includes('text/')) {
-          responseInfo.responseData.canApiflowParseType = 'text';
+          responseInfo.responseData.canApiKeelParseType = 'text';
           responseInfo.responseData.textData = textContent;
         } else if (responseInfo.contentType.includes('image/')) {
-          responseInfo.responseData.canApiflowParseType = 'image';
+          responseInfo.responseData.canApiKeelParseType = 'image';
           const blob = new Blob([bodyBuffer as unknown as BlobPart], { type: responseInfo.contentType });
           responseInfo.responseData.fileData.url = URL.createObjectURL(blob);
         } else if (responseInfo.contentType.includes('application/pdf')) {
-          responseInfo.responseData.canApiflowParseType = 'pdf';
+          responseInfo.responseData.canApiKeelParseType = 'pdf';
           const blob = new Blob([bodyBuffer as unknown as BlobPart], { type: 'application/pdf' });
           responseInfo.responseData.fileData.url = URL.createObjectURL(blob);
         } else {
-          responseInfo.responseData.canApiflowParseType = 'unknown';
+          responseInfo.responseData.canApiKeelParseType = 'unknown';
           responseInfo.responseData.textData = `Content-Type: ${responseInfo.contentType}`;
         }
       } catch (e) {
         //base64 解码失败，当作错误处理
-        responseInfo.responseData.canApiflowParseType = 'text';
+        responseInfo.responseData.canApiKeelParseType = 'text';
         responseInfo.responseData.errorData = 'Failed to decode response body: ' + (e as Error).message;
         bodyBuffer = new Uint8Array(0);
       }

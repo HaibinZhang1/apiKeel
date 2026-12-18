@@ -36,7 +36,7 @@ export const clearProjectSharePassword = (shareId: string): void => {
 }
 
 // 项目工作区缓存
-const projectWorkbenchNavsCacheKey = 'apiflow/projectWorkbench/node/navs';
+const projectWorkbenchNavsCacheKey = 'apikeel/projectWorkbench/node/navs';
 export const getProjectWorkbenchTabs = (): Record<string, ApidocTab[]> => {
   try {
     const localData = JSON.parse(localStorage.getItem(projectWorkbenchNavsCacheKey) || '{}');
@@ -63,7 +63,7 @@ type ShareCollapseState = {
   condition?: boolean;
   messages?: boolean;
 }
-const shareCollapseStateCacheKey = 'apiflow/share/collapse-state';
+const shareCollapseStateCacheKey = 'apikeel/share/collapse-state';
 export const getShareCollapseState = (docId: string): ShareCollapseState | null => {
   try {
     const cacheData = localStorage.getItem(shareCollapseStateCacheKey);

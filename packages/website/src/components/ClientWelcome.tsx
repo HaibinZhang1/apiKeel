@@ -9,7 +9,7 @@ export const ClientWelcome = () => {
   useEffect(() => {
     if (process.env.NODE_ENV === 'production') {
       console.log(
-        '%cApiflow',
+        '%cApiKeel',
         `
   color: #00c6ff;
   font-size: 48px;
@@ -21,11 +21,9 @@ export const ClientWelcome = () => {
   `
       );
       console.log(`
-${t('website')}：https://apiflow.cn
+${t('website')}：${window.location.origin}
 
-${t('github')}：https://github.com/trueleaf/apiflow
-
-${t('gitee')}：https://gitee.com/wildsell/apiflow
+${t('github')}：https://github.com/HaibinZhang1/apiKeel
 
 ${t('lastUpdate')}：${process.env.APP_BUILD_TIME}
       `);

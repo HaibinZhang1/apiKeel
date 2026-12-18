@@ -19,7 +19,7 @@ test.describe('RuntimeSecurityTypeContract', () => {
     expect(runtimeNetworkTypeAssert).toBeTruthy();
     // 编译期校验：安全类型 QuickLoginCredential 与 IPC 请求载荷保持同源
     const quickLoginPayloadAssert: IsTypeEqual<
-      IPCEventMap[typeof IPC_EVENTS.apiflow.contentToTopBar.quickLoginCredentialChanged]['request'],
+      IPCEventMap[typeof IPC_EVENTS.apikeel.contentToTopBar.quickLoginCredentialChanged]['request'],
       QuickLoginCredential
     > = true;
     expect(quickLoginPayloadAssert).toBeTruthy();

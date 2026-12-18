@@ -24,7 +24,7 @@ AI 面板的数据组织、事件映射、组件层级和交互效果参考 `D:\
 14. 禁止修改 `share.html` 和 `testData.ts`，禁止执行任何 `git restore` 命令。
 15. 切换到新 Agent 后立即删除旧 Agent 执行入口，不保留长期双链路和运行时回退开关。
 16. P0、P1 item 全部完成，类型检查、关键确定性测试和真实 API smoke 测试通过后，才视为迁移验收完成。
-17. `D:\webs\example` 只作为本地设计参考；Apiflow 的源码、构建和测试不得导入、读取或依赖该目录。
+17. `D:\webs\example` 只作为本地设计参考；ApiKeel 的源码、构建和测试不得导入、读取或依赖该目录。
 
 ## 执行规则
 
@@ -99,7 +99,7 @@ AI 面板的数据组织、事件映射、组件层级和交互效果参考 `D:\
 - [ ] P0 | 状态：未开始 | 在 `packages/web/src/types/ai/` 定义与 AI SDK 解耦的 `AgentEvent` 判别联合类型，作为 IPC、缓存和 UI 映射的唯一事件源。
 - [ ] P0 | 状态：未开始 | 建立 `AI SDK stream part -> AgentEvent -> PanelUIMessage` 两级映射，禁止在单一 Vue 组件中直接堆叠所有 SDK part 判断。
 - [ ] P0 | 状态：未开始 | 原生 SDK part 完整处理 `text`、`reasoning`、`step-start`、静态/动态 tool、`tool-approval-request`、`tool-approval-response`、source-url、source-document、file、error、finish 和 abort。
-- [ ] P0 | 状态：未开始 | ApiFlow 自定义 data event 定义为 `run-state`、`client-tool-command`、`conversation-updated`、`change-set`、`invocation` 和 `compacting`；不得称为 AI SDK 原生事件。
+- [ ] P0 | 状态：未开始 | ApiKeel 自定义 data event 定义为 `run-state`、`client-tool-command`、`conversation-updated`、`change-set`、`invocation` 和 `compacting`；不得称为 AI SDK 原生事件。
 - [ ] P0 | 状态：未开始 | run 状态定义为 `queued`、`running`、`waiting_client_tool`、`waiting_approval`、`waiting_user_input`、`cancelling`、`completed`、`cancelled`、`failed`、`interrupted`。
 - [ ] P0 | 状态：未开始 | tool 原始状态完整接收 input streaming/available、approval requested/responded、output available/denied/error，并归一化为 created/running/success/denied/responded/error。
 - [ ] P0 | 状态：未开始 | 事件按 `runId + sequence` 稳定排序，重复 `eventId`、`toolCallId` 或流式重放不会产生重复消息或重复副作用。

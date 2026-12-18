@@ -438,7 +438,7 @@ test.describe('Variable', () => {
     await expect(commonHeaderPage).toBeVisible({ timeout: 5000 });
     const keyInputs = contentPage.locator('[data-testid="params-tree-key-input"]');
     const valueInputs = contentPage.locator('[data-testid="params-tree-value-input"]');
-    await keyInputs.first().fill('X-ApiFlow-{{commonHeaderKey}}');
+    await keyInputs.first().fill('X-ApiKeel-{{commonHeaderKey}}');
     await valueInputs.first().click();
     await contentPage.keyboard.type('{{commonHeaderValue}}');
     const confirmBtn = commonHeaderPage.locator('.el-button--success').filter({ hasText: /确认修改/ });
@@ -458,7 +458,7 @@ test.describe('Variable', () => {
     const sendBtn = contentPage.locator('[data-testid="operation-send-btn"]');
     await sendBtn.click();
     const responseBody = contentPage.getByTestId('response-tab-body').locator('.s-json-editor').first();
-    await expect(responseBody).toContainText('x-apiflow-var', { timeout: 10000 });
+    await expect(responseBody).toContainText('x-apikeel-var', { timeout: 10000 });
     await expect(responseBody).toContainText('common-header-value', { timeout: 10000 });
   });
 

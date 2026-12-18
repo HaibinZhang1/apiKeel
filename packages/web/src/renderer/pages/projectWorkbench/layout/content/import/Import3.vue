@@ -7,7 +7,7 @@
       </div>
       <div>
         <div class="import-title">{{ t('导入文档') }}</div>
-        <div class="import-desc">{{ t('支持openapi3.0规范文档、postman文档、apiflow格式文档') }}</div>
+        <div class="import-desc">{{ t('支持openapi3.0规范文档、postman文档、ApiKeel格式文档') }}</div>
       </div>
     </div>
     <!-- 可导入类型tab卡片式切换 -->

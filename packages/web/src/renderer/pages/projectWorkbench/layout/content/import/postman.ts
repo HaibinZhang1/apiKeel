@@ -169,7 +169,7 @@ export class PostmanTranslator {
     }
     return result
   }
-  // 转换为 apiflow 格式文档
+  // 转换为 apikeel 格式文档
   getDocsInfo(): (HttpNode | FolderNode)[] {
     if (!this.collection.item) return []
     return this.convertItems(this.collection.item)

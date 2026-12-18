@@ -34,10 +34,10 @@ export class EmailService {
       reset: '重置密码',
     };
     const typeText = typeTextMap[type];
-    const subject = `【ApiFlow】${typeText}验证码`;
+    const subject = `【ApiKeel】${typeText}验证码`;
     const htmlBody = `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
-        <h2 style="color: #333;">【ApiFlow】${typeText}验证码</h2>
+        <h2 style="color: #333;">【ApiKeel】${typeText}验证码</h2>
         <p style="color: #666; font-size: 14px;">您正在进行${typeText}操作，验证码为：</p>
         <div style="background: #f5f5f5; padding: 15px; border-radius: 5px; text-align: center; margin: 20px 0;">
           <span style="font-size: 24px; font-weight: bold; color: #409eff; letter-spacing: 5px;">${code}</span>

@@ -3,7 +3,7 @@ import { test, expect } from '../../../fixtures/desktop.fixture'
 test('面板通过 IPC 展示全部事件、终态、折叠和安全 Markdown，并保持历史滚动位置', async ({ desktopApp, topBarPage, contentPage }, testInfo) => {
   test.setTimeout(90000)
   await contentPage.evaluate(async () => {
-    localStorage.setItem('apiflow/ai/llmProvider', JSON.stringify({ version: 2, activeVendor: 'custom', profiles: { custom: { id: 'agent-e2e', name: 'Test', provider: 'OpenAICompatible', vendor: 'custom', apiKey: '', baseURL: 'https://ai.test/v1', model: 'ai-test-text', customHeaders: [], extraBody: '', thinkingMode: 'default', reasoningEffort: 'default', thinkingBudget: null, maxTokens: 128 } } }))
+    localStorage.setItem('apikeel/ai/llmProvider', JSON.stringify({ version: 2, activeVendor: 'custom', profiles: { custom: { id: 'agent-e2e', name: 'Test', provider: 'OpenAICompatible', vendor: 'custom', apiKey: '', baseURL: 'https://ai.test/v1', model: 'ai-test-text', customHeaders: [], extraBody: '', thinkingMode: 'default', reasoningEffort: 'default', thinkingBudget: null, maxTokens: 128 } } }))
   })
   await contentPage.reload()
   await topBarPage.getByTestId('header-ai-btn').click()

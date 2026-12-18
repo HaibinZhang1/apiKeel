@@ -4,7 +4,7 @@ for (const mode of ['ask', 'agent']) {
   test(`${mode} 根据中英文和日文输入传递语言指令并展示对应生成内容`, async ({ topBarPage, contentPage }) => {
     test.setTimeout(60000)
     await contentPage.evaluate(mode => {
-      localStorage.setItem('apiflow/ai/llmProvider', JSON.stringify({ version: 2, activeVendor: 'custom', profiles: { custom: { id: 'agent-e2e', name: 'Test', provider: 'OpenAICompatible', vendor: 'custom', apiKey: '', baseURL: 'https://ai.test/v1', model: 'ai-test-language', customHeaders: [], extraBody: '', thinkingMode: 'default', reasoningEffort: 'default', thinkingBudget: null, maxTokens: 128 } } }))
+      localStorage.setItem('apikeel/ai/llmProvider', JSON.stringify({ version: 2, activeVendor: 'custom', profiles: { custom: { id: 'agent-e2e', name: 'Test', provider: 'OpenAICompatible', vendor: 'custom', apiKey: '', baseURL: 'https://ai.test/v1', model: 'ai-test-language', customHeaders: [], extraBody: '', thinkingMode: 'default', reasoningEffort: 'default', thinkingBudget: null, maxTokens: 128 } } }))
       localStorage.setItem('appState/aiDialog/mode', mode)
     }, mode)
     await contentPage.reload()

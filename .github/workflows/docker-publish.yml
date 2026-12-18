@@ -20,8 +20,8 @@ on:
 permissions:
   contents: read
 env:
-  WEBSITE_DOCKERHUB_IMAGE: docker.io/${{ secrets.DOCKERHUB_USERNAME }}/apiflow-website
-  WEBSITE_ACR_IMAGE: ${{ secrets.ALIYUN_REGISTRY }}/${{ secrets.ALIYUN_NAMESPACE }}/apiflow-website
+  WEBSITE_DOCKERHUB_IMAGE: docker.io/${{ secrets.DOCKERHUB_USERNAME }}/apikeel-website
+  WEBSITE_ACR_IMAGE: ${{ secrets.ALIYUN_REGISTRY }}/${{ secrets.ALIYUN_NAMESPACE }}/apikeel-website
 
 jobs:
   build-and-push:
@@ -31,13 +31,13 @@ jobs:
       matrix:
         include:
           - service: server
-            image: apiflow-server
+            image: apikeel-server
             dockerfile: packages/server/Dockerfile
           - service: web
-            image: apiflow-web
+            image: apikeel-web
             dockerfile: packages/web/Dockerfile
           - service: mongo
-            image: apiflow-mongo
+            image: apikeel-mongo
             dockerfile: deploy/mongo/Dockerfile
     steps:
       - name: Checkout

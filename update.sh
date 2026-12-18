@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# Apiflow Docker 更新脚本
+# ApiKeel Docker 更新脚本
 # 使用方法: ./update.sh [选项]
 # 选项:
 #   --no-backup    跳过版本备份
@@ -95,7 +95,7 @@ if [ -f ".env" ]; then
 fi
 
 echo ""
-print_step "🚀 开始更新 Apiflow..."
+print_step "🚀 开始更新 ApiKeel..."
 echo ""
 
 if [ "$SKIP_GIT_PULL" = false ]; then
@@ -206,7 +206,7 @@ HEALTH_URL=${HEALTH_URL:-http://localhost/api/health}
 DEPLOYMENT_TYPE=${DEPLOYMENT_TYPE:-user}
 HEALTH_HOST=${HEALTH_HOST:-}
 if [ -z "$HEALTH_HOST" ] && [ "$DEPLOYMENT_TYPE" = "official" ]; then
-    HEALTH_HOST="app.apiflow.cn"
+    HEALTH_HOST="app.apikeel.example.com"
 fi
 
 cleanup_and_exit() {

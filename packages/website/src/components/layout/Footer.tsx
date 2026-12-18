@@ -37,7 +37,7 @@ export default function Footer() {
     { id: 'github', name: t('GitHub'), icon: GitBranch, href: '#github' },
     { id: 'twitter', name: t('Twitter'), icon: MessageCircle, href: '#twitter' },
     { id: 'linkedin', name: t('LinkedIn'), icon: Users, href: '#linkedin' },
-    { id: 'email', name: t('Email'), icon: Mail, href: 'mailto:contact@apiflow.cn' },
+    { id: 'email', name: t('Email'), icon: Mail, href: 'mailto:contact@apikeel.example.com' },
   ];
 
   return (
@@ -50,7 +50,7 @@ export default function Footer() {
               <div className="w-8 h-8 bg-primary rounded-lg flex items-center justify-center">
                 <span className="text-primary-foreground font-bold text-lg">A</span>
               </div>
-              <span className="text-xl font-bold text-foreground">Apiflow</span>
+              <span className="text-xl font-bold text-foreground">ApiKeel</span>
             </div>
             <p className="text-muted-foreground mb-6 max-w-md">
               {t('开发者喜爱的现代化 API 文档与测试工具。轻松构建、测试和记录您的 API。')}
@@ -153,7 +153,7 @@ export default function Footer() {
         <div className="mt-12 pt-8 border-t border-border">
           <div className="flex flex-col md:flex-row justify-between items-center">
             <p className="text-muted-foreground text-sm">
-              &copy; {new Date().getFullYear()} Apiflow. {t('Rights Reserved')}
+              &copy; {new Date().getFullYear()} ApiKeel. {t('Rights Reserved')}
             </p>
             <p className="text-muted-foreground text-sm mt-4 md:mt-0">
               {t('为全世界的开发者用 ❤️ 构建')}

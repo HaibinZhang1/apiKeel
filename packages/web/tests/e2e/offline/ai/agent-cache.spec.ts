@@ -4,8 +4,8 @@ test('旧消息迁移后重开面板保留回答，刷新恢复中断与过期�
   test.setTimeout(90000)
   await clearCache()
   await contentPage.evaluate(async () => {
-    localStorage.setItem('apiflow/ai/llmProvider', JSON.stringify({ version: 2, activeVendor: 'custom', profiles: { custom: { id: 'agent-e2e', name: 'Test', provider: 'OpenAICompatible', vendor: 'custom', apiKey: '', baseURL: 'https://ai.test/v1', model: 'ai-test-text', customHeaders: [], extraBody: '', thinkingMode: 'default', reasoningEffort: 'default', thinkingBudget: null, maxTokens: 128 } } }))
-    localStorage.setItem('apiflow/ai/conversation-v2', JSON.stringify({ updatedAt: 1, agentMessages: [{ id: 'legacy-user', kind: 'question', content: '旧问题', createdAt: 1 }, { id: 'legacy-answer', kind: 'response', content: '旧回答', createdAt: 2 }, { id: 'legacy-tool', kind: 'tool-call', content: '旧工具不得恢复执行', createdAt: 3 }], askMessages: [] }))
+    localStorage.setItem('apikeel/ai/llmProvider', JSON.stringify({ version: 2, activeVendor: 'custom', profiles: { custom: { id: 'agent-e2e', name: 'Test', provider: 'OpenAICompatible', vendor: 'custom', apiKey: '', baseURL: 'https://ai.test/v1', model: 'ai-test-text', customHeaders: [], extraBody: '', thinkingMode: 'default', reasoningEffort: 'default', thinkingBudget: null, maxTokens: 128 } } }))
+    localStorage.setItem('apikeel/ai/conversation-v2', JSON.stringify({ updatedAt: 1, agentMessages: [{ id: 'legacy-user', kind: 'question', content: '旧问题', createdAt: 1 }, { id: 'legacy-answer', kind: 'response', content: '旧回答', createdAt: 2 }, { id: 'legacy-tool', kind: 'tool-call', content: '旧工具不得恢复执行', createdAt: 3 }], askMessages: [] }))
   })
   await contentPage.reload()
   await topBarPage.getByTestId('header-ai-btn').click()
@@ -13,7 +13,7 @@ test('旧消息迁移后重开面板保留回答，刷新恢复中断与过期�
   await expect(panel.locator('.ai-user-message')).toContainText('旧问题')
   await expect(panel.locator('.ai-answer-message')).toContainText('旧回答')
   await expect(panel).not.toContainText('旧工具不得恢复执行')
-  expect(await contentPage.evaluate(async () => localStorage.getItem('apiflow/ai/conversation-v2'))).toBeNull()
+  expect(await contentPage.evaluate(async () => localStorage.getItem('apikeel/ai/conversation-v2'))).toBeNull()
   // 按逆序发送序列，随后刷新，验证事件排序与未完成审批恢复
   await contentPage.evaluate(async () => {
 

@@ -90,11 +90,11 @@
     <SEmptyBody v-if="httpNodeResponseStore.isResponseBodyEmpty" />
     <template v-else-if="httpNodeResponseStore.responseInfo.contentType">
       <!-- eventStream -->
-      <div v-if="httpNodeResponseStore.responseInfo.responseData.canApiflowParseType === 'textEventStream'" class="sse-view-wrap">
+      <div v-if="httpNodeResponseStore.responseInfo.responseData.canApiKeelParseType === 'textEventStream'" class="sse-view-wrap">
         <SSseView :data-list="httpNodeResponseStore.responseInfo.responseData.streamData" :is-data-complete="httpNodeResponseStore.requestState === 'finish'"/>
       </div>
       <!-- 图片类型 -->
-      <div v-if="httpNodeResponseStore.responseInfo.responseData.canApiflowParseType === 'image'" class="img-view-wrap">
+      <div v-if="httpNodeResponseStore.responseInfo.responseData.canApiKeelParseType === 'image'" class="img-view-wrap">
         <el-image 
           v-if="httpNodeResponseStore.responseInfo.responseData.fileData.url"
           class="img-view" 
@@ -107,7 +107,7 @@
         <el-button link type="primary" text @click="handleDownload">{{ t("下载文件") }}</el-button>
       </div>
       <!-- 流文件 -->
-      <div v-else-if="httpNodeResponseStore.responseInfo.responseData.canApiflowParseType === 'octetStream'"
+      <div v-else-if="httpNodeResponseStore.responseInfo.responseData.canApiKeelParseType === 'octetStream'"
         class="d-flex flex-column a-center">
         <svg class="svg-icon" aria-hidden="true" :title="t('下载文件')">
           <use xlink:href="#iconicon_weizhiwenjian"></use>
@@ -116,7 +116,7 @@
         <el-button link type="primary" text @click="handleDownload">{{ t("下载文件") }}</el-button>
       </div>
       <!-- 下载类型文件 -->
-      <div v-else-if="httpNodeResponseStore.responseInfo.responseData.canApiflowParseType === 'forceDownload'"
+      <div v-else-if="httpNodeResponseStore.responseInfo.responseData.canApiKeelParseType === 'forceDownload'"
         class="d-flex flex-column j-center">
         <el-icon class="download-icon"  :title="t('下载文件')">
           <Download />
@@ -125,7 +125,7 @@
         <el-button link type="primary" text @click="handleDownload">{{ t("下载文件") }}</el-button>
       </div>
       <!-- xml -->
-      <div v-else-if="httpNodeResponseStore.responseInfo.responseData.canApiflowParseType === 'xml'" class="text-wrap">
+      <div v-else-if="httpNodeResponseStore.responseInfo.responseData.canApiKeelParseType === 'xml'" class="text-wrap">
         <div v-if="formatedText.length > httpNodeConfigStore.currentHttpNodeConfig.maxTextBodySize">
           <span>{{ t('数据大小为') }}</span>
           <span class="orange mr-3 ml-1">{{ formatUnit(formatedText.length, 'bytes') }}</span>
@@ -136,7 +136,7 @@
         <SJsonEditor v-else :modelValue="formatedText" read-only :config="{ fontSize: 13, language: 'xml' }"></SJsonEditor>
       </div>
       <!-- javascript -->
-      <div v-else-if="httpNodeResponseStore.responseInfo.responseData.canApiflowParseType === 'js'" class="text-wrap">
+      <div v-else-if="httpNodeResponseStore.responseInfo.responseData.canApiKeelParseType === 'js'" class="text-wrap">
         <div v-if="formatedText.length > httpNodeConfigStore.currentHttpNodeConfig.maxTextBodySize">
           <span>{{ t('数据大小为') }}</span>
           <span class="orange mr-3 ml-1">{{ formatUnit(formatedText.length, 'bytes') }}</span>
@@ -147,7 +147,7 @@
         <SJsonEditor v-else :modelValue="formatedText || formatedText" read-only :config="{ fontSize: 13, language: 'javascript' }"></SJsonEditor>
       </div>
       <!-- html -->
-      <div v-else-if="httpNodeResponseStore.responseInfo.responseData.canApiflowParseType === 'html'" class="text-wrap">
+      <div v-else-if="httpNodeResponseStore.responseInfo.responseData.canApiKeelParseType === 'html'" class="text-wrap">
         <div v-if="formatedText.length > httpNodeConfigStore.currentHttpNodeConfig.maxTextBodySize">
           <span>{{ t('数据大小为') }}</span>
           <span class="orange mr-3 ml-1">{{ formatUnit(formatedText.length, 'bytes') }}</span>
@@ -158,7 +158,7 @@
         <SJsonEditor v-else :modelValue="formatedText" read-only :config="{ fontSize: 13, language: 'html' }"></SJsonEditor>
       </div>
       <!-- css -->
-      <div v-else-if="httpNodeResponseStore.responseInfo.responseData.canApiflowParseType === 'css'" class="text-wrap">
+      <div v-else-if="httpNodeResponseStore.responseInfo.responseData.canApiKeelParseType === 'css'" class="text-wrap">
         <div v-if="formatedText.length > httpNodeConfigStore.currentHttpNodeConfig.maxTextBodySize">
           <span>{{ t('数据大小为') }}</span>
           <span class="orange mr-3 ml-1">{{ formatUnit(formatedText.length, 'bytes') }}</span>
@@ -169,7 +169,7 @@
         <SJsonEditor v-else :modelValue="formatedText || formatedText" read-only :config="{ fontSize: 13, language: 'css' }"></SJsonEditor>
       </div>
       <!-- csv -->
-      <div v-else-if="httpNodeResponseStore.responseInfo.responseData.canApiflowParseType === 'csv'" class="text-wrap">
+      <div v-else-if="httpNodeResponseStore.responseInfo.responseData.canApiKeelParseType === 'csv'" class="text-wrap">
         <div v-if="formatedText.length > httpNodeConfigStore.currentHttpNodeConfig.maxTextBodySize">
           <span>{{ t('数据大小为') }}</span>
           <span class="orange mr-3 ml-1">{{ formatUnit(formatedText.length, 'bytes') }}</span>
@@ -180,7 +180,7 @@
         <SJsonEditor v-else :modelValue="formatedText || formatedText" read-only :config="{ fontSize: 13, language: 'csv' }"></SJsonEditor>
       </div>
       <!-- text/plain -->
-      <div v-else-if="httpNodeResponseStore.responseInfo.responseData.canApiflowParseType === 'text'" class="text-wrap">
+      <div v-else-if="httpNodeResponseStore.responseInfo.responseData.canApiKeelParseType === 'text'" class="text-wrap">
         <div v-if="formatedText.length > httpNodeConfigStore.currentHttpNodeConfig.maxTextBodySize">
           <span>{{ t('数据大小为') }}</span>
           <span class="orange mr-3 ml-1">{{ formatUnit(formatedText.length, 'bytes') }}</span>
@@ -196,7 +196,7 @@
         </div>
       </div>
       <!-- application/json -->
-      <div v-else-if="httpNodeResponseStore.responseInfo.responseData.canApiflowParseType === 'json'" class="text-wrap">
+      <div v-else-if="httpNodeResponseStore.responseInfo.responseData.canApiKeelParseType === 'json'" class="text-wrap">
         <div v-if="formatedText.length > httpNodeConfigStore.currentHttpNodeConfig.maxTextBodySize">
           <span>{{ t('数据大小为') }}</span>
           <span class="orange mr-3 ml-1">{{ formatUnit(formatedText.length, 'bytes') }}</span>
@@ -213,7 +213,7 @@
         </div>
       </div>
       <!-- excel -->
-      <div v-else-if="httpNodeResponseStore.responseInfo.responseData.canApiflowParseType === 'excel'" class="d-flex flex-column j-center">
+      <div v-else-if="httpNodeResponseStore.responseInfo.responseData.canApiKeelParseType === 'excel'" class="d-flex flex-column j-center">
         <svg class="svg-icon" aria-hidden="true" :title="t('下载文件')">
           <use xlink:href="#iconexcel"></use>
         </svg>
@@ -221,7 +221,7 @@
         <el-button link type="primary" text @click="handleDownload">{{ t("下载文件") }}</el-button>
       </div>
       <!-- word -->
-      <div v-else-if="httpNodeResponseStore.responseInfo.responseData.canApiflowParseType === 'word'" class="d-flex flex-column j-center">
+      <div v-else-if="httpNodeResponseStore.responseInfo.responseData.canApiKeelParseType === 'word'" class="d-flex flex-column j-center">
         <svg class="svg-icon" aria-hidden="true" :title="t('下载文件')">
           <use xlink:href="#iconWORD"></use>
         </svg>
@@ -229,7 +229,7 @@
         <el-button link type="primary" text @click="handleDownload">{{ t("下载文件") }}</el-button>
       </div>
        <!-- ppt -->
-       <div v-else-if="httpNodeResponseStore.responseInfo.responseData.canApiflowParseType === 'ppt'" class="d-flex flex-column j-center">
+       <div v-else-if="httpNodeResponseStore.responseInfo.responseData.canApiKeelParseType === 'ppt'" class="d-flex flex-column j-center">
         <svg class="svg-icon" aria-hidden="true" :title="t('下载文件')">
           <use xlink:href="#iconppt"></use>
         </svg>
@@ -237,13 +237,13 @@
         <el-button link type="primary" text @click="handleDownload">{{ t("下载文件") }}</el-button>
       </div>
       <!-- pdf -->
-      <div v-else-if="httpNodeResponseStore.responseInfo.responseData.canApiflowParseType === 'pdf'" class="d-flex flex-column j-center">
+      <div v-else-if="httpNodeResponseStore.responseInfo.responseData.canApiKeelParseType === 'pdf'" class="d-flex flex-column j-center">
         <iframe :src="httpNodeResponseStore.responseInfo.responseData.fileData.url" class="pdf-view"></iframe>
         <div class="text-center">{{ httpNodeResponseStore.responseInfo.contentType }}</div>
         <el-button link type="primary" text @click="handleDownload">{{ t('下载文件') }}</el-button>
       </div>
       <!-- vidoe视频 -->
-      <div v-else-if="httpNodeResponseStore.responseInfo.responseData.canApiflowParseType === 'video'" class="d-flex flex-column j-center">
+      <div v-else-if="httpNodeResponseStore.responseInfo.responseData.canApiKeelParseType === 'video'" class="d-flex flex-column j-center">
         <video 
           v-if="canPlayVideo"
           :src="httpNodeResponseStore.responseInfo.responseData.fileData.url" 
@@ -262,7 +262,7 @@
         </div>
       </div>
       <!-- audio 音频文件 -->
-      <div v-else-if="httpNodeResponseStore.responseInfo.responseData.canApiflowParseType === 'audio'" class="d-flex flex-column a-center j-center">
+      <div v-else-if="httpNodeResponseStore.responseInfo.responseData.canApiKeelParseType === 'audio'" class="d-flex flex-column a-center j-center">
         <audio
           v-if="httpNodeResponseStore.responseInfo.responseData.fileData.url"
           :src="httpNodeResponseStore.responseInfo.responseData.fileData.url"
@@ -274,7 +274,7 @@
         <el-button link type="primary" text @click="handleDownload">{{ t('下载文件') }}</el-button>
       </div>
       <!-- 压缩包格式文件 -->
-      <div v-else-if="httpNodeResponseStore.responseInfo.responseData.canApiflowParseType === 'archive'" class="d-flex flex-column j-center">
+      <div v-else-if="httpNodeResponseStore.responseInfo.responseData.canApiKeelParseType === 'archive'" class="d-flex flex-column j-center">
         <svg class="svg-icon" aria-hidden="true" :title="t('下载文件')">
           <use xlink:href="#iconyasuobao"></use>
         </svg>
@@ -282,7 +282,7 @@
         <el-button link type="primary" text @click="handleDownload">{{ t('下载文件') }}</el-button>
       </div>
       <!-- exe格式 -->
-      <div v-else-if="httpNodeResponseStore.responseInfo.responseData.canApiflowParseType === 'exe'" class="d-flex flex-column j-center">
+      <div v-else-if="httpNodeResponseStore.responseInfo.responseData.canApiKeelParseType === 'exe'" class="d-flex flex-column j-center">
         <svg class="svg-icon" aria-hidden="true" :title="t('下载文件')">
           <use xlink:href="#iconexe"></use>
         </svg>
@@ -290,7 +290,7 @@
         <el-button link type="primary" text @click="handleDownload">{{ t('下载文件') }}</el-button>
       </div>
       <!-- epub -->
-      <div v-else-if="httpNodeResponseStore.responseInfo.responseData.canApiflowParseType === 'epub'" class="d-flex flex-column j-center">
+      <div v-else-if="httpNodeResponseStore.responseInfo.responseData.canApiKeelParseType === 'epub'" class="d-flex flex-column j-center">
         <svg class="svg-icon" aria-hidden="true" :title="t('下载文件')">
           <use xlink:href="#iconepub"></use>
         </svg>
@@ -298,7 +298,7 @@
         <el-button link type="primary" text @click="handleDownload">{{ t('下载文件') }}</el-button>
       </div>
       <!-- 无法解析的文件 -->
-      <div v-else-if="httpNodeResponseStore.responseInfo.responseData.canApiflowParseType === 'unknown'" class="d-flex j-center flex-column">
+      <div v-else-if="httpNodeResponseStore.responseInfo.responseData.canApiKeelParseType === 'unknown'" class="d-flex j-center flex-column">
         <svg class="svg-icon" aria-hidden="true" :title="t('下载文件')">
           <use xlink:href="#iconicon_weizhiwenjian"></use>
         </svg>
@@ -317,12 +317,12 @@
       <span>{{ t("进度") }}：{{ (loadingProcess.total === 0) ? 100 : (loadingProcess.percent * 100).toFixed(2) }}%</span>
     </div>
     <div
-      v-if="httpNodeResponseStore.responseInfo.responseData.canApiflowParseType === 'cachedBodyIsTooLarge'"
+      v-if="httpNodeResponseStore.responseInfo.responseData.canApiKeelParseType === 'cachedBodyIsTooLarge'"
       class="d-flex a-center j-center red"
     >
       {{ t('返回值大于 {size}，响应缓存已失效，请重新请求最新数据', { size: formatUnit(config.cacheConfig.httpNodeResponseCache.singleResponseBodySize, 'bytes') }) }}
     </div>
-    <div v-if="httpNodeResponseStore.responseInfo.responseData.canApiflowParseType === 'error'" class="response-error" data-testid="response-error">
+    <div v-if="httpNodeResponseStore.responseInfo.responseData.canApiKeelParseType === 'error'" class="response-error" data-testid="response-error">
       <div v-if="showClientDownloadLink" class="web-limit-alert">
         <el-alert
           :title="t('Web浏览器环境限制')"
@@ -436,11 +436,11 @@ const confirmCertificateExpiryRetry = async () => {
   }
   if (httpNodeResponseStore.certificateExpiryRetry === retry) retry.run();
 };
-const clientDownloadUrl = 'https://github.com/trueleaf/apiflow/releases'
+const clientDownloadUrl = 'https://github.com/HaibinZhang1/apiKeel/releases'
 const isDesktopEnv = isDesktop()
 const showClientDownloadLink = computed(() => {
   return !isDesktopEnv
-    && httpNodeResponseStore.responseInfo.responseData.canApiflowParseType === 'error'
+    && httpNodeResponseStore.responseInfo.responseData.canApiKeelParseType === 'error'
     && httpNodeResponseStore.responseInfo.responseData.errorData === t('浏览器环境不支持发送HTTP请求，请使用桌面客户端')
 })
 
@@ -451,7 +451,7 @@ const showRedirectDialog = ref(false);
 const canSwitchResponseBodyViewMode = computed(() => responseBodyViewContext?.canSwitchResponseBodyViewMode.value ?? false)
 const activeResponseBodyViewMode = computed(() => responseBodyViewContext?.activeResponseBodyViewMode.value ?? 'text')
 const isManualJsonTextView = computed(() => {
-  return httpNodeResponseStore.responseInfo.responseData.canApiflowParseType === 'text'
+  return httpNodeResponseStore.responseInfo.responseData.canApiKeelParseType === 'text'
     && canSwitchResponseBodyViewMode.value
     && activeResponseBodyViewMode.value === 'json'
 })
@@ -468,20 +468,20 @@ const showProcess = computed(() => {
   if (httpNodeResponseStore.isResponseBodyEmpty) {
     return false;
   }
-  const { canApiflowParseType } = httpNodeResponseStore.responseInfo.responseData;
-  if (canApiflowParseType === 'unknown' && (requestState.value === 'sending' || requestState.value === 'response')) {
+  const { canApiKeelParseType } = httpNodeResponseStore.responseInfo.responseData;
+  if (canApiKeelParseType === 'unknown' && (requestState.value === 'sending' || requestState.value === 'response')) {
     return true;
   }
-  const isError = canApiflowParseType === 'error';
-  const isJson = canApiflowParseType === 'json';
-  const isText = canApiflowParseType === 'text';
-  const isHtml = canApiflowParseType === 'html';
-  const isCes = canApiflowParseType === 'css';
-  const isJs = canApiflowParseType === 'js';
-  const isXml = canApiflowParseType === 'xml';
-  const isUnknow = canApiflowParseType === 'unknown';
-  const isTooLargeBody = canApiflowParseType === 'cachedBodyIsTooLarge';
-  const isTextEventSteam = canApiflowParseType === 'textEventStream'
+  const isError = canApiKeelParseType === 'error';
+  const isJson = canApiKeelParseType === 'json';
+  const isText = canApiKeelParseType === 'text';
+  const isHtml = canApiKeelParseType === 'html';
+  const isCes = canApiKeelParseType === 'css';
+  const isJs = canApiKeelParseType === 'js';
+  const isXml = canApiKeelParseType === 'xml';
+  const isUnknow = canApiKeelParseType === 'unknown';
+  const isTooLargeBody = canApiKeelParseType === 'cachedBodyIsTooLarge';
+  const isTextEventSteam = canApiKeelParseType === 'textEventStream'
   return !isError && !isText && !isUnknow && !isHtml && !isCes && !isJs && !isXml && !isTooLargeBody && !isJson && !isTextEventSteam;
 })
 //布局
@@ -490,7 +490,7 @@ const resolveFormatPayload = (): FormatPayload | null => {
   const { responseData, contentType } = httpNodeResponseStore.responseInfo;
   const safeContentType = contentType || '';
   const textData = responseData.textData || '';
-  const targetType = responseData.canApiflowParseType;
+  const targetType = responseData.canApiKeelParseType;
   if (targetType === 'json' || safeContentType.includes('application/json') || isManualJsonTextView.value) {
     const jsonSource = responseData.jsonData || textData;
     if (!jsonSource) return null;
@@ -695,11 +695,11 @@ onUnmounted(() => {
 .body-view {
   width: 100%;
   margin-top: 2px;
-  height: calc(100vh - var(--apiflow-apidoc-request-view-height) - var(--apiflow-response-tabs-header-height) - var(--apiflow-response-summary-height) - var(--apiflow-doc-nav-height) - 10px);
+  height: calc(100vh - var(--apikeel-apidoc-request-view-height) - var(--apikeel-response-tabs-header-height) - var(--apikeel-response-summary-height) - var(--apikeel-doc-nav-height) - 10px);
   position: relative;
 
   &.vertical {
-    height: calc(var(--apiflow-response-height) - var(--apiflow-response-tabs-header-height) - 10px);
+    height: calc(var(--apikeel-response-height) - var(--apikeel-response-tabs-header-height) - 10px);
   }
   .response-tip {
     width: 100%;

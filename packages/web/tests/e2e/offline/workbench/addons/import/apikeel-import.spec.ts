@@ -1,6 +1,6 @@
 import { test, expect } from '../../../../../fixtures/desktop.fixture';
 
-test.describe('ApiflowImport', () => {
+test.describe('ApiKeelImport', () => {
   // 测试用例1: 打开导入页面并选择本地文件导入方式
   test('打开导入页面并选择本地文件导入方式', async ({ contentPage, clearCache, createProject }) => {
     await clearCache();
@@ -22,8 +22,8 @@ test.describe('ApiflowImport', () => {
     const activeSource = contentPage.locator('.source-item.active');
     await expect(activeSource).toContainText(/本地文件|Local File/);
   });
-  // 测试用例2: 导入apiflow格式数据预览正确显示
-  test('导入apiflow格式数据预览正确显示', async ({ contentPage, clearCache, createProject }) => {
+  // 测试用例2: 导入apikeel格式数据预览正确显示
+  test('导入apikeel格式数据预览正确显示', async ({ contentPage, clearCache, createProject }) => {
     await clearCache();
     await createProject();
     await contentPage.waitForURL(/.*?#?\/workbench/, { timeout: 5000 });
@@ -167,8 +167,8 @@ test.describe('ApiflowImport', () => {
     await expect(pasteSource).toHaveClass(/active/);
   });
 
-  // 测试用例7: 粘贴内容导入 apiflow 文档并更新文档树
-  test('粘贴内容导入 apiflow 文档后文档树出现导入节点', async ({ contentPage, clearCache, createProject }) => {
+  // 测试用例7: 粘贴内容导入 apikeel 文档并更新文档树
+  test('粘贴内容导入 apikeel 文档后文档树出现导入节点', async ({ contentPage, clearCache, createProject }) => {
     await clearCache();
     await createProject();
     await contentPage.waitForURL(/.*?#?\/workbench/, { timeout: 5000 });
@@ -184,14 +184,14 @@ test.describe('ApiflowImport', () => {
     const pasteSource = contentPage.locator('.source-item').filter({ hasText: /粘贴内容|Paste/ });
     await pasteSource.click();
     await expect(pasteSource).toHaveClass(/active/);
-    // 粘贴 apiflow JSON 并解析
+    // 粘贴 apikeel JSON 并解析
     const importPage = contentPage.locator('.doc-import');
     await expect(importPage).toBeVisible({ timeout: 5000 });
     const pasteTextarea = importPage.locator('.paste-import textarea');
     await expect(pasteTextarea).toBeVisible({ timeout: 5000 });
     const now = new Date().toISOString();
-    const apiflowJson = JSON.stringify({
-      type: 'apiflow',
+    const apikeelJson = JSON.stringify({
+      type: 'apikeel',
       info: { projectName: '导入测试项目' },
       docs: [
         {
@@ -233,7 +233,7 @@ test.describe('ApiflowImport', () => {
         },
       ],
     });
-    await pasteTextarea.fill(apiflowJson);
+    await pasteTextarea.fill(apikeelJson);
     const parseBtn = importPage.locator('.paste-actions .el-button--primary').filter({ hasText: /解析内容|Parse/ });
     await expect(parseBtn).toBeEnabled();
     await parseBtn.click();
@@ -272,8 +272,8 @@ test.describe('ApiflowImport', () => {
     const pasteTextarea = importPage.locator('.paste-import textarea');
     await expect(pasteTextarea).toBeVisible({ timeout: 5000 });
     const now = new Date().toISOString();
-    const apiflowJson = JSON.stringify({
-      type: 'apiflow',
+    const apikeelJson = JSON.stringify({
+      type: 'apikeel',
       info: { projectName: '覆盖测试' },
       docs: [
         {
@@ -291,7 +291,7 @@ test.describe('ApiflowImport', () => {
         },
       ],
     });
-    await pasteTextarea.fill(apiflowJson);
+    await pasteTextarea.fill(apikeelJson);
     const parseBtn = importPage.locator('.paste-actions .el-button--primary').filter({ hasText: /解析内容|Parse/ });
     await parseBtn.click();
     const previewTree = importPage.locator('.el-tree');

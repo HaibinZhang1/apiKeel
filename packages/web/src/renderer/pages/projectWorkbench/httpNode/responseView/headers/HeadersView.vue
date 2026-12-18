@@ -137,7 +137,7 @@ function getCollapsedValue(val: string) {
 <style lang='scss' scoped>
 .header-view {
   width: 100%;
-  height: calc(100vh - var(--apiflow-apidoc-request-view-height) - var(--apiflow-response-tabs-header-height) - var(--apiflow-response-summary-height) - var(--apiflow-doc-nav-height) - 10px);
+  height: calc(100vh - var(--apikeel-apidoc-request-view-height) - var(--apikeel-response-tabs-header-height) - var(--apikeel-response-summary-height) - var(--apikeel-doc-nav-height) - 10px);
   overflow-y: auto;
 
   .value-wrap {
@@ -146,7 +146,7 @@ function getCollapsedValue(val: string) {
   }
 
   &.vertical {
-    height: calc(var(--apiflow-response-height) - var(--apiflow-response-tabs-header-height) - 10px);
+    height: calc(var(--apikeel-response-height) - var(--apikeel-response-tabs-header-height) - 10px);
   }
 }
 .header-actions {

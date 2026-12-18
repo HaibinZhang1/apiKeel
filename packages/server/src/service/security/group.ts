@@ -16,8 +16,8 @@ export class GroupService {
   projectModel: ReturnModelType<typeof Project>;
   @Inject()
   ctx: Context & { tokenInfo: LoginTokenInfo };
-  @Config('apiflow')
-    apiflowConfig: GlobalConfig['apiflow'];
+  @Config('apikeel')
+    apikeelConfig: GlobalConfig['apikeel'];
   @Logger()
     logger: ILogger;
 
@@ -55,8 +55,8 @@ export class GroupService {
         "members.permission": "admin"
       }
     ], isEnabled: true });
-    if (managedGroupNum >= this.apiflowConfig.canManagedGroupNum) {
-      throwError(1003, `一个用户最多允许管理${this.apiflowConfig.canManagedGroupNum}个团队`);
+    if (managedGroupNum >= this.apikeelConfig.canManagedGroupNum) {
+      throwError(1003, `一个用户最多允许管理${this.apikeelConfig.canManagedGroupNum}个团队`);
     }
     const { groupName, description, members } = params;
     if (await this.groupModel.findOne({ groupName, isEnabled: true})) {

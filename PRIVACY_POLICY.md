@@ -1,4 +1,4 @@
-# Apiflow Privacy Policy
+# ApiKeel Privacy Policy
 
 **Last Updated: January 9, 2026**
 
@@ -6,9 +6,9 @@
 
 ## Overview
 
-Apiflow (hereinafter referred to as "we", "us", or "the Product") is a completely free API development and testing tool. We value your privacy and are committed to protecting your personal data. This Privacy Policy explains how we collect, use, store, and protect your information.
+ApiKeel (hereinafter referred to as "we", "us", or "the Product") is a completely free API development and testing tool. We value your privacy and are committed to protecting your personal data. This Privacy Policy explains how we collect, use, store, and protect your information.
 
-This Privacy Policy applies to all versions of Apiflow, including desktop applications (Windows, macOS, Linux), web online version, and self-hosted deployments.
+This Privacy Policy applies to all versions of ApiKeel, including desktop applications (Windows, macOS, Linux), web online version, and self-hosted deployments.
 
 ---
 
@@ -16,7 +16,7 @@ This Privacy Policy applies to all versions of Apiflow, including desktop applic
 
 ### 1.1 Data You Provide
 
-When you use Apiflow, you may provide us with the following information:
+When you use ApiKeel, you may provide us with the following information:
 
 - **Account Information**: If you choose to register an account, we collect your username, email address, and password (encrypted storage)
 - **Project Data**: API projects, interface definitions, documentation, variables, environment configurations you create
@@ -33,7 +33,7 @@ To provide and improve our services, we may automatically collect:
 
 ### 1.3 Locally Stored Data
 
-Apiflow follows a Local-First design philosophy. The following data is primarily stored on your local device:
+ApiKeel follows a Local-First design philosophy. The following data is primarily stored on your local device:
 
 - **IndexedDB Data**: API projects, interface definitions, request history, response cache, variable configurations, Cookie information
 - **Local Storage Data**: User preferences, application configurations, interface state
@@ -149,7 +149,7 @@ We support the standard OpenAPI 3.0 format, allowing you to:
 
 - Export your data at any time
 - Migrate to other compatible tools (Postman, Insomnia, Hoppscotch, etc.)
-- Migrate data between different Apiflow instances
+- Migrate data between different ApiKeel instances
 
 ---
 
@@ -178,7 +178,7 @@ In addition to Cookies, we also use browser LocalStorage and IndexedDB storage f
 
 ### 7.1 What We Collect
 
-When you enable analytics in the web version of Apiflow (online mode only), we use Google Analytics to collect anonymous usage data, including but not limited to:
+When you enable analytics in the web version of ApiKeel (online mode only), we use Google Analytics to collect anonymous usage data, including but not limited to:
 
 - **Page Views**: Pages you visit and time spent
 - **Application Events**: Feature usage (e.g., sending HTTP requests, creating projects, starting Mock servers)
@@ -211,7 +211,7 @@ When you enable analytics in the web version of Apiflow (online mode only), we u
 - **Third-Party Service**: Google Analytics is operated by Google LLC, subject to [Google's Privacy Policy](https://policies.google.com/privacy)
 - **Data Retention**: Google Analytics data is retained according to Google's standard data retention policy
 - **Data Location**: Analytics data may be processed and stored on Google's servers worldwide
-- **No Cross-Site Tracking**: We only use Google Analytics within Apiflow and do not track your activities on other websites
+- **No Cross-Site Tracking**: We only use Google Analytics within ApiKeel and do not track your activities on other websites
 
 ### 7.4 Purpose of Collection
 
@@ -235,7 +235,7 @@ We use collected analytics data to:
 
 ### 8.1 AI Services
 
-If you use Apiflow's AI Agent feature, you can configure your own Large Language Model (LLM) service. Your AI conversation data will be sent to the AI service provider you configure. We do not collect or store your AI conversation content unless you actively save it to your project.
+If you use ApiKeel's AI Agent feature, you can configure your own Large Language Model (LLM) service. Your AI conversation data will be sent to the AI service provider you configure. We do not collect or store your AI conversation content unless you actively save it to your project.
 
 Please review the privacy policies of the AI service providers you use to understand how they handle your data.
 
@@ -251,13 +251,13 @@ When you import data from other tools (such as Postman), we only process files y
 
 ## 9. Children's Privacy
 
-Apiflow is not directed at children under 13 years of age. We do not knowingly collect personal information from children under 13. If we discover that we have collected personal information from a child, we will immediately delete such information.
+ApiKeel is not directed at children under 13 years of age. We do not knowingly collect personal information from children under 13. If we discover that we have collected personal information from a child, we will immediately delete such information.
 
 ---
 
 ## 10. International Data Transfers
 
-If you use Apiflow outside of China, your data may be transferred to servers within China. We will ensure compliance with applicable data protection laws.
+If you use ApiKeel outside of China, your data may be transferred to servers within China. We will ensure compliance with applicable data protection laws.
 
 **Google Analytics**: If you enable Google Analytics, your usage data will be processed by Google's global infrastructure and may be transferred internationally. This is subject to Google's privacy policies and data processing terms.
 
@@ -281,9 +281,9 @@ If we make material changes to the Privacy Policy, we will notify you through:
 
 If you have any questions, comments, or requests regarding this Privacy Policy, please contact us through:
 
-- **GitHub Issues**: https://github.com/trueleaf/apiflow/issues
+- **GitHub Issues**: https://github.com/HaibinZhang1/apiKeel/issues
 - **Email**: [Please see contact information on GitHub project homepage]
-- **Official Website**: https://apiflow.cn
+- **Project Homepage**: https://github.com/HaibinZhang1/apiKeel
 
 ---
 
@@ -301,7 +301,7 @@ If you are located in the EU, under GDPR you have the following rights:
 - Right to Object: Object to data processing based on legitimate interests
 - Right to Withdraw Consent: Withdraw consent you previously gave
 
-**Note on Google Analytics**: If you enable Google Analytics, your data will be processed by Google. You can exercise your rights regarding Google Analytics data through Google's privacy controls or by disabling analytics in Apiflow settings.
+**Note on Google Analytics**: If you enable Google Analytics, your data will be processed by Google. You can exercise your rights regarding Google Analytics data through Google's privacy controls or by disabling analytics in ApiKeel settings.
 
 ### 13.2 California Users (CCPA/CPRA)
 
@@ -318,7 +318,7 @@ If you are a California resident, under CCPA/CPRA you have the following rights:
 
 ## 14. Special Notes for Self-Hosted Deployments
 
-If you choose to self-host Apiflow:
+If you choose to self-host ApiKeel:
 
 - You have complete control over all data storage and processing
 - You are responsible for data security and backups
@@ -342,6 +342,6 @@ We follow the principle of data minimization:
 
 ---
 
-**Thank you for trusting Apiflow!**
+**Thank you for trusting ApiKeel!**
 
 We are committed to protecting your privacy and continuously improving our privacy protection measures. If you have any questions or suggestions, please feel free to contact us.

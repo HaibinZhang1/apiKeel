@@ -14,16 +14,16 @@ import AutoImport from 'unplugin-auto-import/vite'
 import Components from 'unplugin-vue-components/vite'
 import { ElementPlusResolver } from 'unplugin-vue-components/resolvers'
 
-const cleanBuildName = process.env.APIFLOW_BUILD_NAME?.trim() || 'ApiFlow'
-const isCleanBuild = process.env.APIFLOW_CLEAN_BUILD === 'true'
-const brandName = isCleanBuild ? cleanBuildName : 'ApiFlow'
-const defaultServerUrl = isCleanBuild ? 'http://127.0.0.1:7001' : 'https://app.apiflow.cn'
-const officialUrl = isCleanBuild ? '' : 'https://apiflow.cn'
-const githubUrl = isCleanBuild ? '' : 'https://github.com/trueleaf/apiflow'
-const giteeUrl = isCleanBuild ? '' : 'https://gitee.com/wildsell/apiflow'
-const releaseUrl = isCleanBuild ? '' : 'https://github.com/trueleaf/apiflow/releases'
-const licenseUrl = isCleanBuild ? '' : 'https://github.com/trueleaf/apiflow/blob/main/LICENSE'
-const copyright = isCleanBuild ? `Copyright © 2026 ${brandName}` : 'Copyright © 2026 TrueLeaf Team'
+const cleanBuildName = process.env.APIKEEL_BUILD_NAME?.trim() || 'ApiKeel'
+const isCleanBuild = process.env.APIKEEL_CLEAN_BUILD === 'true'
+const brandName = isCleanBuild ? cleanBuildName : 'ApiKeel'
+const defaultServerUrl = 'http://127.0.0.1:7001'
+const officialUrl = ''
+const githubUrl = isCleanBuild ? '' : 'https://github.com/HaibinZhang1/apiKeel'
+const giteeUrl = ''
+const releaseUrl = isCleanBuild ? '' : 'https://github.com/HaibinZhang1/apiKeel/releases'
+const licenseUrl = isCleanBuild ? '' : 'https://github.com/HaibinZhang1/apiKeel/blob/main/LICENSE'
+const copyright = `Copyright © 2026 ${brandName}`
 const brandHtmlTitlePlugin = {
   name: 'brand-html-title',
   transformIndexHtml(html: string, context: { path: string }) {

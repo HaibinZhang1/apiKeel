@@ -432,7 +432,7 @@ const handleRefresh = async () => {
   box-shadow: 0 3px 2px var(--gray-400);
   background: var(--white);
   z-index: var(--zIndex-request-info-wrap);
-  min-height: var(--apiflow-apidoc-operation-height);
+  min-height: var(--apikeel-apidoc-operation-height);
   flex-shrink: 0;
 
   .browser-warning {

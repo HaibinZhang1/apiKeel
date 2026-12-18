@@ -11,49 +11,49 @@ export default function ComparisonSection() {
     {
       category: t('核心优势对比'),
       items: [
-        { feature: t('是否开源'), apiflow: true, postman: false, hoppscotch: true, apifox: false },
-        { feature: t('是否免费'), apiflow: true, postman: t('有限'), hoppscotch: true, apifox: t('limit(公网版免费)') },
-        { feature: t('是否支持本地部署'), apiflow: true, postman: false, hoppscotch: true, apifox: t('付费') },
+        { feature: t('是否开源'), apikeel: true, postman: false, hoppscotch: true, apifox: false },
+        { feature: t('是否免费'), apikeel: true, postman: t('有限'), hoppscotch: true, apifox: t('limit(公网版免费)') },
+        { feature: t('是否支持本地部署'), apikeel: true, postman: false, hoppscotch: true, apifox: t('付费') },
       ],
     },
     {
       category: t('HTTP请求支持'),
       items: [
-        { feature: t('基本 HTTP 请求方法支持 (GET, POST, PUT, DELETE, PATCH, HEAD, OPTIONS)'), apiflow: true, postman:  true, hoppscotch: true, apifox:  true },
-        { feature: 'HTTP/1.1', apiflow: true, postman: true, hoppscotch: true, apifox: true },
-        { feature: 'HTTP/2', apiflow: false, postman: true, hoppscotch: false, apifox: true },
-        { feature: t('query参数、路径参数'), apiflow: true, postman: true, hoppscotch: true, apifox: true },
-        { feature: t('body参数, json、formData、urlencoded、binary'), apiflow: true, postman: true, hoppscotch: true, apifox: true },
-        { feature: t('请求头自动添加Content-Type'), apiflow: true, postman: true, hoppscotch: true, apifox: true },
-        { feature: t('Cookies管理'), apiflow: true, postman: true, hoppscotch: t('limit(浏览器限制)'), apifox: true },
-        { feature: t('前置脚本/后置脚本'), apiflow: true, postman: true, hoppscotch: true, apifox: true },
-        { feature: t('调试本地服务 /跨域 (CORS / 本地 API)'), apiflow: true, postman: true, hoppscotch: t('limit(浏览器限制)'), apifox: true },
+        { feature: t('基本 HTTP 请求方法支持 (GET, POST, PUT, DELETE, PATCH, HEAD, OPTIONS)'), apikeel: true, postman:  true, hoppscotch: true, apifox:  true },
+        { feature: 'HTTP/1.1', apikeel: true, postman: true, hoppscotch: true, apifox: true },
+        { feature: 'HTTP/2', apikeel: false, postman: true, hoppscotch: false, apifox: true },
+        { feature: t('query参数、路径参数'), apikeel: true, postman: true, hoppscotch: true, apifox: true },
+        { feature: t('body参数, json、formData、urlencoded、binary'), apikeel: true, postman: true, hoppscotch: true, apifox: true },
+        { feature: t('请求头自动添加Content-Type'), apikeel: true, postman: true, hoppscotch: true, apifox: true },
+        { feature: t('Cookies管理'), apikeel: true, postman: true, hoppscotch: t('limit(浏览器限制)'), apifox: true },
+        { feature: t('前置脚本/后置脚本'), apikeel: true, postman: true, hoppscotch: true, apifox: true },
+        { feature: t('调试本地服务 /跨域 (CORS / 本地 API)'), apikeel: true, postman: true, hoppscotch: t('limit(浏览器限制)'), apifox: true },
       ],
     },
     {
       category: t('其他协议支持'),
       items: [
-        { feature: 'WebSocket', apiflow: true, postman: true, hoppscotch: true, apifox: true },
-        { feature: 'Socket.IO', apiflow: false, postman: true, hoppscotch: true, apifox: true },
-        { feature: 'gRPC', apiflow: false, postman: true, hoppscotch: false, apifox: true },
-        { feature: 'MQTT', apiflow: false, postman: false, hoppscotch: false, apifox: true },
+        { feature: 'WebSocket', apikeel: true, postman: true, hoppscotch: true, apifox: true },
+        { feature: 'Socket.IO', apikeel: false, postman: true, hoppscotch: true, apifox: true },
+        { feature: 'gRPC', apikeel: false, postman: true, hoppscotch: false, apifox: true },
+        { feature: 'MQTT', apikeel: false, postman: false, hoppscotch: false, apifox: true },
       ],
     },
     {
       category: t('历史记录'),
       items: [
-        { feature: t('发送请求历史记录'), apiflow: true, postman: true, hoppscotch: true, apifox: true },
-        { feature: t('单个节点历史记录'), apiflow: true, postman: t('limit(付费版)'), hoppscotch: '—', apifox: '—' },
-        { feature: t('回收站'), apiflow: true, postman: true, hoppscotch: false, apifox: true },
+        { feature: t('发送请求历史记录'), apikeel: true, postman: true, hoppscotch: true, apifox: true },
+        { feature: t('单个节点历史记录'), apikeel: true, postman: t('limit(付费版)'), hoppscotch: '—', apifox: '—' },
+        { feature: t('回收站'), apikeel: true, postman: true, hoppscotch: false, apifox: true },
       ],
     },
     {
       category: t('团队协作'),
       items: [
-        { feature: t('工作区'), apiflow: true, postman: true, hoppscotch: true, apifox: true },
-        { feature: t('角色与权限（RBAC'), apiflow: true, postman: true, hoppscotch: true, apifox: true },
-        { feature: t('评论/讨论'), apiflow: false, postman: true, hoppscotch: false, apifox: true },
-        { feature: t('审计功能'), apiflow: true, postman: t('limit(付费版)'), hoppscotch: false, apifox: t('limit(付费版)') },
+        { feature: t('工作区'), apikeel: true, postman: true, hoppscotch: true, apifox: true },
+        { feature: t('角色与权限（RBAC'), apikeel: true, postman: true, hoppscotch: true, apifox: true },
+        { feature: t('评论/讨论'), apikeel: false, postman: true, hoppscotch: false, apifox: true },
+        { feature: t('审计功能'), apikeel: true, postman: t('limit(付费版)'), hoppscotch: false, apifox: t('limit(付费版)') },
       ],
     },
   ];
@@ -77,16 +77,16 @@ export default function ComparisonSection() {
   return (
     <section id="features" className="py-16 sm:py-20 lg:py-18 bg-gray-50">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        {/* 为什么选择 Apiflow */}
+        {/* 为什么选择 ApiKeel */}
         <div className="text-center mb-16">
           <h2 className="text-3xl font-bold tracking-tight text-gray-900 sm:text-4xl lg:text-5xl">
-            {t('为什么选择 Apiflow？')}
+            {t('为什么选择 ApiKeel？')}
           </h2>
           <p className="mx-auto mt-6 max-w-3xl text-lg text-gray-600">
-            {t('在同类产品中，Apiflow 也拥有强大的免费功能。')}
+            {t('在同类产品中，ApiKeel 也拥有强大的免费功能。')}
           </p>
           <p className="mx-auto mt-2 max-w-3xl text-lg text-gray-600">
-            {t('部分竞品仅在付费版本中支持的功能，Apiflow 在免费版中也能体验。')}
+            {t('部分竞品仅在付费版本中支持的功能，ApiKeel 在免费版中也能体验。')}
           </p>
         </div>
 
@@ -114,7 +114,7 @@ export default function ComparisonSection() {
                     {t('功能')}
                   </th>
                   <th className="w-[15%] px-6 py-4 text-center text-base font-semibold text-blue-600">
-                    Apiflow
+                    ApiKeel
                   </th>
                   <th className="w-[15%] px-6 py-4 text-center text-base font-semibold text-gray-600">
                     Postman
@@ -144,7 +144,7 @@ export default function ComparisonSection() {
                         </td>
                         <td className="px-6 py-4">
                           <div className="flex items-center justify-center">
-                            {renderFeatureValue(item.apiflow)}
+                            {renderFeatureValue(item.apikeel)}
                           </div>
                         </td>
                         <td className="px-6 py-4">
@@ -187,9 +187,9 @@ export default function ComparisonSection() {
                       </div>
                       <div className="grid grid-cols-2 gap-3">
                         <div className="flex items-center justify-between bg-blue-50 rounded-lg px-3 py-2">
-                          <span className="text-xs font-semibold text-blue-600">Apiflow</span>
+                          <span className="text-xs font-semibold text-blue-600">ApiKeel</span>
                           <div className="flex items-center justify-center">
-                            {renderFeatureValue(item.apiflow)}
+                            {renderFeatureValue(item.apikeel)}
                           </div>
                         </div>
                         <div className="flex items-center justify-between bg-gray-50 rounded-lg px-3 py-2">

@@ -2,7 +2,7 @@ version: "3.9"
 
 services:
   mongo:
-    image: xiaoxiaoshu/apiflow-mongo:6
+    image: ${DOCKER_IMAGE_PREFIX:-apikeel}/apikeel-mongo:6
     restart: unless-stopped
     environment:
       MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USERNAME}
@@ -17,7 +17,7 @@ services:
       retries: 5
 
   server:
-    image: xiaoxiaoshu/apiflow-server:latest
+    image: ${DOCKER_IMAGE_PREFIX:-apikeel}/apikeel-server:latest
     restart: unless-stopped
     depends_on:
       mongo:
@@ -43,7 +43,7 @@ services:
       start_period: 30s
 
   website:
-    image: xiaoxiaoshu/apiflow-website:latest
+    image: ${DOCKER_IMAGE_PREFIX:-apikeel}/apikeel-website:latest
     restart: unless-stopped
     environment:
       NODE_ENV: production
@@ -51,7 +51,7 @@ services:
       HOSTNAME: "0.0.0.0"
 
   web:
-    image: xiaoxiaoshu/apiflow-web:latest
+    image: ${DOCKER_IMAGE_PREFIX:-apikeel}/apikeel-web:latest
     restart: unless-stopped
     depends_on:
       server:

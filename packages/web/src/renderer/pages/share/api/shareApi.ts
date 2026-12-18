@@ -10,7 +10,7 @@ import { config } from '@src/config/config';
 // 获取服务器地址
 const getServerUrl = (): string => {
   try {
-    const serverUrl = localStorage.getItem('apiflow/appSettings/serverUrl');
+    const serverUrl = localStorage.getItem('apikeel/appSettings/serverUrl');
     return serverUrl || config.renderConfig.httpRequest.url;
   } catch {
     return config.renderConfig.httpRequest.url;

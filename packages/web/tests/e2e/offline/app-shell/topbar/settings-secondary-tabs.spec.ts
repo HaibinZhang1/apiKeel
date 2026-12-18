@@ -52,7 +52,7 @@ test.describe('SettingsSecondaryTabs', () => {
     await contentPage.evaluate(() => {
 
 
-      (window as unknown as { __TAURI_INTERNALS__: { invoke: (command: string, args: unknown) => Promise<void> } }).__TAURI_INTERNALS__.invoke('plugin:event|emit_to', { target: { kind: 'Webview', label: 'content' }, event: 'desktop-message', payload: { channel: 'apiflow:topbar:to:content:open-settings-tab', payload: { targetTab: 'components' } } });
+      (window as unknown as { __TAURI_INTERNALS__: { invoke: (command: string, args: unknown) => Promise<void> } }).__TAURI_INTERNALS__.invoke('plugin:event|emit_to', { target: { kind: 'Webview', label: 'content' }, event: 'desktop-message', payload: { channel: 'apikeel:topbar:to:content:open-settings-tab', payload: { targetTab: 'components' } } });
     });
     await expect(contentPage.getByTestId('settings-menu-common-settings')).toHaveClass(/active/);
     await expect(contentPage.locator('.common-settings-container .page-header')).toContainText('通用配置');

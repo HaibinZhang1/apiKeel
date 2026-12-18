@@ -8,7 +8,7 @@ export type DeploymentType = 'user' | 'official';
  */
 export type GlobalConfig = {
   //业务参数
-  apiflow: {
+  apikeel: {
     /**
      * 项目最大成员数量
      */

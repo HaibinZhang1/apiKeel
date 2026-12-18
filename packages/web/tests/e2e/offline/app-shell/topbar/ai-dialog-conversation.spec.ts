@@ -5,7 +5,7 @@ test.describe('Ask 离线运行边界', () => {
     test.setTimeout(60000)
     await clearCache()
     await contentPage.evaluate(() => {
-      localStorage.setItem('apiflow/ai/llmProvider', JSON.stringify({
+      localStorage.setItem('apikeel/ai/llmProvider', JSON.stringify({
         version: 2,
         activeVendor: 'custom',
         profiles: {

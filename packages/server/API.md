@@ -223,7 +223,7 @@
 ### Docs - 导入/导出
 - [POST] `/api/project/export/html` — 导出为 HTML — body: `ExportAsHTMLDto` (projectId, selectedNodes[])
 - [POST] `/api/project/export/word` — 导出为 Word — body: `ExportAsWordDto`
-- [POST] `/api/project/export/json` — 导出为 Apiflow JSON — body: `ExportAsApiflowDto`
+- [POST] `/api/project/export/json` — 导出为 ApiKeel JSON — body: `ExportAsApiKeelDto`
 - [POST] `/api/project/export/openapi` — 导出为 OpenAPI — body: `ExportAsOpenApiDto`
 - [POST] `/api/project/export/markdown` — 导出为 Markdown — body: `ExportAsMarkdownDto`
 > 注：

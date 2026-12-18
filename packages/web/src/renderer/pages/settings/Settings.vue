@@ -142,7 +142,7 @@ watch([activeTab, showAdminTabs, isAiAvailable], ([tab, canShowAdmin, canShowAi]
 }, { immediate: true })
 
 onMounted(() => {
-  window.desktopAPI?.ipcManager.onMain('apiflow:topbar:to:content:open-settings-tab', (data?: { targetTab?: string }) => {
+  window.desktopAPI?.ipcManager.onMain('apikeel:topbar:to:content:open-settings-tab', (data?: { targetTab?: string }) => {
     if (data?.targetTab) {
       activeTab.value = data.targetTab === 'components' ? 'common-settings' : data.targetTab
     }
@@ -150,7 +150,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
-  window.desktopAPI?.ipcManager.removeListener('apiflow:topbar:to:content:open-settings-tab')
+  window.desktopAPI?.ipcManager.removeListener('apikeel:topbar:to:content:open-settings-tab')
 })
 </script>
 

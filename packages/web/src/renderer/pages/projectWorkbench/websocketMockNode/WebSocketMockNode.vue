@@ -121,7 +121,7 @@ onMounted(() => {
 
 <style lang="scss" scoped>
 .mock-layout {
-  height: calc(100vh - var(--apiflow-doc-nav-height));
+  height: calc(100vh - var(--apikeel-doc-nav-height));
   background: var(--white);
   padding: 30px 30px 0;
   overflow-y: auto;

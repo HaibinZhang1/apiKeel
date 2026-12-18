@@ -2,22 +2,17 @@
 
 ![logo](./docs/logo.jpg)
 
-# Apiflow
+# ApiKeel
 
 ## A Free, AI-Powered API Tool like Postman
 
 [中文](./README_CN.md) | English
 
-[![GitHub Release](https://img.shields.io/github/v/release/trueleaf/apiflow?style=flat-square)](https://github.com/trueleaf/apiflow/releases/latest)
-[![License](https://img.shields.io/github/license/trueleaf/apiflow)](https://github.com/trueleaf/apiflow/blob/master/LICENSE)
-[![Downloads](https://img.shields.io/github/downloads/trueleaf/apiflow/total)](https://github.com/trueleaf/apiflow/releases/latest)
+[![GitHub Release](https://img.shields.io/github/v/release/HaibinZhang1/apiKeel?style=flat-square)](https://github.com/HaibinZhang1/apiKeel/releases/latest)
+[![License](https://img.shields.io/github/license/HaibinZhang1/apiKeel)](https://github.com/HaibinZhang1/apiKeel/blob/main/LICENSE)
+[![Downloads](https://img.shields.io/github/downloads/HaibinZhang1/apiKeel/total)](https://github.com/HaibinZhang1/apiKeel/releases/latest)
 
-[Download](https://github.com/trueleaf/apiflow/releases)  | [Online Demo](https://apiflow.cn/)
-
-
-<!-- [Download](https://github.com/trueleaf/apiflow/releases) ·
-[Online Demo](https://apiflow.cn) -->
-<!-- [Documentation](https://www.yuque.com/apiflow) · -->
+[Download](https://github.com/HaibinZhang1/apiKeel/releases)
 
 </div>
 
@@ -31,9 +26,9 @@
 ![SSE](./docs/en/sse.gif)
 
 ---
-# What is Apiflow?
+# What is ApiKeel?
 
-**Apiflow** is a **completely free**, **AI-powered API development platform** designed as a modern alternative to **Postman**, **Hoppscotch**, and **Insomnia**.
+**ApiKeel** is a **completely free**, **AI-powered API development platform** designed as a modern alternative to **Postman**, **Hoppscotch**, and **Insomnia**.
 
 It supports **API testing**, **mocking**, **WebSocket**, **AI agents**, **team collaboration**, **offline usage**, and **local deployment** — while fully embracing the **OpenAPI 3.0 ecosystem**.
 
@@ -109,9 +104,9 @@ Download the latest version for your platform:
 
 | Platform | Download |
 |---------|----------|
-| Windows | https://github.com/trueleaf/apiflow/releases |
-| macOS | https://github.com/trueleaf/apiflow/releases |
-| Linux | https://github.com/trueleaf/apiflow/releases |
+| Windows | https://github.com/HaibinZhang1/apiKeel/releases |
+| macOS | https://github.com/HaibinZhang1/apiKeel/releases |
+| Linux | https://github.com/HaibinZhang1/apiKeel/releases |
 
 Desktop releases from v0.9.82 use Tauri and Rust. When upgrading from an Electron-based release, back up your local data using **Settings → Local Data → Data Backup / Export**, then install the new package and restore the backup in the new client. Download the installer directly for this transition; the new client uses a signed Tauri update feed.
 
@@ -130,8 +125,8 @@ Desktop releases from v0.9.82 use Tauri and Rust. When upgrading from an Electro
 #### First Deployment
 
 ```bash
-git clone https://github.com/trueleaf/apiflow
-cd apiflow
+git clone https://github.com/HaibinZhang1/apiKeel
+cd apiKeel
 
 cp .env.example .env
 # edit .env to configure MongoDB credentials
@@ -146,7 +141,7 @@ curl http://localhost/api/health
 
 #### Adding Users After Deployment
 
-After successfully deploying Apiflow, follow these steps to add users:
+After successfully deploying ApiKeel, follow these steps to add users:
 
 1. **Switch to Internet Mode**
    - Click the network mode toggle in the application (usually in the top-right corner)
@@ -164,7 +159,7 @@ After successfully deploying Apiflow, follow these steps to add users:
 
 #### Code Update
 
-If you are running Apiflow with Docker, updating the code does not require rebuilding locally.
+If you are running ApiKeel with Docker, updating the code does not require rebuilding locally.
 
 **Option 1: Using Update Script (Recommended)**
 
@@ -220,8 +215,8 @@ registry=https://registry.npmmirror.com
 #### Step 2: Clone the repository and install dependencies
 
 ```bash
-git clone https://github.com/trueleaf/apiflow.git
-cd apiflow
+git clone https://github.com/HaibinZhang1/apiKeel.git
+cd apiKeel
 npm install
 ```
 
@@ -293,8 +288,8 @@ To rebuild an existing release tag after a workflow fix, run **Build Tauri** fro
 1. **Clone the repository**
 
 ```bash
-git clone https://github.com/trueleaf/apiflow.git
-cd apiflow
+git clone https://github.com/HaibinZhang1/apiKeel.git
+cd apiKeel
 npm install
 ```
 

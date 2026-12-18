@@ -403,7 +403,7 @@ onUnmounted(() => {
   position: relative;
 
   .quick-actions {
-    height: var(--apiflow-quick-actions-height);
+    height: var(--apikeel-quick-actions-height);
     display: flex;
     align-items: flex-end;
     padding: 0 20px;
@@ -561,7 +561,7 @@ onUnmounted(() => {
   }
 
   .params-tabs {
-    height: calc(100vh - var(--apiflow-apidoc-operation-height) - var(--apiflow-doc-nav-height) - var(--apiflow-quick-actions-height));
+    height: calc(100vh - var(--apikeel-apidoc-operation-height) - var(--apikeel-doc-nav-height) - var(--apikeel-quick-actions-height));
     overflow-y: auto;
     padding-right: 20px;
     padding-left: 20px;

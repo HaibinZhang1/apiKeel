@@ -130,7 +130,7 @@ const checkUrlAccessible = async (url: string): Promise<boolean> => {
 const fetchCurrentOnlineUrl = async () => {
   if (!isDesktopEnv) return
   try {
-    const result = await window.desktopAPI?.ipcManager.invoke<unknown, string>(IPC_EVENTS.apiflow.rendererToMain.getOnlineUrl)
+    const result = await window.desktopAPI?.ipcManager.invoke<unknown, string>(IPC_EVENTS.apikeel.rendererToMain.getOnlineUrl)
     currentOnlineUrl.value = result || ''
   } catch {
     currentOnlineUrl.value = ''
@@ -168,7 +168,7 @@ const handleSave = async () => {
         message.warning(t('无法访问该地址，请检查URL是否正确'))
         return
       }
-      await window.desktopAPI?.ipcManager.invoke(IPC_EVENTS.apiflow.rendererToMain.setOnlineUrl, trimmedOnlineUrl)
+      await window.desktopAPI?.ipcManager.invoke(IPC_EVENTS.apikeel.rendererToMain.setOnlineUrl, trimmedOnlineUrl)
     } catch {
       message.error(t('保存失败'))
     } finally {
@@ -201,7 +201,7 @@ const handleReset = async () => {
   const shouldRefresh = isDesktopEnv && currentOnlineUrl.value
   if (shouldRefresh) {
     try {
-      await window.desktopAPI?.ipcManager.invoke(IPC_EVENTS.apiflow.rendererToMain.setOnlineUrl, '')
+      await window.desktopAPI?.ipcManager.invoke(IPC_EVENTS.apikeel.rendererToMain.setOnlineUrl, '')
       message.success(t('配置已重置，即将刷新应用'))
     } catch {
       message.error(t('重置失败'))

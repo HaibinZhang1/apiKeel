@@ -316,7 +316,7 @@ onUnmounted(() => {
 .send-history {
   display: flex;
   flex-direction: column;
-  height: calc(100vh - var(--apiflow-banner-tool-height) - 63px);
+  height: calc(100vh - var(--apikeel-banner-tool-height) - 63px);
 
   .send-history-search {
     padding: 8px;

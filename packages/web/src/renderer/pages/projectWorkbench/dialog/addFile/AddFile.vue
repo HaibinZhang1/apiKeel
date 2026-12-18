@@ -561,7 +561,7 @@ const handleAddFile = () => {
 }
 const handleOpenAiSettings = () => {
   appStateCache.setActiveLocalDataMenu('ai-settings')
-  window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apiflow.contentToTopBar.openSettingsTab)
+  window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apikeel.contentToTopBar.openSettingsTab)
   router.push('/settings')
 }
 const handleClose = () => {

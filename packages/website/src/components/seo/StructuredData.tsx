@@ -1,11 +1,12 @@
 export default function StructuredData() {
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000';
   const organizationSchema = {
     "@context": "https://schema.org",
     "@type": "Organization",
-    "name": "Apiflow",
+    "name": "ApiKeel",
     "description": "An open-source API documentation and testing tool developers love.",
-    "url": "https://apiflow.cn",
-    "logo": "https://apiflow.cn/logo.png",
+    "url": siteUrl,
+    "logo": `${siteUrl}/logo.png`,
     "foundingDate": "2022",
     "founders": [
       {
@@ -21,22 +22,20 @@ export default function StructuredData() {
       "@type": "ContactPoint",
       "telephone": "+1-555-123-4567",
       "contactType": "customer service",
-      "email": "support@apiflow.cn",
+      "email": "support@apikeel.example.com",
       "availableLanguage": "English"
     },
     "sameAs": [
-      "https://twitter.com/apiflow",
-      "https://github.com/apiflow",
-      "https://linkedin.com/company/apiflow"
+      "https://github.com/HaibinZhang1/apiKeel"
     ]
   };
 
   const softwareSchema = {
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
-    "name": "Apiflow",
+    "name": "ApiKeel",
     "description": "A modern, open-source API documentation and testing tool—an alternative to Postman and Apifox.",
-    "url": "https://apiflow.cn",
+    "url": siteUrl,
     "applicationCategory": "DeveloperApplication",
     "operatingSystem": "Web, Windows, macOS, Linux",
     "offers": [
@@ -67,12 +66,12 @@ export default function StructuredData() {
   const websiteSchema = {
     "@context": "https://schema.org",
     "@type": "WebSite",
-    "name": "Apiflow",
-    "url": "https://apiflow.cn",
+    "name": "ApiKeel",
+    "url": siteUrl,
     "description": "The modern API documentation and testing tool that developers love.",
     "potentialAction": {
       "@type": "SearchAction",
-      "target": "https://apiflow.cn/search?q={search_term_string}",
+      "target": `${siteUrl}/search?q={search_term_string}`,
       "query-input": "required name=search_term_string"
     }
   };
@@ -83,10 +82,10 @@ export default function StructuredData() {
     "mainEntity": [
       {
         "@type": "Question",
-        "name": "How does Apiflow compare to Postman?",
+        "name": "How does ApiKeel compare to Postman?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Apiflow is open source and free forever, with API testing, documentation, and collaboration built in."
+          "text": "ApiKeel is open source and free forever, with API testing, documentation, and collaboration built in."
         }
       },
       {
@@ -99,10 +98,10 @@ export default function StructuredData() {
       },
       {
         "@type": "Question",
-        "name": "Is Apiflow really free?",
+        "name": "Is ApiKeel really free?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Yes. Apiflow is open source, and all core features are free to use—forever."
+          "text": "Yes. ApiKeel is open source, and all core features are free to use—forever."
         }
       }
     ]

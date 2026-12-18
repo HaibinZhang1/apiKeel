@@ -1,6 +1,6 @@
 {
-  "name": "Apiflow - 开源的API文档、测试平台",
-  "short_name": "Apiflow",
+  "name": "ApiKeel - 开源的API文档、测试平台",
+  "short_name": "ApiKeel",
   "description": "Postman 和 Apifox 的强大替代品，工作流程快 3 倍",
   "start_url": "/",
   "display": "standalone",
