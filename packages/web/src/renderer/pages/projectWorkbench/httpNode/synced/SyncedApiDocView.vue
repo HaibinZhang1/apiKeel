@@ -285,6 +285,7 @@ import { computed, defineAsyncComponent } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Copy, Plus } from 'lucide-vue-next';
 import { ElMessage } from 'element-plus';
+import { copyTextToClipboard } from '@/helper';
 import { useEnvironment } from '@/store/projectWorkbench/environmentStore';
 import type { HttpNode } from '@src/types';
 
@@ -320,10 +321,10 @@ const bodyFormParams = computed(() => {
 });
 
 const handleCopyText = async (text: string) => {
-  try {
-    await navigator.clipboard.writeText(text);
+  const ok = await copyTextToClipboard(text);
+  if (ok) {
     ElMessage.success(t('复制成功'));
-  } catch {
+  } else {
     ElMessage.error(t('复制失败'));
   }
 };

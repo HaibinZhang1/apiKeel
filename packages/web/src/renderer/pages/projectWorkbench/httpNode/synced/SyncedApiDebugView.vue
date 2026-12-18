@@ -499,6 +499,7 @@ import { useProjectWorkbench } from '@/store/projectWorkbench/projectWorkbenchSt
 import { useEnvironment } from '@/store/projectWorkbench/environmentStore';
 import { useHttpNodeResponse } from '@/store/httpNode/httpNodeResponseStore';
 import { sendRequest, stopRequest } from '@/server/request/request';
+import { copyTextToClipboard } from '@/helper';
 import type { ApidocProperty, DocDebugCase, HttpNode } from '@src/types';
 
 const SJsonEditor = defineAsyncComponent(() => import('@/components/common/jsonEditor/ClJsonEditor.vue'));
@@ -873,10 +874,10 @@ const handleSaveLiveResponse = async () => {
 };
 
 const handleCopyText = async (text: string) => {
-  try {
-    await navigator.clipboard.writeText(text);
+  const ok = await copyTextToClipboard(text);
+  if (ok) {
     ElMessage.success(t('复制成功'));
-  } catch {
+  } else {
     ElMessage.error(t('复制失败'));
   }
 };

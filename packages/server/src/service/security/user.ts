@@ -497,7 +497,7 @@ export class UserService {
   // 访客登录(默认创建一个固定密码的用户)
   async guestLogin() {
     const systemConfig = await this.systemConfigService.getSystemConfig();
-    if (!systemConfig.enableGuest) {
+    if (!this.securityConfig.allowGuestLogin || !systemConfig.enableGuest) {
       throwError(4003, '系统已关闭一键创建账号功能');
     }
     const loginName = `guest_${Date.now().toString().slice(-8)}`;

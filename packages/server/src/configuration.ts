@@ -216,7 +216,7 @@ export class ContainerLifeCycle {
           if (strHashedContent !== originSignContent) {
             return throwError(4002, '接口签名验证不通过');
           }
-          if (Date.now() - Number(timestamp) > this.config.ttl) {
+          if (this.config.ttl > 0 && Math.abs(Date.now() - Number(timestamp)) > this.config.ttl) {
             return throwError(4002, '接口调用已过期');
           }
           // nonce去重防止重放攻击

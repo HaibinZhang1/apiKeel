@@ -9,7 +9,7 @@ export const useSystemConfig = defineStore('systemConfig', () => {
   const enableGuest = ref(false)
   const enableRegister = ref(false)
   const enableForgotPassword = ref(false)
-  const enableExternalLinks = ref(!brandConfig.isCleanMode)
+  const enableExternalLinks = ref(false)
   const isOfficial = ref(false)
   const loaded = ref(false)
   // 获取当前系统功能配置
@@ -22,11 +22,11 @@ export const useSystemConfig = defineStore('systemConfig', () => {
   })
   // 应用系统功能配置
   const applyConfig = (config: SystemFeatureConfig): void => {
-    enableGuest.value = config.enableGuest
-    enableRegister.value = config.enableRegister
-    enableForgotPassword.value = config.enableForgotPassword
-    enableExternalLinks.value = brandConfig.isCleanMode ? false : config.enableExternalLinks
-    isOfficial.value = config.isOfficial
+    enableGuest.value = Boolean(config.enableGuest)
+    enableRegister.value = Boolean(config.enableRegister)
+    enableForgotPassword.value = Boolean(config.enableForgotPassword)
+    enableExternalLinks.value = brandConfig.isCleanMode ? false : Boolean(config.enableExternalLinks)
+    isOfficial.value = Boolean(config.isOfficial)
   }
   // 从服务端获取系统功能开关配置
   const fetchConfig = async () => {

@@ -1,6 +1,12 @@
 import { HttpRequestOptions, ResponseInfo, ChunkWithTimestampe } from '@src/types';
 import { appSettingsCache } from '@/cache/settings/appSettingsCache';
+import { runtimeCache } from '@/cache/runtime/runtimeCache';
 import { getCertificateErrorMessage } from './certificateError';
+
+const getProxyAuthHeader = (): Record<string, string> => {
+  const token = runtimeCache.getUserInfo()?.token;
+  return token ? { Authorization: token } : {};
+};
 
 type ResponseWrapperResult = { code: number; msg: string; data: unknown };
 type ProxyControllerResult = { success: boolean; data?: unknown; message?: string };
@@ -74,6 +80,7 @@ const handleSSEStream = async (
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
+        ...getProxyAuthHeader(),
       },
       body: JSON.stringify({ ...params, enableStream: true }),
     });
@@ -168,8 +175,9 @@ const handleNormalRequest = async (
 
     //准备请求体
     let requestBody: BodyInit | undefined;
-    let requestHeaders: HeadersInit = {
+    let requestHeaders: Record<string, string> = {
       'Content-Type': 'application/json',
+      ...getProxyAuthHeader(),
     };
 
     //处理FormData类型
@@ -194,7 +202,9 @@ const handleNormalRequest = async (
 
       requestBody = formData;
       //FormData会自动设置Content-Type，不需要手动设置
-      requestHeaders = {};
+      requestHeaders = {
+        ...getProxyAuthHeader(),
+      };
     } else if (params.bodyType === 'binary') {
       console.warn('Web模式下暂不支持Binary请求');
       throw new Error('Web模式下暂不支持Binary请求');

@@ -38,6 +38,10 @@ export default (): MidwayConfig => {
   if (process.env.MONGODB_AUTH_SOURCE) {
     mongooseOptions.authSource = process.env.MONGODB_AUTH_SOURCE;
   }
+  const rawSignTtl = process.env.REQ_SIGN_TTL_MS;
+  const parsedSignTtl = rawSignTtl !== undefined && rawSignTtl.trim() !== '' ? Number(rawSignTtl) : NaN;
+  // 配置为 0 或负数时取消签名时间差校验（适合内网客户端时钟不同步场景）
+  const signTtlMs = Number.isFinite(parsedSignTtl) ? Math.max(0, parsedSignTtl) : 1000 * 60;
 
   return {
     keys: 'apikeel',
@@ -166,6 +170,7 @@ export default (): MidwayConfig => {
       strictPassword: true,
       defaultUserPassword: '111111',
       allowEmailRegister: process.env.ALLOW_EMAIL_REGISTER === 'true', // 是否允许邮箱注册，默认false
+      allowGuestLogin: process.env.ALLOW_GUEST_LOGIN === 'true', // 是否允许游客一键创建账号，默认false
     },
     emailConfig: {
       accessKeyId: process.env.ALIYUN_ACCESS_KEY_ID || '',
@@ -196,7 +201,10 @@ export default (): MidwayConfig => {
       maxAge: 60 * 60 * 24
     },
     signConfig: {
-      ttl: 1000 * 60
+      ttl: signTtlMs,
+    },
+    proxyConfig: {
+      requireAuth: process.env.PROXY_REQUIRE_AUTH === 'true',
     },
     rateLimitConfig: {
       globalMaxRequests: 100,

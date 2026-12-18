@@ -1,0 +1,114 @@
+name: apikeel
+
+services:
+  mongo:
+    image: apikeel/apikeel-mongo:6
+    container_name: apikeel-mongo
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USERNAME}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD}
+      MONGO_INITDB_DATABASE: ${MONGO_DATABASE:-apikeel}
+    volumes:
+      - apikeel_mongo_data:/data/db
+    networks:
+      - apikeel-net
+    healthcheck:
+      test: ["CMD-SHELL", "mongosh --quiet --username \"$$MONGO_INITDB_ROOT_USERNAME\" --password \"$$MONGO_INITDB_ROOT_PASSWORD\" --authenticationDatabase admin --eval \"db.runCommand({ ping: 1 })\""]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "5"
+
+  server:
+    image: apikeel/apikeel-server:${APIKEEL_VERSION:-0.9.87}
+    container_name: apikeel-server
+    restart: unless-stopped
+    depends_on:
+      mongo:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      TZ: ${TZ:-Asia/Shanghai}
+      LOG_DIR: /app/logs
+      # 独立传递账号密码，避免密码包含特殊字符导致连接串解析失败
+      MONGODB_URI: "mongodb://mongo:27017/${MONGO_DATABASE:-apikeel}?authSource=admin"
+      MONGODB_USER: ${MONGO_ROOT_USERNAME}
+      MONGODB_PASS: ${MONGO_ROOT_PASSWORD}
+      MONGODB_AUTH_SOURCE: admin
+      DEPLOYMENT_TYPE: ${DEPLOYMENT_TYPE:-user}
+      # 显式配置允许扫描/代理的 Spring Boot 测试网段（如 10.20.30.0/24），切勿放行 172.17.* 容器网段或生产网段
+      PROXY_ALLOWED_PRIVATE_HOSTS: ${PROXY_ALLOWED_PRIVATE_HOSTS:-}
+      OPENAPI_SYNC_MAX_CONCURRENCY: ${OPENAPI_SYNC_MAX_CONCURRENCY:-3}
+      # 0 表示取消签名时间差限制（防内网客户端与服务器时钟偏差导致“接口调用已过期”）
+      REQ_SIGN_TTL_MS: ${REQ_SIGN_TTL_MS:-0}
+      # 强制要求登录态后方可调用 /api/proxy/http 在线调试代理
+      PROXY_REQUIRE_AUTH: ${PROXY_REQUIRE_AUTH:-true}
+      # 彻底关闭并隐藏游客一键创建账号登录
+      ALLOW_GUEST_LOGIN: ${ALLOW_GUEST_LOGIN:-false}
+      ALLOW_EMAIL_REGISTER: ${ALLOW_EMAIL_REGISTER:-false}
+      # 防止宿主机意外透传外网代理变量影响内网直连扫描
+      HTTP_PROXY: ""
+      HTTPS_PROXY: ""
+      ALL_PROXY: ""
+      http_proxy: ""
+      https_proxy: ""
+      all_proxy: ""
+    volumes:
+      - apikeel_server_logs:/app/logs
+      - apikeel_uploads:/data/apikeel_upload
+    networks:
+      - apikeel-net
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:7001/api/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "5"
+
+  web:
+    image: apikeel/apikeel-web:${APIKEEL_VERSION:-0.9.87}
+    container_name: apikeel-web
+    restart: unless-stopped
+    depends_on:
+      server:
+        condition: service_healthy
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+      DEPLOYMENT_TYPE: ${DEPLOYMENT_TYPE:-user}
+    ports:
+      # 仅对外暴露单个不常见 Web 端口，mongo 与 server 仅在内部容器网络通信
+      - "${APP_PORT:-18080}:80"
+    networks:
+      - apikeel-net
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:80/ >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "5"
+
+networks:
+  apikeel-net:
+    driver: bridge
+
+volumes:
+  apikeel_mongo_data:
+  apikeel_server_logs:
+  apikeel_uploads:

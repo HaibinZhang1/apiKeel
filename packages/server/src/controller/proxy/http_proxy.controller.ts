@@ -1,7 +1,10 @@
-import { Controller, Post, Body, Inject, Files } from '@midwayjs/core';
+import { Controller, Post, Body, Inject, Files, Config } from '@midwayjs/core';
 import { Context } from '@midwayjs/koa';
+import * as jwt from 'jsonwebtoken';
 import { HttpProxyService } from '../../service/proxy/http_proxy.service.js';
 import { ProxyRequestParams } from '../../types/proxy.js';
+import { GlobalConfig, LoginTokenInfo } from '../../types/types.js';
+import { throwError } from '../../utils/utils.js';
 import FormData from 'form-data';
 import fs from 'fs/promises';
 import { basename } from 'path';
@@ -14,14 +17,44 @@ const UPSTREAM_REQUEST_FAILED_STATUS = 424;
 @Controller('/api/proxy')
 export class HttpProxyController {
   @Inject()
-  ctx: Context;
+    ctx: Context;
 
   @Inject()
-  httpProxyService: HttpProxyService;
+    httpProxyService: HttpProxyService;
+
+  @Config('proxyConfig')
+    proxyConfig: GlobalConfig['proxyConfig'];
+
+  @Config('jwtConfig')
+    jwtConfig: GlobalConfig['jwtConfig'];
+
+  // 按配置校验在线代理登录态（私有化部署开启 PROXY_REQUIRE_AUTH=true 时拦截未登录访问）
+  private verifyProxyAuthIfRequired(): void {
+    if (!this.proxyConfig?.requireAuth) {
+      return;
+    }
+    const rawAuth = this.ctx.headers.authorization;
+    const token = typeof rawAuth === 'string'
+      ? rawAuth.replace(/^Bearer\s+/i, '').trim()
+      : '';
+    if (!token) {
+      throwError(4100, '请先登录后再使用在线调试代理');
+    }
+    try {
+      const tokenInfo = jwt.default.verify(
+        token,
+        this.jwtConfig.secretOrPrivateKey
+      ) as LoginTokenInfo;
+      this.ctx.tokenInfo = tokenInfo;
+    } catch {
+      throwError(4100, '登录状态已过期，请重新登录');
+    }
+  }
 
   //普通HTTP请求
   @Post('/http')
   async proxyHttp(@Body() body: ProxyRequestParams, @Files() files?: Record<string, unknown[]>) {
+    this.verifyProxyAuthIfRequired();
     //处理FormData类型的请求体
     if (body.bodyType === 'formdata' && body.formDataFields && files) {
       try {

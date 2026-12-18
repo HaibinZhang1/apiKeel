@@ -52,6 +52,10 @@ export type GlobalConfig = {
      * 是否允许邮箱注册
      */
     allowEmailRegister: boolean;
+    /**
+     * 是否允许游客/一键创建账号登录
+     */
+    allowGuestLogin: boolean;
   };
   emailConfig: {
     /**
@@ -95,6 +99,15 @@ export type GlobalConfig = {
   signConfig: {
     ttl: number
   }
+  /**
+   * HTTP 代理配置
+   */
+  proxyConfig: {
+    /**
+     * 是否要求登录态才能调用 /api/proxy/http（私有化内网建议开启）
+     */
+    requireAuth: boolean;
+  };
   /**
    * 限流相关配置
    */

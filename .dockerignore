@@ -1,8 +1,38 @@
-node_modules
+# 依赖与构建产物
+**/node_modules
+**/dist
+**/out
+**/.next
+**/.vite
+**/.turbo
+packages/web/src-tauri/target
+
+# 版本控制与编辑器
 .git
-dist
-.DS_Store
-npm-debug.log*
-docker-compose.override.yml
+.github
 .vscode
 .idea
+.DS_Store
+
+# 日志与本地运行缓存
+**/logs
+*.log
+npm-debug.log*
+run/
+test-results/
+playwright-report/
+
+# 本地环境与敏感配置（切勿打入镜像）
+.env
+.env.*
+**/.env
+**/.env.*
+!.env.example
+!.env.*.example
+packages/server/src/config/config.local.js
+docker-compose.override.yml
+
+# 离线发布产物
+release
+*.tar
+*.tar.gz

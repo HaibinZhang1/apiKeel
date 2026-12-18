@@ -9,17 +9,35 @@ import { throwError } from '../../utils/utils.js';
 export class SystemConfigService {
   @InjectEntityModel(SystemConfig) systemConfigModel: ReturnModelType<typeof SystemConfig>;
   @Config('permission') permissionConfig: GlobalConfig['permission'];
+  @Config('security') securityConfig: GlobalConfig['security'];
   // 获取系统配置（单例，不存在则自动创建默认值）
   async getSystemConfig() {
     const isOfficial = !this.permissionConfig.isFree;
+    const allowGuestByEnv = Boolean(this.securityConfig?.allowGuestLogin);
     if (!isOfficial) {
-      return { enableGuest: false, enableRegister: false, enableForgotPassword: false, isOfficial: false };
+      return {
+        enableGuest: false,
+        enableRegister: false,
+        enableForgotPassword: false,
+        enableExternalLinks: false,
+        isOfficial: false,
+      };
     }
     let config = await this.systemConfigModel.findOne({}, { enableGuest: 1, enableRegister: 1, enableForgotPassword: 1 }).lean();
     if (!config) {
-      config = await this.systemConfigModel.create({ enableGuest: true, enableRegister: true, enableForgotPassword: true });
+      config = await this.systemConfigModel.create({
+        enableGuest: allowGuestByEnv,
+        enableRegister: true,
+        enableForgotPassword: true,
+      });
     }
-    return { enableGuest: config.enableGuest, enableRegister: config.enableRegister, enableForgotPassword: config.enableForgotPassword ?? false, isOfficial: true };
+    return {
+      enableGuest: allowGuestByEnv && Boolean(config.enableGuest),
+      enableRegister: Boolean(config.enableRegister),
+      enableForgotPassword: Boolean(config.enableForgotPassword ?? false),
+      enableExternalLinks: true,
+      isOfficial: true,
+    };
   }
   // 更新系统配置（仅 DEPLOYMENT_TYPE=official 时允许）
   async updateSystemConfig(params: { enableGuest?: boolean; enableRegister?: boolean; enableForgotPassword?: boolean }) {

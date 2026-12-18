@@ -708,7 +708,8 @@ const handleTestConnection = async () => {
       };
     const res = await request.post<CommonResponse<TestConnectionResult>, CommonResponse<TestConnectionResult>>(
       '/api/project/sync/test_connection',
-      payload
+      payload,
+      { timeout: 120000 }
     );
     testResult.value = res.data || null;
     if (res.data?.ok) {
@@ -730,7 +731,8 @@ const handleRunSync = async (force: boolean) => {
       {
         projectId: projectId.value,
         force,
-      }
+      },
+      { timeout: 120000 }
     );
     const log = res.data;
     await Promise.all([
