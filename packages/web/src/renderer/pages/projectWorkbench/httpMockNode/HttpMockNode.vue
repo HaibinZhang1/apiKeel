@@ -7,6 +7,9 @@
       <CleanTabPane :label="t('日志')" name="logs">
         <MockLog />
       </CleanTabPane>
+      <CleanTabPane :label="t('使用说明')" name="guide">
+        <MockGuidePanel />
+      </CleanTabPane>
     </CleanTabs>
   </div>
 </template>
@@ -16,6 +19,7 @@ import { ref, watch, onMounted } from 'vue'
 import { CleanTabs, CleanTabPane } from '@/components/ui/cleanDesign/tabs'
 import MockConfig from './mockConfig/MockConfig.vue'
 import MockLog from './mockLog/MockLog.vue'
+import MockGuidePanel from '../mockService/MockGuidePanel.vue'
 import { useI18n } from 'vue-i18n'
 import { storeToRefs } from 'pinia'
 import { useHttpMockNode } from '@/store/httpMockNode/httpMockNodeStore'

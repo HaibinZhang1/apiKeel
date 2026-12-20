@@ -39,6 +39,10 @@ export const useProjectWorkbench = defineStore('projectWorkbench', () => {
     hasToken: false,
     responseEnvelopeEnabled: false,
   });
+  const pendingServerMockTab = ref<'config' | 'logs' | 'guide' | null>(null);
+  const setPendingServerMockTab = (tab: 'config' | 'logs' | 'guide' | null): void => {
+    pendingServerMockTab.value = tab;
+  };
   const setEnvelopeConfig = (cfg?: Partial<ProjectEnvelopeConfig> | null): void => {
     envelopeConfig.value = {
       enabled: Boolean(cfg?.enabled),
@@ -164,9 +168,11 @@ export const useProjectWorkbench = defineStore('projectWorkbench', () => {
     envelopeConfig,
     syncStatus,
     mockSummary,
+    pendingServerMockTab,
     setEnvelopeConfig,
     setSyncStatus,
     setMockSummary,
+    setPendingServerMockTab,
     changeProjectId,
     changeProjectName,
     changePermission,

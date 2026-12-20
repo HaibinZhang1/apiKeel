@@ -29,7 +29,7 @@
         </div>
       </div>
       <div class="form-row">
-        <div class="form-item flex-item">
+        <div class="form-item url-field-item">
           <label class="form-label">
             {{ t('请求URL') }}
             <el-tooltip placement="top" :open-delay="500">
@@ -374,7 +374,8 @@ const handleMockStatusChanged = (data: { nodeId: string; status: 'running' | 'st
 
 .form-row {
   display: flex;
-  gap: 24px;
+  flex-wrap: wrap;
+  gap: 16px 24px;
   align-items: flex-start;
 }
 
@@ -386,6 +387,12 @@ const handleMockStatusChanged = (data: { nodeId: string; status: 'running' | 'st
 
 .flex-item {
   flex: 0 0 auto;
+}
+
+.url-field-item {
+  flex: 1 1 360px;
+  min-width: 260px;
+  max-width: 520px;
 }
 
 .form-label {
@@ -401,14 +408,14 @@ const handleMockStatusChanged = (data: { nodeId: string; status: 'running' | 'st
 }
 
 .url-input {
-  width: 520px;
+  width: 100%;
+  max-width: 520px;
 }
 
 .methods-group {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  min-width: 400px;
 }
 
 .methods-group :deep(.el-checkbox) {

@@ -89,7 +89,7 @@
     <!-- 固定JSON编辑器区域 -->
     <div v-if="response.jsonConfig.mode === 'fixed'" class="fixed-json-hint">
       {{ t('支持动态回填任意入参：') }}
-      <code>&#123;&#123;$body.bizBody.xxx&#125;&#125;</code>、<code>&#123;&#123;$query.xxx&#125;&#125;</code>、<code>&#123;&#123;$header.xxx&#125;&#125;</code>、<code>&#123;&#123;$path.xxx&#125;&#125;</code>、<code>&#123;&#123;$timestamp&#125;&#125;</code>、<code>&#123;&#123;$uuid&#125;&#125;</code>、<code>&#123;&#123;$randomInt&#125;&#125;</code>（{{ t('支持 | 默认值') }}）
+      <code>&#123;&#123;$body.bizBody.xxx&#125;&#125;</code>、<code>&#123;&#123;$query.xxx&#125;&#125;</code>、<code>&#123;&#123;$header.xxx&#125;&#125;</code>、<code>&#123;&#123;$path.xxx&#125;&#125;</code>、<code>&#123;&#123;$timestamp&#125;&#125;</code>、<code>&#123;&#123;$uuid&#125;&#125;</code>、<code>&#123;&#123;$randomInt&#125;&#125;</code>（{{ t('支持写默认值，如') }} <code>&#123;&#123;$body.bizBody.name | 匿名&#125;&#125;</code>）
     </div>
     <SJsonEditor
       v-if="response.jsonConfig.mode === 'fixed'"

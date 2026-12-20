@@ -7,7 +7,7 @@ import type { Method } from '@src/types/request';
 import { ApidocBaseInfo, ApidocProperty } from "../httpNode/types";
 
 // Mock节点激活选项卡类型
-export type MockNodeActiveTabType = 'config' | 'logs';
+export type MockNodeActiveTabType = 'config' | 'logs' | 'guide';
 
 export type HttpMockConditionRule = {
   source: 'body' | 'query' | 'header' | 'path';

@@ -25,6 +25,10 @@
               <Copy :size="12" class="mr-1" />
               {{ t('复制') }}
             </el-button>
+            <el-button link type="primary" size="small" class="copy-mock-btn" @click="handleOpenMockGuide">
+              <BookOpen :size="12" class="mr-1" />
+              {{ t('Mock 说明') }}
+            </el-button>
           </span>
         </div>
       </div>
@@ -295,11 +299,12 @@
 <script lang="ts" setup>
 import { computed, defineAsyncComponent } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { Copy, Plus, Server } from 'lucide-vue-next';
+import { BookOpen, Copy, Plus, Server } from 'lucide-vue-next';
 import { ElMessage } from 'element-plus';
 import { copyTextToClipboard } from '@/helper';
 import { appSettingsCache } from '@/cache/settings/appSettingsCache';
 import { useEnvironment } from '@/store/projectWorkbench/environmentStore';
+import { useProjectNav } from '@/store/projectWorkbench/projectNavStore';
 import { useProjectWorkbench } from '@/store/projectWorkbench/projectWorkbenchStore';
 import type { HttpNode } from '@src/types';
 
@@ -320,6 +325,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n();
 const environmentStore = useEnvironment();
+const projectNavStore = useProjectNav();
 const projectWorkbenchStore = useProjectWorkbench();
 
 const effectiveBaseUrl = computed(() => {
@@ -354,6 +360,25 @@ const handleCopyText = async (text: string) => {
   } else {
     ElMessage.error(t('复制失败'));
   }
+};
+
+const handleOpenMockGuide = () => {
+  const projectId = props.doc.projectId || projectWorkbenchStore.projectId || '';
+  if (!projectId) return;
+  projectWorkbenchStore.setPendingServerMockTab('guide');
+  projectNavStore.addNav({
+    _id: 'serverMock',
+    projectId,
+    tabType: 'serverMock',
+    label: t('Mock 服务'),
+    head: {
+      icon: '',
+      color: '',
+    },
+    saved: true,
+    fixed: true,
+    selected: true,
+  });
 };
 </script>
 
@@ -405,6 +430,8 @@ const handleCopyText = async (text: string) => {
 
 .meta-label {
   color: var(--gray-500);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .meta-value {
@@ -414,11 +441,13 @@ const handleCopyText = async (text: string) => {
 .mock-meta-item {
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 4px;
 }
 
 .mock-url-val {
   color: var(--theme-color, #409eff);
+  word-break: break-all;
 }
 
 .copy-mock-btn {

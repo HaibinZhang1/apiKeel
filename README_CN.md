@@ -89,7 +89,7 @@ Postman / Apifox 开源替代方案
 
 - HTTP API 测试（RESTful），支持连接池与 keep-alive 连接复用
 - WebSocket 测试
-- Mock Server（HTTP / WebSocket / SSE）
+- Mock Server（HTTP / WebSocket / SSE），详见 [服务端 Mock 使用说明](./docs/mock-guide.md)
 - 环境变量与变量系统
 - 请求前 / 请求后脚本
 - 项目与文件夹管理

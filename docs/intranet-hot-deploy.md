@@ -115,3 +115,4 @@ cd /app/ApiKeel
 - [deploy/intranet/uninstall.sh](../deploy/intranet/uninstall.sh)：安全停止与卸载脚本（默认保留 MongoDB 数据卷）
 - [scripts/build-intranet-bundle.sh](../scripts/build-intranet-bundle.sh)：开发机全量/`--server-only` 离线镜像打包脚本
 - [scripts/build-intranet-patch.sh](../scripts/build-intranet-patch.sh)：开发机轻量热更新补丁打包脚本
+- [docs/mock-guide.md](./mock-guide.md)：面向开发与测试人员的服务端 Mock 使用说明（含截图与动态变量速查）

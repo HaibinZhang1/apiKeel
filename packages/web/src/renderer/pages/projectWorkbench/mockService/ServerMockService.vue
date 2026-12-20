@@ -11,6 +11,15 @@
           <el-tag v-if="form.enabled && hasTokenConfigured" type="warning" size="small" effect="plain">
             {{ t('已启用 Token 校验') }}
           </el-tag>
+          <el-button
+            size="small"
+            plain
+            class="guide-shortcut-btn"
+            @click="activeTab = 'guide'"
+          >
+            <BookOpen :size="13" class="mr-1" />
+            {{ t('使用说明') }}
+          </el-button>
         </div>
         <p class="page-desc">
           {{ t('将联调地址的 BaseURL 指向下方 Mock 根地址即可直接获取模拟返回数据，支持自定义 Mock 节点、调试用例响应示例与接口文档自动生成三级命中。') }}
@@ -134,7 +143,7 @@
                   <code>&#123;&#123;$body.bizBody.xxx&#125;&#125;</code>、
                   <code>&#123;&#123;$query.xxx&#125;&#125;</code>、
                   <code>&#123;&#123;$header.xxx&#125;&#125;</code>、
-                  <code>&#123;&#123;$path.xxx&#125;&#125;</code>（{{ t('支持 | 默认值') }}）
+                  <code>&#123;&#123;$path.xxx&#125;&#125;</code>（{{ t('支持写默认值，如') }} <code>&#123;&#123;$body.bizBody.name | 匿名&#125;&#125;</code>）
                 </div>
               </el-form-item>
             </template>
@@ -255,6 +264,11 @@
           />
         </div>
       </el-tab-pane>
+
+      <!-- Tab 3: 使用说明 -->
+      <el-tab-pane :label="t('使用说明')" name="guide">
+        <MockGuidePanel :mock-base-url="mockBaseUrl" hide-base-url-bar />
+      </el-tab-pane>
     </el-tabs>
 
     <!-- 日志详情弹窗 -->
@@ -284,13 +298,14 @@ import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import dayjs from 'dayjs';
-import { Copy } from 'lucide-vue-next';
+import { BookOpen, Copy } from 'lucide-vue-next';
 import { ElMessage } from 'element-plus';
 import { ClConfirm } from '@/components/ui/cleanDesign/clConfirm/ClConfirm2';
 import { request } from '@/api/api';
 import { copyTextToClipboard } from '@/helper';
 import { appSettingsCache } from '@/cache/settings/appSettingsCache';
 import { useProjectWorkbench } from '@/store/projectWorkbench/projectWorkbenchStore';
+import MockGuidePanel from './MockGuidePanel.vue';
 import type { CommonResponse, ProjectMockConfigData, ServerMockLogItem } from '@src/types';
 
 const { t } = useI18n();
@@ -298,7 +313,7 @@ const route = useRoute();
 const projectWorkbenchStore = useProjectWorkbench();
 
 const projectId = computed(() => (route.query.id as string) || projectWorkbenchStore.projectId || '');
-const activeTab = ref<'config' | 'logs'>('config');
+const activeTab = ref<'config' | 'logs' | 'guide'>('config');
 const loading = ref(false);
 const saving = ref(false);
 const logsLoading = ref(false);
@@ -533,6 +548,17 @@ watch(projectId, () => {
   }
 });
 
+watch(
+  () => projectWorkbenchStore.pendingServerMockTab,
+  (targetTab) => {
+    if (targetTab) {
+      activeTab.value = targetTab;
+      projectWorkbenchStore.setPendingServerMockTab(null);
+    }
+  },
+  { immediate: true }
+);
+
 onMounted(() => {
   fetchConfig();
 });
@@ -558,7 +584,12 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 10px;
+  flex-wrap: wrap;
   margin-bottom: 6px;
+}
+
+.guide-shortcut-btn {
+  margin-left: auto;
 }
 
 .page-title {
@@ -628,7 +659,24 @@ onMounted(() => {
 .fallback-group {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
+  width: 100%;
+}
+
+.mock-form :deep(.el-checkbox) {
+  height: auto;
+  align-items: flex-start;
+  white-space: normal;
+  margin-right: 0;
+}
+
+.mock-form :deep(.el-checkbox__input) {
+  margin-top: 3px;
+}
+
+.mock-form :deep(.el-checkbox__label) {
+  white-space: normal;
+  line-height: 1.5;
 }
 
 .field-hint {
