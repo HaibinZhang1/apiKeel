@@ -13,6 +13,11 @@
         >
           <span class="pill-name">{{ item.name }}</span>
           <span
+            v-if="item.isDefaultMock"
+            class="pill-mock-tag"
+            :title="t('当前作为该接口的默认 Mock 返回')"
+          >Mock</span>
+          <span
             v-if="isCaseOutdated(item)"
             class="pill-dot outdated"
             :title="t('接口定义已更新')"
@@ -387,6 +392,16 @@
                   {{ t('保存于 {time}', { time: formatTime(activeCase.responseExample.savedAt) }) }}
                 </span>
                 <el-button
+                  v-if="canEdit"
+                  size="small"
+                  :type="activeCase.isDefaultMock ? 'success' : 'default'"
+                  :plain="!activeCase.isDefaultMock"
+                  :loading="togglingDefaultMock"
+                  @click="handleToggleDefaultMock"
+                >
+                  {{ activeCase.isDefaultMock ? t('默认 Mock') : t('设为默认 Mock') }}
+                </el-button>
+                <el-button
                   link
                   size="small"
                   @click="handleCopyText(activeCase.responseExample.body || '')"
@@ -524,6 +539,7 @@ const activeReqTab = ref<'body' | 'headers' | 'query' | 'path' | 'preScript' | '
 const activeRespTab = ref<'live' | 'request' | 'example'>('live');
 const bodyJsonEditorRef = ref<{ format?: () => void } | null>(null);
 const sentInSession = ref(false);
+const togglingDefaultMock = ref(false);
 
 const layout = computed(() => projectWorkbenchStore.layout);
 const cases = computed(() => caseStore.getCases(props.doc._id));
@@ -873,6 +889,20 @@ const handleSaveLiveResponse = async () => {
   }
 };
 
+const handleToggleDefaultMock = async () => {
+  if (!props.canEdit || !activeCase.value) return;
+  togglingDefaultMock.value = true;
+  const nextVal = !activeCase.value.isDefaultMock;
+  try {
+    await caseStore.setDefaultMockCase(props.projectId, props.doc._id, activeCase.value._id, nextVal);
+    ElMessage.success(nextVal ? t('已设为该接口的默认 Mock 响应') : t('已取消默认 Mock 标记'));
+  } catch {
+    // 拦截器已提示
+  } finally {
+    togglingDefaultMock.value = false;
+  }
+};
+
 const handleCopyText = async (text: string) => {
   const ok = await copyTextToClipboard(text);
   if (ok) {
@@ -956,6 +986,16 @@ defineExpose({
   &.dirty {
     background: var(--el-color-primary);
   }
+}
+
+.pill-mock-tag {
+  padding: 0 5px;
+  font-size: 11px;
+  line-height: 16px;
+  border-radius: 3px;
+  background: rgba(103, 194, 58, 0.14);
+  color: #529b2e;
+  font-weight: 500;
 }
 
 .new-case-btn {

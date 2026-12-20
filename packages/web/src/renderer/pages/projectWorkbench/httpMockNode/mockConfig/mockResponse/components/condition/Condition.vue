@@ -14,8 +14,65 @@
     </div>
     
     <div v-if="!isCollapsed" class="section-content">
-      <!-- 条件脚本 -->
-      <div class="form-row">
+      <!-- 网页端（服务端 Mock）：安全声明式入参条件匹配表格 -->
+      <div v-if="!isDesktopEnv" class="rules-editor">
+        <div class="rules-toolbar">
+          <span class="rules-label">{{ t('匹配逻辑') }}：</span>
+          <el-radio-group v-model="matchTypeProxy" size="small">
+            <el-radio-button value="all">{{ t('满足全部条件') }}</el-radio-button>
+            <el-radio-button value="any">{{ t('满足任一条件') }}</el-radio-button>
+          </el-radio-group>
+          <el-button size="small" type="primary" plain @click="handleAddRule">
+            {{ t('添加条件') }}
+          </el-button>
+        </div>
+
+        <div v-if="conditionRules.length === 0" class="rules-empty">
+          {{ t('尚未添加入参条件，可点击「添加条件」按请求体字段（如 bizBody.payeeAcctNo）、Query 或 Header 自动匹配该返回分支') }}
+        </div>
+
+        <div v-else class="rules-list">
+          <div v-for="(rule, idx) in conditionRules" :key="idx" class="rule-row">
+            <el-select v-model="rule.source" size="small" style="width: 105px">
+              <el-option :label="t('请求体 Body')" value="body" />
+              <el-option label="Query" value="query" />
+              <el-option label="Header" value="header" />
+              <el-option label="Path" value="path" />
+            </el-select>
+            <el-input
+              v-model="rule.field"
+              size="small"
+              :placeholder="t('字段路径，如 bizBody.payeeAcctNo')"
+              style="flex: 1.2"
+            />
+            <el-select v-model="rule.operator" size="small" style="width: 100px">
+              <el-option :label="t('等于')" value="eq" />
+              <el-option :label="t('不等于')" value="neq" />
+              <el-option :label="t('包含')" value="contains" />
+              <el-option :label="t('存在')" value="exists" />
+              <el-option :label="t('大于')" value="gt" />
+              <el-option :label="t('小于')" value="lt" />
+              <el-option :label="t('正则')" value="regex" />
+            </el-select>
+            <el-input
+              v-if="rule.operator !== 'exists'"
+              v-model="rule.value"
+              size="small"
+              :placeholder="t('期望值，如 ERR_FROZEN')"
+              style="flex: 1"
+            />
+            <el-button link type="danger" size="small" @click="handleRemoveRule(idx)">
+              {{ t('删除') }}
+            </el-button>
+          </div>
+        </div>
+        <div class="rules-tip">
+          {{ t('提示：除了按入参自动命中外，调用方也可通过请求头 x-mock-case 传入本响应标签名直接指定返回。') }}
+        </div>
+      </div>
+
+      <!-- 桌面端：保留原有脚本条件编辑器 -->
+      <div v-else class="form-row">
         <div class="form-item full-width">
           <div class="script-editor-wrapper">
             <CodeEditor
@@ -40,9 +97,9 @@ import { ClConfirm } from '@/components/ui/cleanDesign/clConfirm/ClConfirm2';
 import { Close, ArrowRight, ArrowDown } from '@element-plus/icons-vue'
 import { reqCompletionSuggestions } from './completionSuggestions'
 import { appStateCache } from '@/cache/appState/appStateCache'
-import type { HttpMockNode } from '@src/types/mockNode'
+import type { HttpMockConditionRule, HttpMockNode } from '@src/types/mockNode'
 import type { EditorConfig } from '@/components/ui/cleanDesign/codeEditor/types'
-import { message } from '@/helper'
+import { isDesktop, message } from '@/helper'
 
 const CodeEditor = defineAsyncComponent(() => import('@/components/ui/cleanDesign/codeEditor/CodeEditor.vue'))
 type Props = {
@@ -58,7 +115,39 @@ type Emits = {
 const props = defineProps<Props>()
 const emit = defineEmits<Emits>()
 const { t } = useI18n()
+const isDesktopEnv = isDesktop()
 const isCollapsed = ref(false)
+
+const ensureRulesArray = (): HttpMockConditionRule[] => {
+  if (!Array.isArray(props.response.conditions.rules)) {
+    props.response.conditions.rules = []
+  }
+  return props.response.conditions.rules
+}
+
+const conditionRules = computed(() => ensureRulesArray())
+
+const matchTypeProxy = computed<'all' | 'any'>({
+  get: () => (props.response.conditions.matchType === 'any' ? 'any' : 'all'),
+  set: (val) => {
+    props.response.conditions.matchType = val
+  },
+})
+
+const handleAddRule = () => {
+  const list = ensureRulesArray()
+  list.push({
+    source: 'body',
+    field: '',
+    operator: 'eq',
+    value: '',
+  })
+}
+
+const handleRemoveRule = (idx: number) => {
+  const list = ensureRulesArray()
+  list.splice(idx, 1)
+}
 // 编辑器配置
 const editorConfig = computed<EditorConfig>(() => ({
   enableCompletion: true,
@@ -117,6 +206,50 @@ const handleDelete = () => {
   display: flex;
   align-items: center;
   gap: 6px;
+}
+
+.rules-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rules-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.rules-label {
+  font-size: 12px;
+  color: var(--gray-600);
+}
+
+.rules-empty {
+  padding: 12px;
+  border: 1px dashed var(--gray-300);
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--gray-500);
+  background: var(--gray-50, #fafafa);
+}
+
+.rules-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.rule-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rules-tip {
+  font-size: 12px;
+  color: var(--gray-500);
 }
 
 .collapse-icon {

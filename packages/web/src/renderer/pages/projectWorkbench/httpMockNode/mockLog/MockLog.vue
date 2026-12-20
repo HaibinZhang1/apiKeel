@@ -204,6 +204,10 @@ import { ElEmpty, ElButton, ElInput, ElSelect, ElOption, ElDialog } from 'elemen
 import { ClConfirm } from '@/components/ui/cleanDesign/clConfirm/ClConfirm2';
 import type { MockLog } from '@src/types/mockNode'
 import { httpMockLogsCache } from '@/cache/mock/httpMock/httpMockLogsCache'
+import { request } from '@/api/api'
+import { isDesktop } from '@/helper'
+import { router } from '@/router'
+import type { CommonResponse, ServerMockLogItem } from '@src/types'
 import { Trash2, FileText, AlertCircle, AlertTriangle, Info, List, LayoutList } from 'lucide-vue-next'
 import { IPC_EVENTS } from '@src/types/ipc'
 import { appStateCache } from '@/cache/appState/appStateCache'
@@ -329,7 +333,7 @@ watch(viewMode, (newMode) => {
     appStateCache.setHttpMockLogViewMode(currentNodeId.value, newMode)
   }
 })
-// 从缓存加载日志
+// 从缓存（桌面端）或服务端（网页端）加载日志
 const fetchLogs = async () => {
   if (!currentNodeId.value) {
     requestLogs.value = []
@@ -340,6 +344,66 @@ const fetchLogs = async () => {
   errorMessage.value = ''
   const nodeId = currentNodeId.value
   try {
+    if (!isDesktop()) {
+      const projectId = (router.currentRoute.value.query.id as string) || ''
+      if (!projectId) {
+        requestLogs.value = []
+        return
+      }
+      const res = await request.get<
+        CommonResponse<{ total: number; rows: ServerMockLogItem[] }>,
+        CommonResponse<{ total: number; rows: ServerMockLogItem[] }>
+      >('/api/project/mock/logs', {
+        params: {
+          projectId,
+          mockNodeId: nodeId,
+          pageNum: 1,
+          pageSize: 100,
+        },
+      })
+      if (currentNodeId.value !== nodeId) return
+      const rows = res.data?.rows || []
+      requestLogs.value = rows.map((row): Extract<MockLog, { type: 'request' }> => {
+        let parsedHeaders: Record<string, string> = {}
+        try {
+          parsedHeaders = row.requestHeadersJson ? JSON.parse(row.requestHeadersJson) : {}
+        } catch {
+          parsedHeaders = {}
+        }
+        return {
+          id: row._id,
+          type: 'request',
+          nodeId,
+          projectId: row.projectId,
+          timestamp: row.createdAt ? new Date(row.createdAt).getTime() : Date.now(),
+          data: {
+            ip: row.clientIp || '-',
+            method: row.method,
+            url: row.queryString ? `${row.requestPath}?${row.queryString}` : row.requestPath,
+            path: row.requestPath,
+            query: row.queryString || '',
+            httpVersion: '1.1',
+            statusCode: row.statusCode,
+            bytesSent: (row.responseBodySummary || '').length,
+            referer: parsedHeaders.referer || '',
+            userAgent: parsedHeaders['user-agent'] || '',
+            responseTime: row.durationMs || 0,
+            mockDelay: row.delayMs || 0,
+            matchedRoute: row.matchedBranchName || row.matchedTargetName || '',
+            protocol: 'http',
+            hostname: parsedHeaders.host || '',
+            contentType: parsedHeaders['content-type'] || 'application/json',
+            contentLength: (row.requestBodySummary || '').length,
+            headers: parsedHeaders,
+            body: row.requestBodySummary || '',
+            consoleLogs: row.note
+              ? [{ level: 'info', message: `${row.note}${row.envelopeApplied ? '（已自动封装三层响应外框）' : ''}`, timestamp: row.createdAt ? new Date(row.createdAt).getTime() : Date.now() }]
+              : [],
+          },
+        }
+      })
+      return
+    }
     const allLogs = await httpMockLogsCache.getLogsByNodeId(nodeId)
     if (currentNodeId.value !== nodeId) return
     const cachedLogs = allLogs.filter((log): log is Extract<MockLog, { type: 'request' }> => log.type === 'request')
@@ -382,7 +446,16 @@ const handleClearLogs = async () => {
       type: 'warning',
     })
     if (currentNodeId.value) {
-      await httpMockLogsCache.clearLogsByNodeId(currentNodeId.value)
+      if (!isDesktop()) {
+        const projectId = (router.currentRoute.value.query.id as string) || ''
+        if (projectId) {
+          await request.delete('/api/project/mock/logs', {
+            data: { projectId, mockNodeId: currentNodeId.value },
+          })
+        }
+      } else {
+        await httpMockLogsCache.clearLogsByNodeId(currentNodeId.value)
+      }
     }
     requestLogs.value = []
   } catch (error) {

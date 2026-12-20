@@ -18,6 +18,14 @@
             <span class="meta-label">Content-Type：</span>
             <span class="meta-value mono">{{ doc.item.contentType }}</span>
           </span>
+          <span v-if="serverMockUrl" class="meta-item mock-meta-item">
+            <span class="meta-label">{{ t('Mock 地址') }}：</span>
+            <span class="meta-value mono mock-url-val">{{ serverMockUrl }}</span>
+            <el-button link type="primary" size="small" class="copy-mock-btn" @click="handleCopyText(serverMockUrl)">
+              <Copy :size="12" class="mr-1" />
+              {{ t('复制') }}
+            </el-button>
+          </span>
         </div>
       </div>
       <div class="overview-actions">
@@ -286,7 +294,9 @@ import { useI18n } from 'vue-i18n';
 import { Copy, Plus } from 'lucide-vue-next';
 import { ElMessage } from 'element-plus';
 import { copyTextToClipboard } from '@/helper';
+import { appSettingsCache } from '@/cache/settings/appSettingsCache';
 import { useEnvironment } from '@/store/projectWorkbench/environmentStore';
+import { useProjectWorkbench } from '@/store/projectWorkbench/projectWorkbenchStore';
 import type { HttpNode } from '@src/types';
 
 const SJsonEditor = defineAsyncComponent(() => import('@/components/common/jsonEditor/ClJsonEditor.vue'));
@@ -304,9 +314,20 @@ const emit = defineEmits<{
 
 const { t } = useI18n();
 const environmentStore = useEnvironment();
+const projectWorkbenchStore = useProjectWorkbench();
 
 const effectiveBaseUrl = computed(() => {
   return environmentStore.activeEnvironment?.baseUrl?.trim() || props.doc.item.url.prefix || '';
+});
+
+const serverMockUrl = computed(() => {
+  if (!projectWorkbenchStore.mockSummary.enabled) return '';
+  const serverUrl = appSettingsCache.getServerUrl().replace(/\/+$/, '');
+  const origin = serverUrl || (typeof window !== 'undefined' ? window.location.origin : '');
+  const projectId = props.doc.projectId || projectWorkbenchStore.projectId || '';
+  const rawPath = (props.doc.item.url.path || '').trim();
+  const normalizedPath = rawPath ? (rawPath.startsWith('/') ? rawPath : `/${rawPath}`) : '/';
+  return `${origin}/api/mock/${projectId}${normalizedPath}`;
 });
 
 const validPaths = computed(() => (props.doc.item.paths || []).filter(p => Boolean(p?.key?.trim())));
@@ -382,6 +403,21 @@ const handleCopyText = async (text: string) => {
 
 .meta-value {
   color: var(--gray-800);
+}
+
+.mock-meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.mock-url-val {
+  color: var(--theme-color, #409eff);
+}
+
+.copy-mock-btn {
+  padding: 0 4px;
+  height: auto;
 }
 
 .overview-actions {

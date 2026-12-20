@@ -177,6 +177,11 @@
                 <RefreshCw :size="20" :stroke-width="1.5" class="lucide-icon" />
               </el-badge>
             </template>
+            <template v-else-if="element.icon === 'server'">
+              <el-badge :is-dot="hasMockEnabled" type="success" class="sync-tool-badge">
+                <Server :size="20" :stroke-width="1.5" class="lucide-icon" />
+              </el-badge>
+            </template>
             <svg v-else class="svg-icon" aria-hidden="true">
               <use :xlink:href="element.icon"></use>
             </svg>
@@ -216,6 +221,11 @@
                   <RefreshCw :size="20" :stroke-width="1.5" class="lucide-icon" />
                 </el-badge>
               </template>
+              <template v-else-if="element.icon === 'server'">
+                <el-badge :is-dot="hasMockEnabled" type="success" class="sync-tool-badge mr-2">
+                  <Server :size="20" :stroke-width="1.5" class="lucide-icon" />
+                </el-badge>
+              </template>
               <svg v-else class="svg-icon mr-2" aria-hidden="true">
                 <use :xlink:href="element.icon"></use>
               </svg>
@@ -244,7 +254,7 @@ import { ref, Ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { storeToRefs } from 'pinia'
 import SDraggable from 'vuedraggable'
 import { MoreFilled, Close, Switch } from '@element-plus/icons-vue'
-import { Variable, ArrowDownToLine, ArrowUpToLine, Search, RefreshCw } from 'lucide-vue-next'
+import { Variable, ArrowDownToLine, ArrowUpToLine, Search, RefreshCw, Server } from 'lucide-vue-next'
 import type { ApidocBanner, ApidocOperations, ApidocProjectInfo } from '@src/types'
 import { forEachForest } from '@/helper'
 import { router } from '@/router/index'
@@ -292,6 +302,7 @@ const runtimeStore = useRuntime();
 const projectLoading = ref(false);
 const isStandalone = computed(() => runtimeStore.networkMode === 'offline');
 const hasSyncFailure = computed(() => projectWorkbenchStore.syncStatus.lastSyncStatus === 'failed');
+const hasMockEnabled = computed(() => projectWorkbenchStore.mockSummary.enabled);
 const emits = defineEmits(['fresh', 'filter', 'changeProject']);
 const toggleProjectVisible = ref(false);
 //新增文件或者文件夹成功回调
@@ -330,7 +341,7 @@ const { projectName } = storeToRefs(projectWorkbenchStore)
 const initCacheOperation = () => {
   const localPinToolbarOperations = projectWorkbenchCache.getProjectWorkbenchPinToolbarOperations();
   const availableOperations = originOperaions.filter((v) => {
-    if ((isStandalone.value || brandConfig.offlineOnly) && (v.op === 'generateLink' || v.op === 'openapiSync')) {
+    if ((isStandalone.value || brandConfig.offlineOnly) && (v.op === 'generateLink' || v.op === 'openapiSync' || v.op === 'serverMock')) {
       return false;
     }
     return true;
@@ -448,6 +459,24 @@ const handleEmit = (op: ApidocOperations) => {
         projectId,
         tabType: 'sync',
         label: t('OpenAPI 同步'),
+        head: {
+          icon: '',
+          color: ''
+        },
+        saved: true,
+        fixed: true,
+        selected: true,
+      })
+      break;
+    case 'serverMock': //Mock 服务
+      if (isStandalone.value || brandConfig.offlineOnly) {
+        break;
+      }
+      projectNavStore.addNav({
+        _id: 'serverMock',
+        projectId,
+        tabType: 'serverMock',
+        label: t('Mock 服务'),
         head: {
           icon: '',
           color: ''

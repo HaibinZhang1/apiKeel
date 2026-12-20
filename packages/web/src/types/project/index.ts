@@ -417,6 +417,62 @@ export type ProjectSyncLogItem = {
   createdAt: string;
 };
 
+// 项目服务端 Mock 响应外框配置
+export type ProjectMockResponseEnvelopeConfig = {
+  enabled: boolean;
+  bodyField: string;
+  commonHeaderTemplate: string;
+  bizHeaderTemplate: string;
+  autoDetectWrapped: boolean;
+};
+
+// 项目服务端 Mock 摘要（由 project_full_info 下发）
+export type ProjectMockSummary = {
+  enabled: boolean;
+  hasToken: boolean;
+  responseEnvelopeEnabled: boolean;
+};
+
+// 项目服务端 Mock 完整配置
+export type ProjectMockConfigData = {
+  projectId: string;
+  enabled: boolean;
+  token: string;
+  hasToken: boolean;
+  tokenMasked: boolean;
+  fallbackToDebugCase: boolean;
+  fallbackToDocSchema: boolean;
+  responseEnvelope: ProjectMockResponseEnvelopeConfig;
+  permissions: {
+    canEditConfig: boolean;
+    canClearLogs: boolean;
+  };
+};
+
+// 服务端 Mock 调用日志项
+export type ServerMockLogItem = {
+  _id: string;
+  projectId: string;
+  mockNodeId: string;
+  docId: string;
+  method: string;
+  requestPath: string;
+  queryString: string;
+  clientIp: string;
+  statusCode: number;
+  matchedSource: 'mockNode' | 'debugCase' | 'docSchema' | 'miss' | 'authFailed' | 'disabled';
+  matchedTargetName: string;
+  matchedBranchName: string;
+  envelopeApplied: boolean;
+  delayMs: number;
+  durationMs: number;
+  requestHeadersJson: string;
+  requestBodySummary: string;
+  responseBodySummary: string;
+  note: string;
+  createdAt: string;
+};
+
 // 项目基本信息状态
 export type ApidocProjectBaseInfoState = {
   /**
@@ -451,6 +507,10 @@ export type ApidocProjectBaseInfoState = {
      * OpenAPI 同步状态摘要
      */
   syncStatus?: ProjectSyncStatusSummary,
+  /**
+     * 服务端 Mock 摘要
+     */
+  mockSummary?: ProjectMockSummary,
   /**
      * 代理服务器信息
      */

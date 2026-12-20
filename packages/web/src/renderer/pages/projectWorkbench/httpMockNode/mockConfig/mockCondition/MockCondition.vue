@@ -3,7 +3,7 @@
     <div class="config-title">{{ t('触发条件配置') }}</div>
     <div class="config-form">
       <div class="form-row">
-        <div class="form-item flex-item">
+        <div v-if="isDesktopEnv" class="form-item flex-item">
           <label class="form-label">{{ t('监听端口') }} *</label>
           <el-input-number
             v-model="httpMock.requestCondition.port"
@@ -49,7 +49,7 @@
             :placeholder="t('请求URL')"
             class="url-input"
           />
-          <div class="mock-urls-wrapper">
+          <div v-if="isDesktopEnv" class="mock-urls-wrapper">
             <div class="mock-url-item">
               <div class="mock-url-text">{{ localMockUrl }}</div>
               <el-icon 
@@ -69,6 +69,18 @@
               </el-icon>
             </div>
           </div>
+          <div v-else class="mock-urls-wrapper">
+            <div class="mock-url-item">
+              <div class="mock-url-text">{{ serverMockUrl }}</div>
+              <el-icon
+                class="copy-icon"
+                :title="t('复制地址')"
+                @click="handleCopyServerUrl"
+              >
+                <CopyDocument />
+              </el-icon>
+            </div>
+          </div>
         </div>
         <div class="form-item flex-item">
           <label class="form-label">{{ t('启用Mock API') }}</label>
@@ -77,10 +89,10 @@
               v-model="enabled" 
               @change="handleEnabledToggle"
               :loading="enabledStatusLoading"
-              :disabled="!isDesktopEnv"
+              :disabled="!isDesktopEnv && !projectWorkbenchStore.canEdit"
             />
-            <div v-if="!isDesktopEnv" class="mock-warning">
-              {{ t('浏览器环境不支持启用Mock服务') }}
+            <div v-if="!isDesktopEnv && !projectWorkbenchStore.mockSummary.enabled" class="mock-warning">
+              {{ t('项目尚未开启服务端 Mock，请先在左侧工具栏「Mock 服务」中开启') }}
             </div>
             <div v-else-if="mockError" class="mock-error">
               {{ mockError }}
@@ -94,20 +106,24 @@
 
 <script lang="ts" setup>
 import { watch, ref, onMounted, onUnmounted, computed } from 'vue'
-import { ElSwitch, ElInputNumber, ElCheckboxGroup, ElCheckbox, ElIcon, ElTooltip } from 'element-plus'
+import { ElSwitch, ElInputNumber, ElCheckboxGroup, ElCheckbox, ElIcon, ElTooltip, ElMessage } from 'element-plus'
 import { CopyDocument } from '@element-plus/icons-vue'
 import { CircleHelp } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
 import { storeToRefs } from 'pinia'
 import { useHttpMockNode } from '@/store/httpMockNode/httpMockNodeStore'
 import { useProjectNav } from '@/store/projectWorkbench/projectNavStore'
+import { useProjectWorkbench } from '@/store/projectWorkbench/projectWorkbenchStore'
+import { appSettingsCache } from '@/cache/settings/appSettingsCache'
+import { request } from '@/api/api'
 import { router } from '@/router/index.ts'
-import { isDesktop, eventEmitter } from '@/helper'
+import { isDesktop, eventEmitter, copyTextToClipboard } from '@/helper'
 
 const { t } = useI18n()
 const httpMockNodeStore = useHttpMockNode()
 const { httpMock } = storeToRefs(httpMockNodeStore)
 const projectNavStore = useProjectNav()
+const projectWorkbenchStore = useProjectWorkbench()
 const { currentSelectNav } = storeToRefs(projectNavStore)
 
 // 平台环境检测
@@ -140,6 +156,23 @@ const networkMockUrl = computed(() => {
   const url = httpMock.value.requestCondition.url
   return `http://${ip}:${port}${url}`
 })
+// 生成服务端共享 Mock URL（网页端展示）
+const serverMockUrl = computed(() => {
+  const serverUrl = appSettingsCache.getServerUrl().replace(/\/+$/, '')
+  const origin = serverUrl || (typeof window !== 'undefined' ? window.location.origin : '')
+  const projectId = (router.currentRoute.value.query.id as string) || projectWorkbenchStore.projectId || ''
+  const rawPath = (httpMock.value.requestCondition.url || '').trim()
+  const normalizedPath = rawPath ? (rawPath.startsWith('/') ? rawPath : `/${rawPath}`) : '/'
+  return `${origin}/api/mock/${projectId}${normalizedPath}`
+})
+const handleCopyServerUrl = async () => {
+  const ok = await copyTextToClipboard(serverMockUrl.value)
+  if (ok) {
+    ElMessage.success(t('复制成功'))
+  } else {
+    ElMessage.error(t('复制失败'))
+  }
+}
 
 // 监听HTTP方法变更
 watch(
@@ -175,10 +208,47 @@ watch(
   }
 )
 
+// 监听服务端模式下节点的 serverEnabled 同步到开关
+watch(
+  () => httpMock.value.config?.serverEnabled,
+  (val) => {
+    if (!isDesktopEnv) {
+      enabled.value = val !== false
+    }
+  },
+  { immediate: true }
+)
+
 // 处理enabled状态切换
 const handleEnabledToggle = (val: string | number | boolean) => {
   const newEnabled = Boolean(val)
   const currentEnabled = enabled.value
+
+  // 网页端：直接切换服务端 Mock 节点启用状态并持久化
+  if (!isDesktopEnv) {
+    const projectId = (router.currentRoute.value.query.id as string) || projectWorkbenchStore.projectId
+    const nodeId = currentSelectNav.value?._id || httpMock.value._id
+    if (!projectId || !nodeId) {
+      enabled.value = !newEnabled
+      return Promise.resolve()
+    }
+    enabledStatusLoading.value = true
+    mockError.value = ''
+    return request.put('/api/project/mock/node_enabled', {
+      projectId,
+      _id: nodeId,
+      serverEnabled: newEnabled,
+    }).then(() => {
+      httpMock.value.config.serverEnabled = newEnabled
+      enabled.value = newEnabled
+      ElMessage.success(newEnabled ? t('已启用该 Mock 规则') : t('已停用该 Mock 规则'))
+    }).catch((error) => {
+      enabled.value = !newEnabled
+      mockError.value = error instanceof Error ? error.message : t('切换状态失败')
+    }).finally(() => {
+      enabledStatusLoading.value = false
+    })
+  }
   
   // 如果是关闭操作，先恢复switch状态，显示loading
   if (!newEnabled && currentEnabled) {
@@ -246,6 +316,10 @@ const handleEnabledToggle = (val: string | number | boolean) => {
 
 // 检查Mock启用状态
 const checkEnabledStatus = () => {
+  if (!isDesktopEnv) {
+    enabled.value = httpMock.value.config?.serverEnabled !== false
+    return Promise.resolve()
+  }
   if (currentSelectNav.value?._id) {
     enabledStatusLoading.value = true
     return httpMockNodeStore.checkMockNodeEnabledStatus(currentSelectNav.value._id)

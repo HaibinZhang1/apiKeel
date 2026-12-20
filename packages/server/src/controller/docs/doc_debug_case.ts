@@ -6,6 +6,7 @@ import {
   IgnoreDebugCaseUpdateDto,
   ListDebugCasesDto,
   SaveDebugCaseResponseDto,
+  SetDefaultMockCaseDto,
   SyncDebugCaseFieldsDto,
   UpdateDebugCaseDto,
 } from '../../types/dto/doc/doc_debug_case.dto.js';
@@ -69,5 +70,13 @@ export class DocDebugCaseController {
   @Post('/project/debug_case/ignore_update')
   async ignoreUpdate(@Body() params: IgnoreDebugCaseUpdateDto) {
     return this.docDebugCaseService.ignoreUpdate(params);
+  }
+
+  /**
+   * 将当前调试用例设为/取消该接口的服务端 Mock 默认响应
+   */
+  @Post('/project/debug_case/set_default_mock')
+  async setDefaultMockCase(@Body() params: SetDefaultMockCaseDto) {
+    return this.docDebugCaseService.setDefaultMockCase(params);
   }
 }

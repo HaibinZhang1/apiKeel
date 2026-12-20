@@ -69,6 +69,7 @@ export type DocDebugCase = {
     raw: string;
   };
   responseExample?: DocDebugCaseResponseExample | null;
+  isDefaultMock?: boolean;
   creator: string;
   maintainer: string;
   createdAt?: string;

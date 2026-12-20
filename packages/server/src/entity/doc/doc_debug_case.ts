@@ -105,6 +105,12 @@ export class DocDebugCase extends Timestamps {
   @prop({ type: () => DebugCaseResponseExample, _id: false, default: null })
   public responseExample?: DebugCaseResponseExample | null;
 
+  /**
+   * 是否作为该接口服务端 Mock 的默认响应示例
+   */
+  @prop({ default: false })
+  public isDefaultMock?: boolean;
+
   @prop({ default: '' })
   public creator: string;
 

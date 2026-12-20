@@ -12,7 +12,12 @@
     
     <!-- 操作按钮（固定在底部） -->
     <div class="action-buttons">
-      <el-button type="primary" :loading="httpMockNodeStore.httpMockNodeSaveLoading" @click="handleSave">
+      <el-button
+        v-if="projectWorkbenchStore.canEdit"
+        type="primary"
+        :loading="httpMockNodeStore.httpMockNodeSaveLoading"
+        @click="handleSave"
+      >
         {{ t('保存配置') }}
       </el-button>
       <el-button type="default" :icon="Refresh" :loading="httpMockNodeStore.httpMockNodeRefreshLoading" @click="handleRefresh">
@@ -31,11 +36,14 @@ import { useI18n } from 'vue-i18n'
 import { storeToRefs } from 'pinia'
 import { useHttpMockNode } from '@/store/httpMockNode/httpMockNodeStore'
 import { useProjectNav } from '@/store/projectWorkbench/projectNavStore'
+import { useProjectWorkbench } from '@/store/projectWorkbench/projectWorkbenchStore'
 import { useRuntime } from '@/store/runtime/runtimeStore'
+import { router } from '@/router'
 
 const { t } = useI18n()
 const httpMockNodeStore = useHttpMockNode()
 const projectNavStore = useProjectNav()
+const projectWorkbenchStore = useProjectWorkbench()
 const runtimeStore = useRuntime()
 const { currentSelectNav } = storeToRefs(projectNavStore)
 
@@ -56,7 +64,13 @@ const handleRefresh = async () => {
       httpMockNodeStore.replaceHttpMockNode(httpMockNodeStore.originHttpMock)
       httpMockNodeStore.cacheHttpMockNode()
     } else {
-      // todo
+      const projectId = (router.currentRoute.value.query.id as string) || projectWorkbenchStore.projectId
+      if (projectId) {
+        await httpMockNodeStore.getHttpMockNodeDetail({
+          id: currentSelectNav.value._id,
+          projectId,
+        })
+      }
     }
   } catch (error) {
     console.error('刷新HttpMock数据失败:', error)

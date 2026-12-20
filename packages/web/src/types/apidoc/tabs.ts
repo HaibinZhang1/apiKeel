@@ -15,7 +15,8 @@ export type ApidocTabType =
   'websocketMock' |
   'folder' |
   'prefix' |
-  'sync'
+  'sync' |
+  'serverMock'
 export type ApidocTab = {
   /**
    * 节点id

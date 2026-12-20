@@ -1548,6 +1548,8 @@ export const generateEmptyHttpMockNode = (_id: string): HttpMockNode => {
     },
     config: {
       delay: 0,
+      serverEnabled: true,
+      envelopeMode: 'inherit',
     },
     response: [
       {
@@ -1557,6 +1559,8 @@ export const generateEmptyHttpMockNode = (_id: string): HttpMockNode => {
           name: '',
           scriptCode: '',
           enabled: false,
+          matchType: 'all',
+          rules: [],
         },
         statusCode: 200,
         headers: {

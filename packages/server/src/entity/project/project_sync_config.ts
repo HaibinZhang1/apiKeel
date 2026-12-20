@@ -43,6 +43,40 @@ export class SyncAlertConfig {
   public failureThreshold: number;
 }
 
+export class MockResponseEnvelopeConfig {
+  @prop({ default: false })
+  public enabled: boolean;
+
+  @prop({ default: 'bizBody' })
+  public bodyField: string;
+
+  @prop({ default: '{}' })
+  public commonHeaderTemplate: string;
+
+  @prop({ default: '{}' })
+  public bizHeaderTemplate: string;
+
+  @prop({ default: true })
+  public autoDetectWrapped: boolean;
+}
+
+export class ProjectMockConfig {
+  @prop({ default: false })
+  public enabled: boolean;
+
+  @prop({ default: '' })
+  public token: string;
+
+  @prop({ default: true })
+  public fallbackToDebugCase: boolean;
+
+  @prop({ default: true })
+  public fallbackToDocSchema: boolean;
+
+  @prop({ type: () => MockResponseEnvelopeConfig, _id: false, default: () => ({}) })
+  public responseEnvelope: MockResponseEnvelopeConfig;
+}
+
 @modelOptions({
   schemaOptions: { timestamps: true, collection: 'project_sync_config' },
 })
@@ -115,4 +149,7 @@ export class ProjectSyncConfig extends Timestamps {
 
   @prop({ type: () => SyncAlertConfig, _id: false, default: () => ({}) })
   public alertConfig: SyncAlertConfig;
+
+  @prop({ type: () => ProjectMockConfig, _id: false, default: () => ({}) })
+  public mockConfig: ProjectMockConfig;
 }

@@ -546,6 +546,10 @@ class HttpMockRequestCondition {
 class HttpMockConfig {
   @prop({ default: 0 })
   public delay: number;
+  @prop({ default: true })
+  public serverEnabled?: boolean;
+  @prop({ enum: ['inherit', 'disabled'], default: 'inherit' })
+  public envelopeMode?: 'inherit' | 'disabled';
 }
 
 /*
@@ -671,6 +675,17 @@ class HttpMockResponseHeaders {
   public customHeaders: BaseProperty[];
 }
 
+export class HttpMockConditionRule {
+  @prop({ enum: ['body', 'query', 'header', 'path'], default: 'body' })
+  public source: 'body' | 'query' | 'header' | 'path';
+  @prop({ default: '' })
+  public field: string;
+  @prop({ enum: ['eq', 'neq', 'contains', 'exists', 'gt', 'lt', 'regex'], default: 'eq' })
+  public operator: 'eq' | 'neq' | 'contains' | 'exists' | 'gt' | 'lt' | 'regex';
+  @prop({ default: '' })
+  public value: string;
+}
+
 class HttpMockConditions {
   @prop({ default: '' })
   public name: string;
@@ -678,6 +693,10 @@ class HttpMockConditions {
   public scriptCode: string;
   @prop({ default: false })
   public enabled: boolean;
+  @prop({ enum: ['all', 'any'], default: 'all' })
+  public matchType?: 'all' | 'any';
+  @prop({ type: () => [HttpMockConditionRule], _id: false, default: [] })
+  public rules?: HttpMockConditionRule[];
 }
 
 class HttpMockResponseItem {

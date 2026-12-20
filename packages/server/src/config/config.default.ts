@@ -25,6 +25,7 @@ import { Group } from '../entity/security/group.js';
 import { GlobalCommonHeader } from '../entity/project/project_common_headers.js';
 import { ProjectSyncConfig } from '../entity/project/project_sync_config.js';
 import { ProjectSyncLog } from '../entity/project/project_sync_log.js';
+import { ServerMockLog } from '../entity/mock/server_mock_log.js';
 import { SystemConfig } from '../entity/security/system_config.js';
 
 export default (): MidwayConfig => {
@@ -113,6 +114,7 @@ export default (): MidwayConfig => {
             GlobalCommonHeader,
             ProjectSyncConfig,
             ProjectSyncLog,
+            ServerMockLog,
             SystemConfig,
           ],
         },
@@ -149,7 +151,8 @@ export default (): MidwayConfig => {
       whiteList: [
         '/api/health',
         '/mock/image',
-        '/mock',
+        '/mock/**',
+        '/api/mock/**',
         '/api/project/share',
         '/api/security/login_password',
         '/api/security/login_guest',
@@ -195,9 +198,9 @@ export default (): MidwayConfig => {
         return origin;
       },
       credentials: true,
-      allowMethods: 'GET,PUT,POST,DELETE',
-      exposeHeaders: ['content-disposition', 'x-client-key'],
-      allowHeaders: ['Authorization', 'x-sign', 'x-sign-headers', 'x-sign-timestamp', 'x-sign-nonce', 'content-type'],
+      allowMethods: 'GET,PUT,POST,DELETE,PATCH,HEAD,OPTIONS',
+      exposeHeaders: ['content-disposition', 'x-client-key', 'x-apikeel-mock-source', 'x-apikeel-mock-target', 'x-apikeel-mock-envelope'],
+      allowHeaders: ['Authorization', 'x-sign', 'x-sign-headers', 'x-sign-timestamp', 'x-sign-nonce', 'content-type', 'x-mock-case', 'x-mock-token'],
       maxAge: 60 * 60 * 24
     },
     signConfig: {

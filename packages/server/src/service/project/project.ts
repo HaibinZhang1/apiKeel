@@ -433,6 +433,7 @@ export class ProjectService {
       rules,
       envelopeConfig: syncSummary.envelopeConfig,
       syncStatus: syncSummary.syncStatus,
+      mockSummary: syncSummary.mockSummary,
     }
     return result;
   }

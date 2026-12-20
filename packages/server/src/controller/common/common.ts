@@ -100,6 +100,14 @@ const ReadOnlyUrl = [
     method: 'get',
   },
   {
+    url: '/api/project/mock/config',
+    method: 'get',
+  },
+  {
+    url: '/api/project/mock/logs',
+    method: 'get',
+  },
+  {
     url: '/api/project/common_headers',
     method: 'get',
   },

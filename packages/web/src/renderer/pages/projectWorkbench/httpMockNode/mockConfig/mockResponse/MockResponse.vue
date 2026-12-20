@@ -60,6 +60,14 @@
           >
             {{ t('添加返回头') }}
           </div>
+          <div
+            v-if="mockResponses.length > 1"
+            class="condition-btn"
+            :class="{ 'is-active': currentResponse.isDefault }"
+            @click="handleSetDefaultResponse(activeTagIndex)"
+          >
+            {{ currentResponse.isDefault ? t('当前为默认返回') : t('设为默认返回') }}
+          </div>
         </div>
         <!-- 配置区域包裹容器 -->
         <div
@@ -83,8 +91,19 @@
             @delete="handleDeleteResponseHeaders"
           />
         </div>
-        <!-- 响应延时配置 -->
+        <!-- 响应状态码、延时与报文封装配置 -->
         <div class="form-row">
+          <div class="form-item flex-item">
+            <label class="form-label">{{ t('HTTP 状态码') }}</label>
+            <el-input-number
+              v-model="currentResponse.statusCode"
+              size="small"
+              :min="100"
+              :max="599"
+              :controls="false"
+              style="width: 100px"
+            />
+          </div>
           <div class="form-item flex-item">
             <label class="form-label">{{ t('响应延时(单位：毫秒)') }}</label>
             <el-input-number
@@ -92,10 +111,19 @@
               size="small"
               :placeholder="t('响应延时 (ms)')"
               :min="0"
-              :max="1000 * 60 * 60 * 24"
+              :max="30000"
               :controls="false"
               class="delay-input"
             />
+          </div>
+          <div v-if="projectWorkbenchStore.mockSummary.responseEnvelopeEnabled" class="form-item flex-item">
+            <label class="form-label">{{ t('响应报文封装') }}</label>
+            <el-checkbox
+              :model-value="httpMock.config.envelopeMode !== 'disabled'"
+              @update:model-value="handleToggleEnvelope"
+            >
+              {{ t('按项目配置包入外框') }}
+            </el-checkbox>
           </div>
         </div>
         <!-- 数据类型选择行 -->
@@ -133,6 +161,7 @@ import { ClConfirm } from '@/components/ui/cleanDesign/clConfirm/ClConfirm2';
 import { Plus } from '@element-plus/icons-vue'
 import { storeToRefs } from 'pinia'
 import { useHttpMockNode } from '@/store/httpMockNode/httpMockNodeStore'
+import { useProjectWorkbench } from '@/store/projectWorkbench/projectWorkbenchStore'
 import { generateEmptyHttpMockNode } from '@/helper'
 import { nanoid } from 'nanoid/non-secure'
 import JsonConfig from './components/json/Json.vue'
@@ -149,6 +178,7 @@ import ResponseHeaders from './components/headers/Headers.vue'
 import { message } from '@/helper'
 const { t } = useI18n()
 const httpMockNodeStore = useHttpMockNode()
+const projectWorkbenchStore = useProjectWorkbench()
 const { httpMock } = storeToRefs(httpMockNodeStore)
 const mockResponses = computed(() => httpMock.value.response)
 // 当前激活的Tag索引
@@ -280,6 +310,16 @@ const handleCloseTag = async (index: number) => {
   } catch {
     // 用户取消删除
   }
+}
+// 切换某套响应为默认返回
+const handleSetDefaultResponse = (index: number) => {
+  mockResponses.value.forEach((resp, idx) => {
+    resp.isDefault = idx === index
+  })
+}
+// 切换单节点响应报文封装
+const handleToggleEnvelope = (checked: string | number | boolean) => {
+  httpMock.value.config.envelopeMode = checked ? 'inherit' : 'disabled'
 }
 // 切换触发条件配置
 const handleToggleCondition = () => {

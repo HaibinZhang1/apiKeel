@@ -575,4 +575,5 @@ export type ApidocOperations =
   | 'commonHeader'
   | 'variable'
   | 'cookies'
-  | 'openapiSync';
+  | 'openapiSync'
+  | 'serverMock';

@@ -64,6 +64,14 @@ export const originOperaions = [
     pin: true,
     viewOnly: true,
   },
+  {
+    name: 'Mock 服务',
+    icon: "server",
+    op: "serverMock",
+    shortcut: [],
+    pin: true,
+    viewOnly: true,
+  },
   // {
   //   name: "操作审计",
   //   icon: "#iconlishi",

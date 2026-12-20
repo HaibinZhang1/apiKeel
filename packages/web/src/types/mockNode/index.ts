@@ -9,6 +9,13 @@ import { ApidocBaseInfo, ApidocProperty } from "../httpNode/types";
 // Mock节点激活选项卡类型
 export type MockNodeActiveTabType = 'config' | 'logs';
 
+export type HttpMockConditionRule = {
+  source: 'body' | 'query' | 'header' | 'path';
+  field: string;
+  operator: 'eq' | 'neq' | 'contains' | 'exists' | 'gt' | 'lt' | 'regex';
+  value: string;
+};
+
 export type HttpMockNode = {
   _id: string;
   pid: string;
@@ -22,6 +29,8 @@ export type HttpMockNode = {
   };
   config: {
     delay: number;
+    serverEnabled?: boolean;
+    envelopeMode?: 'inherit' | 'disabled';
   };
   response: {
     name: string;
@@ -30,6 +39,8 @@ export type HttpMockNode = {
       name: string;
       scriptCode: string;
       enabled: boolean;
+      matchType?: 'all' | 'any';
+      rules?: HttpMockConditionRule[];
     };
    
     statusCode: number;

@@ -9,8 +9,8 @@ export class ResponseWrapperMiddleware implements IMiddleware<Context, NextFunct
       ctx.__logStartTime = startTime;
       const result = await next();
       ctx.logger.info(ctx.request.method, ctx.request.url, '耗时', Date.now() - startTime, ctx.origin);
-      // 跳过流式响应
-      if (ctx.type === 'text/event-stream') {
+      // 跳过服务端 Mock 原生响应或流式响应
+      if ((ctx as { __skipResponseWrapper?: boolean }).__skipResponseWrapper || ctx.type === 'text/event-stream') {
         return;
       }
       if (Buffer.isBuffer(result)) {

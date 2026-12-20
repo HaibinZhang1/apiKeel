@@ -158,6 +158,49 @@ const INITIAL_SERVER_ROUTES = [
     name: '忽略接口更新提醒',
     path: '/api/project/debug_case/ignore_update',
   },
+  {
+    _id: '6f1e85a991093c38a013c608',
+    groupName: 'api文档-调试用例',
+    method: 'post',
+    name: '设置默认Mock调试用例',
+    path: '/api/project/debug_case/set_default_mock',
+  },
+  // 服务端 Mock 配置与日志
+  {
+    _id: '6f1e85a991093c38a013c701',
+    groupName: 'api文档-服务端Mock',
+    method: 'get',
+    name: '获取项目Mock服务配置',
+    path: '/api/project/mock/config',
+  },
+  {
+    _id: '6f1e85a991093c38a013c702',
+    groupName: 'api文档-服务端Mock',
+    method: 'put',
+    name: '保存项目Mock服务配置',
+    path: '/api/project/mock/config',
+  },
+  {
+    _id: '6f1e85a991093c38a013c703',
+    groupName: 'api文档-服务端Mock',
+    method: 'put',
+    name: '切换HTTP Mock节点服务端启用状态',
+    path: '/api/project/mock/node_enabled',
+  },
+  {
+    _id: '6f1e85a991093c38a013c704',
+    groupName: 'api文档-服务端Mock',
+    method: 'get',
+    name: '查询服务端Mock调用日志',
+    path: '/api/project/mock/logs',
+  },
+  {
+    _id: '6f1e85a991093c38a013c705',
+    groupName: 'api文档-服务端Mock',
+    method: 'delete',
+    name: '清空服务端Mock调用日志',
+    path: '/api/project/mock/logs',
+  },
   //组相关
   {
     _id: '67bd4893d9884f97a42861ff',
@@ -1224,6 +1267,12 @@ export async function initRoles(roleModel: ReturnModelType<typeof Role>) {
     '6f1e85a991093c38a013c605',
     '6f1e85a991093c38a013c606',
     '6f1e85a991093c38a013c607',
+    '6f1e85a991093c38a013c608',
+    '6f1e85a991093c38a013c701',
+    '6f1e85a991093c38a013c702',
+    '6f1e85a991093c38a013c703',
+    '6f1e85a991093c38a013c704',
+    '6f1e85a991093c38a013c705',
   ];
   await Promise.all(
     roleIds.map(roleId => roleModel.updateOne(

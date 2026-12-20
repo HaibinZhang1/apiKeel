@@ -157,3 +157,14 @@ export class IgnoreDebugCaseUpdateDto {
   @Rule(RuleType.string().required())
     projectId: string;
 }
+
+export class SetDefaultMockCaseDto {
+  @Rule(RuleType.string().required())
+    _id: string;
+
+  @Rule(RuleType.string().required())
+    projectId: string;
+
+  @Rule(RuleType.boolean().default(true))
+    isDefaultMock?: boolean;
+}

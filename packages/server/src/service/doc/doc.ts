@@ -643,7 +643,18 @@ export class DocService {
       };
       return websocketData;
     } else if (nodeType === 'httpMock' && result.httpMockItem) {
-      // HttpMock节点：将httpMockItem的内容提取到根级别
+      // HttpMock节点：将httpMockItem的内容提取到根级别，并补齐服务端 Mock 扩展字段默认值
+      const rawConfig = result.httpMockItem.config || { delay: 0 };
+      const normalizedResponses = (result.httpMockItem.response || []).map((resp) => ({
+        ...resp,
+        conditions: {
+          name: resp.conditions?.name || '',
+          scriptCode: resp.conditions?.scriptCode || '',
+          enabled: Boolean(resp.conditions?.enabled),
+          matchType: resp.conditions?.matchType === 'any' ? 'any' : 'all',
+          rules: Array.isArray(resp.conditions?.rules) ? resp.conditions.rules : [],
+        },
+      }));
       const httpMockData = {
         _id: result._id,
         projectId: result.projectId,
@@ -654,10 +665,12 @@ export class DocService {
           url: '',
           port: 3000,
         },
-        config: result.httpMockItem.config || {
-          delay: 0,
+        config: {
+          delay: typeof rawConfig.delay === 'number' ? rawConfig.delay : 0,
+          serverEnabled: rawConfig.serverEnabled !== false,
+          envelopeMode: rawConfig.envelopeMode === 'disabled' ? 'disabled' : 'inherit',
         },
-        response: result.httpMockItem.response || [],
+        response: normalizedResponses,
         preRequest: result.preRequest,
         afterRequest: result.afterRequest,
         createdAt: result.createdAt,

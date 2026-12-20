@@ -13,6 +13,7 @@ import {
   IgnoreDebugCaseUpdateDto,
   ListDebugCasesDto,
   SaveDebugCaseResponseDto,
+  SetDefaultMockCaseDto,
   SyncDebugCaseFieldsDto,
   UpdateDebugCaseDto,
 } from '../../types/dto/doc/doc_debug_case.dto.js';
@@ -433,6 +434,36 @@ export class DocDebugCaseService {
       {
         $set: {
           ignoredContractHash: doc.syncMeta?.lastOperationHash || '',
+          maintainer: operator,
+        },
+      },
+      { new: true }
+    ).lean();
+
+    return updated;
+  }
+
+  /**
+   * 将指定调试用例设为（或取消）该接口服务端 Mock 的默认响应
+   */
+  async setDefaultMockCase(params: SetDefaultMockCaseDto) {
+    const { _id, projectId, isDefaultMock = true } = params;
+    await this.commonControl.checkDocOperationPermissions(projectId, 'readAndWrite');
+    const existing = await this.ensureCaseExists(projectId, _id);
+    const operator = this.ctx.tokenInfo?.loginName || 'user';
+
+    if (isDefaultMock) {
+      await this.debugCaseModel.updateMany(
+        { projectId, docId: existing.docId, isEnabled: true, _id: { $ne: _id } },
+        { $set: { isDefaultMock: false } }
+      );
+    }
+
+    const updated = await this.debugCaseModel.findOneAndUpdate(
+      { _id, projectId, isEnabled: true },
+      {
+        $set: {
+          isDefaultMock: Boolean(isDefaultMock),
           maintainer: operator,
         },
       },

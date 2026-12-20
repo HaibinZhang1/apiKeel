@@ -45,7 +45,13 @@ class MockRequestCondition {
  */
 class MockConfig {
   @Rule(RuleType.number().required())
-  delay: number;
+    delay: number;
+
+  @Rule(RuleType.boolean().default(true))
+    serverEnabled?: boolean;
+
+  @Rule(RuleType.string().valid('inherit', 'disabled').default('inherit'))
+    envelopeMode?: 'inherit' | 'disabled';
 }
 
 /**
@@ -224,18 +230,38 @@ class MockResponseHeaders {
   customHeaders: MockProperty[];
 }
 
+class MockConditionRule {
+  @Rule(RuleType.string().valid('body', 'query', 'header', 'path').default('body'))
+    source: 'body' | 'query' | 'header' | 'path';
+
+  @Rule(RuleType.string().allow('').max(200).default(''))
+    field: string;
+
+  @Rule(RuleType.string().valid('eq', 'neq', 'contains', 'exists', 'gt', 'lt', 'regex').default('eq'))
+    operator: 'eq' | 'neq' | 'contains' | 'exists' | 'gt' | 'lt' | 'regex';
+
+  @Rule(RuleType.string().allow('').max(2000).default(''))
+    value: string;
+}
+
 /**
  * Mock条件配置
  */
 class MockConditions {
   @Rule(RuleType.string().allow(''))
-  name: string;
+    name: string;
 
   @Rule(RuleType.string().allow(''))
-  scriptCode: string;
+    scriptCode: string;
 
   @Rule(RuleType.boolean().required())
-  enabled: boolean;
+    enabled: boolean;
+
+  @Rule(RuleType.string().valid('all', 'any').default('all'))
+    matchType?: 'all' | 'any';
+
+  @Rule(RuleType.array().items(getSchema(MockConditionRule)).max(30).default([]))
+    rules?: MockConditionRule[];
 }
 
 /**

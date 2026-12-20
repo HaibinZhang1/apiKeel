@@ -73,6 +73,8 @@
                 </el-icon>
                 <!-- 同步功能 -->
                 <span v-if="element.tabType === 'sync'" class="iconfont icontongbu f-base mr-2"></span>
+                <!-- Mock 服务 -->
+                <Server v-if="element.tabType === 'serverMock'" class="blue mr-2" :size="16" />
                 <!-- 公共请求头 -->
                 <el-icon v-if="element.tabType === 'commonHeader'" class="purple mr-2" :size="16">
                   <ListTree :size="16" />
@@ -183,7 +185,7 @@ import {
   ArrowRight as IconArrowRight,
   ArrowLeft as IconArrowLeft
 } from '@element-plus/icons-vue';
-import { Variable, ListTree, ArrowDownToLine, ArrowUpToLine, ChevronDown, Check, Cable, Plus as IconPlus } from 'lucide-vue-next'
+import { Variable, ListTree, ArrowDownToLine, ArrowUpToLine, ChevronDown, Check, Cable, Server, Plus as IconPlus } from 'lucide-vue-next'
 import { ComponentPublicInstance, computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { ApidocTab } from '@src/types/apidoc/tabs';
 import { router } from '@/router';

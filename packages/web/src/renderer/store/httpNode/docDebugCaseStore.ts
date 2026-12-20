@@ -300,6 +300,30 @@ export const useDocDebugCase = defineStore('docDebugCase', () => {
     return res.data;
   };
 
+  const setDefaultMockCase = async (
+    projectId: string,
+    docId: string,
+    caseId: string,
+    isDefaultMock = true
+  ): Promise<DocDebugCase> => {
+    const res = await request.post<CommonResponse<DocDebugCase>, CommonResponse<DocDebugCase>>(
+      '/api/project/debug_case/set_default_mock',
+      {
+        _id: caseId,
+        projectId,
+        isDefaultMock,
+      }
+    );
+    const list = casesByDocId.value[docId] || [];
+    casesByDocId.value[docId] = list.map((item) => {
+      if (item._id === caseId) {
+        return { ...item, isDefaultMock: Boolean(res.data.isDefaultMock) };
+      }
+      return isDefaultMock ? { ...item, isDefaultMock: false } : item;
+    });
+    return res.data;
+  };
+
   return {
     casesByDocId,
     latestHashByDocId,
@@ -323,5 +347,6 @@ export const useDocDebugCase = defineStore('docDebugCase', () => {
     saveResponseExample,
     syncCaseFields,
     ignoreUpdate,
+    setDefaultMockCase,
   };
 });

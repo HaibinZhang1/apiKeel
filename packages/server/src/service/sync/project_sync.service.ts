@@ -115,7 +115,7 @@ export class ProjectSyncService {
   @Logger()
     logger: ILogger;
 
-  // 获取项目加壳配置与同步状态摘要（供 project_full_info 聚合下发）
+  // 获取项目加壳配置、同步状态与 Mock 状态摘要（供 project_full_info 聚合下发）
   async getProjectWorkbenchSyncSummary(projectId: string) {
     const cfg = await this.syncConfigModel.findOne({ projectId }).lean();
     if (!cfg) {
@@ -127,6 +127,11 @@ export class ProjectSyncService {
           lastSyncAt: null as Date | null,
           lastErrorMessage: '',
           consecutiveFailures: 0,
+        },
+        mockSummary: {
+          enabled: false,
+          hasToken: false,
+          responseEnvelopeEnabled: false,
         },
       };
     }
@@ -141,6 +146,11 @@ export class ProjectSyncService {
         lastSyncAt: cfg.lastSyncAt || null,
         lastErrorMessage: cfg.lastErrorMessage || '',
         consecutiveFailures: cfg.consecutiveFailures || 0,
+      },
+      mockSummary: {
+        enabled: Boolean(cfg.mockConfig?.enabled),
+        hasToken: Boolean(cfg.mockConfig?.token),
+        responseEnvelopeEnabled: Boolean(cfg.mockConfig?.responseEnvelope?.enabled),
       },
     };
   }

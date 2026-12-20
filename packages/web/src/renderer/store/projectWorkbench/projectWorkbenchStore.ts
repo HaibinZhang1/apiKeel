@@ -3,7 +3,7 @@ import { computed, ref } from "vue";
 import { projectWorkbenchCache } from '@/cache/projectWorkbench/projectWorkbenchCache.ts';
 import { appStateCache } from '@/cache/appState/appStateCache';
 import { request } from '@/api/api';
-import { ApidocProjectBaseInfoState, ApidocProjectPermission, CommonResponse, ProjectEnvelopeConfig, ProjectSyncStatusSummary } from "@src/types";
+import { ApidocProjectBaseInfoState, ApidocProjectPermission, CommonResponse, ProjectEnvelopeConfig, ProjectMockSummary, ProjectSyncStatusSummary } from "@src/types";
 import { useVariable } from './variablesStore';
 import { projectCache } from '@/cache/project/projectCache';
 import { nodeVariableCache } from '@/cache/variable/nodeVariableCache';
@@ -34,6 +34,11 @@ export const useProjectWorkbench = defineStore('projectWorkbench', () => {
     lastErrorMessage: '',
     consecutiveFailures: 0,
   });
+  const mockSummary = ref<ProjectMockSummary>({
+    enabled: false,
+    hasToken: false,
+    responseEnvelopeEnabled: false,
+  });
   const setEnvelopeConfig = (cfg?: Partial<ProjectEnvelopeConfig> | null): void => {
     envelopeConfig.value = {
       enabled: Boolean(cfg?.enabled),
@@ -51,6 +56,13 @@ export const useProjectWorkbench = defineStore('projectWorkbench', () => {
       lastSyncAt: status?.lastSyncAt ?? null,
       lastErrorMessage: status?.lastErrorMessage || '',
       consecutiveFailures: status?.consecutiveFailures || 0,
+    };
+  };
+  const setMockSummary = (summary?: Partial<ProjectMockSummary> | null): void => {
+    mockSummary.value = {
+      enabled: Boolean(summary?.enabled),
+      hasToken: Boolean(summary?.hasToken),
+      responseEnvelopeEnabled: Boolean(summary?.responseEnvelopeEnabled),
     };
   };
   //改变项目id
@@ -133,6 +145,7 @@ export const useProjectWorkbench = defineStore('projectWorkbench', () => {
         replaceVariables(res.data.variables)
         setEnvelopeConfig(res.data.envelopeConfig)
         setSyncStatus(res.data.syncStatus)
+        setMockSummary(res.data.mockSummary)
         resolve()
       }).catch((err) => {
         console.error(err);
@@ -150,8 +163,10 @@ export const useProjectWorkbench = defineStore('projectWorkbench', () => {
     responseHeight,
     envelopeConfig,
     syncStatus,
+    mockSummary,
     setEnvelopeConfig,
     setSyncStatus,
+    setMockSummary,
     changeProjectId,
     changeProjectName,
     changePermission,
