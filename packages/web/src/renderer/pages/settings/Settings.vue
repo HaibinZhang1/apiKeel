@@ -68,6 +68,7 @@
           <AdminClientRoutes v-if="activeTab === 'admin-client-routes'" />
           <AdminServerRoutes v-if="activeTab === 'admin-server-routes'" />
           <AdminSystemConfig v-if="activeTab === 'admin-system-config'" />
+          <AdminAnnouncement v-if="activeTab === 'admin-announcement'" />
         </template>
       </div>
     </div>
@@ -92,7 +93,8 @@ import AdminRole from './adminRole/Role.vue'
 import AdminClientRoutes from './adminClientRoutes/ClientRoutes.vue'
 import AdminServerRoutes from './adminServerRoutes/ServerRoutes.vue'
 import AdminSystemConfig from './adminSystemConfig/SystemConfig.vue'
-import { UserCircle, HardDrive, Command, BrainCircuit, Trash2, Info, Users, ShieldCheck, Route, Globe, Settings, Cable } from 'lucide-vue-next'
+import AdminAnnouncement from './adminAnnouncement/AnnouncementManager.vue'
+import { UserCircle, HardDrive, Command, BrainCircuit, Trash2, Info, Users, ShieldCheck, Route, Globe, Settings, Cable, Megaphone } from 'lucide-vue-next'
 
 const { t } = useI18n()
 const runtimeStore = useRuntime()
@@ -125,7 +127,8 @@ const adminTabs = computed<TabItem[]>(() => [
   { name: t('角色管理'), icon: ShieldCheck, action: 'admin-role' },
   { name: t('客户端路由'), icon: Route, action: 'admin-client-routes' },
   { name: t('服务端路由'), icon: Globe, action: 'admin-server-routes' },
-  { name: t('系统配置'), icon: Settings, action: 'admin-system-config' }
+  { name: t('系统配置'), icon: Settings, action: 'admin-system-config' },
+  { name: t('系统公告'), icon: Megaphone, action: 'admin-announcement' }
 ])
 const handleTabClick = (tab: TabItem) => {
   activeTab.value = tab.action

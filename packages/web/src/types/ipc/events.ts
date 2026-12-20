@@ -76,6 +76,10 @@ export const IPC_EVENTS = {
       openSettingsTab: 'apikeel:topbar:to:content:open-settings-tab',
       /** 应用设置已变更 */
       appSettingsChanged: 'apikeel:topbar:to:content:app-settings-changed',
+      /** 切换消息通知中心面板 */
+      toggleNotificationPanel: 'apikeel:topbar:to:content:toggle-notification-panel',
+      /** 关闭消息通知中心面板 */
+      hideNotificationPanel: 'apikeel:topbar:to:content:hide-notification-panel',
     },
 
     /** 内容窗口 -> 顶栏 */
@@ -121,6 +125,8 @@ export const IPC_EVENTS = {
       appSettingsChanged: 'apikeel:content:to:topbar:app-settings-changed',
       /** Header Tab 右键菜单操作 */
       headerTabContextAction: 'apikeel:content:to:topbar:header-tab-context-action',
+      /** 消息通知未读数已变更 */
+      notificationUnreadChanged: 'apikeel:content:to:topbar:notification-unread-changed',
     },
 
     /** 渲染进程 -> 主进程 (请求-响应) */

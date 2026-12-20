@@ -28,6 +28,8 @@ import { ProjectSyncConfig } from '../entity/project/project_sync_config.js';
 import { ProjectSyncLog } from '../entity/project/project_sync_log.js';
 import { ServerMockLog } from '../entity/mock/server_mock_log.js';
 import { SystemConfig } from '../entity/security/system_config.js';
+import { Announcement } from '../entity/announcement/announcement.js';
+import { AnnouncementRead } from '../entity/announcement/announcement_read.js';
 
 export default (): MidwayConfig => {
   const mongooseOptions: Record<string, unknown> = {};
@@ -118,6 +120,8 @@ export default (): MidwayConfig => {
             ProjectSyncLog,
             ServerMockLog,
             SystemConfig,
+            Announcement,
+            AnnouncementRead,
           ],
         },
       },

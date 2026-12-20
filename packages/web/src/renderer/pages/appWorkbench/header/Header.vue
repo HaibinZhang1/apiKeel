@@ -66,6 +66,22 @@
           <span class="icon-text">{{ networkMode === 'online' ? t('联网模式') : t('离线模式') }}</span>
         </button>
         <button
+          v-if="networkMode === 'online' && runtimeStore.userInfo.token"
+          class="icon-btn notification-btn"
+          :title="t('消息中心')"
+          data-testid="header-notification-btn"
+          @click.stop="handleToggleNotificationPanel"
+        >
+          <Bell :size="14" />
+          <span
+            v-if="notificationUnread > 0"
+            class="notification-badge"
+            :class="{ urgent: notificationHasUrgent }"
+          >
+            {{ notificationUnread > 99 ? '99+' : notificationUnread }}
+          </span>
+        </button>
+        <button
           v-if="networkMode === 'online' && runtimeStore.userInfo.token"        
           class="icon-btn"
           :title="runtimeStore.userInfo.loginName"
@@ -94,7 +110,7 @@ import draggable from 'vuedraggable'
  import type { AppWorkbenchHeaderTab, AppWorkbenchHeaderTabContextActionPayload } from '@src/types/appWorkbench/appWorkbenchType'
  import type { RuntimeNetworkMode } from '@src/types/runtime'
  import { useI18n } from 'vue-i18n'
- import { Folder, Settings, Bot, Cable, User, RefreshCw, ArrowLeft, ArrowRight, Languages, Wifi, WifiOff, Home, Download } from 'lucide-vue-next'
+ import { Folder, Settings, Bot, Cable, User, RefreshCw, ArrowLeft, ArrowRight, Languages, Wifi, WifiOff, Home, Download, Bell } from 'lucide-vue-next'
  import { IPC_EVENTS } from '@src/types/ipc'
  import { UPDATE_IPC_EVENTS } from '@src/types/ipc/update'
  import type { DownloadProgress, DownloadState } from '@src/types/update'       
@@ -103,6 +119,7 @@ import draggable from 'vuedraggable'
  import { useTheme } from '@/hooks/useTheme'
  import { useRuntime } from '@/store/runtime/runtimeStore'
 import type { PermissionUserInfo } from '@src/types/project'
+import type { NotificationUnreadPayload } from '@src/types/announcement/announcement'
 import { brandConfig } from '@src/config/brand'
 
 const appSettingsStore = useAppSettings()
@@ -117,6 +134,8 @@ const networkMode = ref<RuntimeNetworkMode>('offline')
 const skipNextNetworkModeWatch = ref(false)
 const runtimeStore = useRuntime()
 const isAppStore = ref(false)
+const notificationUnread = ref(0)
+const notificationHasUrgent = ref(false)
 const downloadState = reactive({
   state: 'idle' as DownloadState,
   percent: 0
@@ -230,6 +249,12 @@ const handleChangeLanguage = () => {
 }
 
 const userAvatarButtonRef = ref<HTMLElement>()
+const handleToggleNotificationPanel = () => {
+  window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apikeel.topBarToContent.hideLanguageMenu)
+  window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apikeel.topBarToContent.hideUserMenu)
+  window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apikeel.topBarToContent.hideHeaderTabContextmenu)
+  window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apikeel.topBarToContent.toggleNotificationPanel)
+}
 const handleOpenUserMenu = () => {
   if (userAvatarButtonRef.value) {
     window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apikeel.topBarToContent.hideLanguageMenu)
@@ -567,6 +592,15 @@ const bindEvent = () => {
 
   window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apikeel.contentToTopBar.userInfoChanged, (payload: Partial<PermissionUserInfo>) => {
     runtimeStore.updateUserInfo(payload)
+    if (!payload.token) {
+      notificationUnread.value = 0
+      notificationHasUrgent.value = false
+    }
+  })
+
+  window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apikeel.contentToTopBar.notificationUnreadChanged, (payload: NotificationUnreadPayload) => {
+    notificationUnread.value = payload?.totalUnread || 0
+    notificationHasUrgent.value = Boolean(payload?.hasUrgent)
   })
 
   window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apikeel.contentToTopBar.headerTabContextAction, (payload: AppWorkbenchHeaderTabContextActionPayload) => {
@@ -958,6 +992,29 @@ body {
   }
   .icon-btn svg {
     flex-shrink: 0;
+  }
+  .notification-btn {
+    position: relative;
+  }
+  .notification-badge {
+    position: absolute;
+    top: 1px;
+    right: -1px;
+    min-width: 14px;
+    height: 14px;
+    padding: 0 3px;
+    border-radius: 7px;
+    background-color: var(--el-color-primary);
+    color: #fff;
+    font-size: 9px;
+    font-weight: 600;
+    line-height: 14px;
+    text-align: center;
+    box-sizing: border-box;
+    pointer-events: none;
+    &.urgent {
+      background-color: var(--el-color-danger);
+    }
   }
   .icon-btn-with-text {
     width: auto;

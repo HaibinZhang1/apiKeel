@@ -226,6 +226,30 @@
 - [POST] `/api/project/export/json` — 导出为 ApiKeel JSON — body: `ExportAsApiKeelDto`
 - [POST] `/api/project/export/openapi` — 导出为 OpenAPI — body: `ExportAsOpenApiDto`
 - [POST] `/api/project/export/markdown` — 导出为 Markdown — body: `ExportAsMarkdownDto`
+
+---
+
+## Announcement & Notification - 系统公告与消息通知中心
+
+### 管理员公告推送与历史管理（均需 `@UseGuard(AdminGuard)`）
+- [GET] `/api/admin/announcement/groups` — 获取所有启用团队及有效成员数（用于推送范围选择）
+- [GET] `/api/admin/announcement/list` — 分页查询公告推送历史 — query: `AdminAnnouncementListDTO` (`pageNum?, pageSize?, status?, targetType?, keyword?`)，返回已读数与已确认数（不含已读人员名单）
+- [GET] `/api/admin/announcement/detail` — 获取公告完整详情（含 `contentMd`） — query: `AnnouncementIdDTO` (`_id`)
+- [POST] `/api/admin/announcement/create` — 新建公告（支持草稿 / 立即发布 / 定时发布、顶部横幅与强制弹窗确认） — body: `CreateAnnouncementDTO`
+- [PUT] `/api/admin/announcement/update` — 更新公告内容、策略或定时发布配置 — body: `UpdateAnnouncementDTO`
+- [POST] `/api/admin/announcement/publish` — 立即发布或定时发布指定公告 — body: `PublishAnnouncementDTO` (`_id, scheduledAt?`)
+- [POST] `/api/admin/announcement/revoke` — 撤回已发布或定时待发公告 — body: `AnnouncementIdDTO` (`_id`)
+- [DEL] `/api/admin/announcement/delete` — 软删除公告 — body: `AnnouncementIdDTO` (`_id`)
+
+### 用户端消息中心与公告接收（需登录态）
+- [GET] `/api/notification/summary` — 获取未读聚合摘要、当前有效顶部横幅列表与待强制确认公告队列
+- [GET] `/api/notification/announcements` — 分页获取当前用户可见的已发布公告列表 — query: `UserAnnouncementListDTO` (`pageNum?, pageSize?, unreadOnly?`)
+- [GET] `/api/notification/announcement/detail` — 获取单条可见公告完整 Markdown 详情 — query: `AnnouncementIdDTO` (`_id`)
+- [POST] `/api/notification/announcement/read` — 标记单条公告已读 — body: `AnnouncementIdDTO` (`_id`)
+- [POST] `/api/notification/announcement/read_all` — 一键标记全部可见公告已读（不跳过强制弹窗确认）
+- [POST] `/api/notification/announcement/dismiss_banner` — 关闭单条公告的顶部横幅展示 — body: `AnnouncementIdDTO` (`_id`)
+- [POST] `/api/notification/announcement/confirm_popup` — 确认强制公告弹窗（同步记为已读与已确认） — body: `AnnouncementIdDTO` (`_id`)
+
 > 注：
 > - 所有 `@ReqSign()` 的接口需要签名，`@ReqLimit()` 的接口有速率限制，文档中已在备注中标注。  
 > - DTO 中若存在 `@Rule` 注解并标注 `required()` 则视为必填字段，文档中已尽可能标注。  

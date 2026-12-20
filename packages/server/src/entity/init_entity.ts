@@ -223,6 +223,113 @@ const INITIAL_SERVER_ROUTES = [
     name: '保存接口字段手动补充备注',
     path: '/api/project/doc_manual_note/field',
   },
+  // 系统公告管理（仅管理员）
+  {
+    _id: '6f1e85a991093c38a013c901',
+    groupName: '系统公告-管理',
+    method: 'get',
+    name: '管理员获取全量团队选项',
+    path: '/api/admin/announcement/groups',
+  },
+  {
+    _id: '6f1e85a991093c38a013c902',
+    groupName: '系统公告-管理',
+    method: 'get',
+    name: '管理员分页查询公告推送历史',
+    path: '/api/admin/announcement/list',
+  },
+  {
+    _id: '6f1e85a991093c38a013c903',
+    groupName: '系统公告-管理',
+    method: 'get',
+    name: '管理员获取公告详情',
+    path: '/api/admin/announcement/detail',
+  },
+  {
+    _id: '6f1e85a991093c38a013c904',
+    groupName: '系统公告-管理',
+    method: 'post',
+    name: '管理员新建公告',
+    path: '/api/admin/announcement/create',
+  },
+  {
+    _id: '6f1e85a991093c38a013c905',
+    groupName: '系统公告-管理',
+    method: 'put',
+    name: '管理员更新公告',
+    path: '/api/admin/announcement/update',
+  },
+  {
+    _id: '6f1e85a991093c38a013c906',
+    groupName: '系统公告-管理',
+    method: 'post',
+    name: '管理员发布或定时发布公告',
+    path: '/api/admin/announcement/publish',
+  },
+  {
+    _id: '6f1e85a991093c38a013c907',
+    groupName: '系统公告-管理',
+    method: 'post',
+    name: '管理员撤回公告',
+    path: '/api/admin/announcement/revoke',
+  },
+  {
+    _id: '6f1e85a991093c38a013c908',
+    groupName: '系统公告-管理',
+    method: 'delete',
+    name: '管理员删除公告',
+    path: '/api/admin/announcement/delete',
+  },
+  // 消息通知与公告接收（所有登录用户）
+  {
+    _id: '6f1e85a991093c38a013c911',
+    groupName: '消息通知中心',
+    method: 'get',
+    name: '获取未读摘要与待展示横幅/强制弹窗',
+    path: '/api/notification/summary',
+  },
+  {
+    _id: '6f1e85a991093c38a013c912',
+    groupName: '消息通知中心',
+    method: 'get',
+    name: '分页获取可见公告列表',
+    path: '/api/notification/announcements',
+  },
+  {
+    _id: '6f1e85a991093c38a013c913',
+    groupName: '消息通知中心',
+    method: 'get',
+    name: '获取可见公告详情',
+    path: '/api/notification/announcement/detail',
+  },
+  {
+    _id: '6f1e85a991093c38a013c914',
+    groupName: '消息通知中心',
+    method: 'post',
+    name: '标记单条公告已读',
+    path: '/api/notification/announcement/read',
+  },
+  {
+    _id: '6f1e85a991093c38a013c915',
+    groupName: '消息通知中心',
+    method: 'post',
+    name: '一键标记全部公告已读',
+    path: '/api/notification/announcement/read_all',
+  },
+  {
+    _id: '6f1e85a991093c38a013c916',
+    groupName: '消息通知中心',
+    method: 'post',
+    name: '关闭公告顶部横幅',
+    path: '/api/notification/announcement/dismiss_banner',
+  },
+  {
+    _id: '6f1e85a991093c38a013c917',
+    groupName: '消息通知中心',
+    method: 'post',
+    name: '确认强制公告弹窗',
+    path: '/api/notification/announcement/confirm_popup',
+  },
   //组相关
   {
     _id: '67bd4893d9884f97a42861ff',
@@ -1298,13 +1405,34 @@ export async function initRoles(roleModel: ReturnModelType<typeof Role>) {
     '6f1e85a991093c38a013c706',
     '6f1e85a991093c38a013c801',
     '6f1e85a991093c38a013c802',
+    '6f1e85a991093c38a013c911',
+    '6f1e85a991093c38a013c912',
+    '6f1e85a991093c38a013c913',
+    '6f1e85a991093c38a013c914',
+    '6f1e85a991093c38a013c915',
+    '6f1e85a991093c38a013c916',
+    '6f1e85a991093c38a013c917',
   ];
-  await Promise.all(
-    roleIds.map(roleId => roleModel.updateOne(
+  const adminIncrementalRouteIds = [
+    '6f1e85a991093c38a013c901',
+    '6f1e85a991093c38a013c902',
+    '6f1e85a991093c38a013c903',
+    '6f1e85a991093c38a013c904',
+    '6f1e85a991093c38a013c905',
+    '6f1e85a991093c38a013c906',
+    '6f1e85a991093c38a013c907',
+    '6f1e85a991093c38a013c908',
+  ];
+  await Promise.all([
+    ...roleIds.map(roleId => roleModel.updateOne(
       { _id: roleId },
       { $addToSet: { serverRoutes: { $each: incrementalRouteIds } } }
-    ))
-  );
+    )),
+    roleModel.updateOne(
+      { _id: ADMIN_ROLE_ID },
+      { $addToSet: { serverRoutes: { $each: adminIncrementalRouteIds } } }
+    ),
+  ]);
   return;
 }
 

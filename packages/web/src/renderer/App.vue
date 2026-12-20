@@ -10,6 +10,9 @@
     </div>
     <AddProjectDialog v-if="dialogVisible" v-model="dialogVisible" @success="handleAddSuccess"></AddProjectDialog>
     <ChangePasswordDialog v-model="changePasswordDialogVisible" @success="handleChangePasswordSuccess" />
+    <NotificationDrawer />
+    <AnnouncementDetailDialog />
+    <ForceAnnouncementModal />
     <Ai v-if="isDesktopEnv && runtimeStore.networkMode === 'offline' && agentViewDialogVisible" />
     <!-- Tauri 环境：语言菜单由 IPC 控制显示 -->
     <LanguageMenu v-if="isDesktopEnv" :visible="languageMenuVisible" :position="languageMenuPosition"
@@ -53,6 +56,9 @@ import LanguageMenu from '@/components/common/language/Language.vue';
 import UserMenu from '@/components/common/userMenu/UserMenu.vue'
 import HeaderTabContextmenu from '@/components/common/headerTabContextmenu/HeaderTabContextmenu.vue'
 import NotificationBanner from '@/components/common/NotificationBanner.vue';
+import NotificationDrawer from '@/components/common/notification/NotificationDrawer.vue';
+import AnnouncementDetailDialog from '@/components/common/notification/AnnouncementDetailDialog.vue';
+import ForceAnnouncementModal from '@/components/common/notification/ForceAnnouncementModal.vue';
 import BrowserHeader from '@/components/common/browserHeader/BrowserHeader.vue';
 import type { RuntimeNetworkMode } from '@src/types/runtime';
 import { useRuntime } from './store/runtime/runtimeStore.ts';
@@ -68,6 +74,7 @@ import { shortcutManager } from '@/shortcut/index.ts';
 import { useAgentViewStore } from '@/store/ai/agentView';
 import { useLLMClientStore } from '@/store/ai/llmClientStore';
 import { useSystemConfig } from '@/store/systemConfig/systemConfigStore';
+import { useNotificationStore } from '@/store/notification/notificationStore';
 import { storeToRefs } from 'pinia';
 import { useTheme } from '@/hooks/useTheme';
 import { isDesktop } from '@/helper';
@@ -83,6 +90,7 @@ const appSettingsStore = useAppSettings();
 const agentViewStore = useAgentViewStore();
 const llmClientStore = useLLMClientStore();
 const systemConfigStore = useSystemConfig();
+const notificationStore = useNotificationStore();
 const { agentViewDialogVisible } = storeToRefs(agentViewStore);
 const { t } = useI18n()
 // 平台环境检测
@@ -198,6 +206,7 @@ const handleHeaderTabContextAction = (action: AppWorkbenchHeaderTabContextAction
 const handleLogout = () => {
   trackEvent('user_logout');
   runtimeStore.clearUserInfo()
+  notificationStore.reset()
   hideUserMenu()
   window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apikeel.contentToTopBar.userInfoChanged, { id: '', loginName: '', role: 'user', token: '', avatar: '' })
   router.push('/login')
@@ -289,6 +298,17 @@ const initAppHeaderEvent = () => {
 
   window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apikeel.topBarToContent.hideHeaderTabContextmenu, () => {
     hideHeaderTabContextmenu()
+  })
+
+  window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apikeel.topBarToContent.toggleNotificationPanel, () => {
+    hideLanguageMenu()
+    hideUserMenu()
+    hideHeaderTabContextmenu()
+    notificationStore.togglePanel()
+  })
+
+  window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apikeel.topBarToContent.hideNotificationPanel, () => {
+    notificationStore.closePanel()
   })
 
   // 监听项目切换事件
@@ -472,6 +492,7 @@ const initAppHeader = () => {
       appLogo: appSettingsStore.appLogo,
       appTheme: appSettingsStore.appTheme
     });
+    notificationStore.syncUnreadToTopBar();
     watch(
       () => ({
         path: router.currentRoute.value.path,
@@ -525,7 +546,22 @@ watch(
 )
 
 const stopWorkspaceSync = startWorkspaceSync();
-onUnmounted(stopWorkspaceSync);
+onUnmounted(() => {
+  stopWorkspaceSync();
+  notificationStore.stopPolling();
+});
+
+watch(
+  () => [runtimeStore.networkMode, runtimeStore.userInfo.id, runtimeStore.userInfo.token] as const,
+  ([mode, userId, token]) => {
+    if (mode === 'online' && userId && token) {
+      notificationStore.startPolling();
+    } else {
+      notificationStore.reset();
+    }
+  },
+  { immediate: true }
+);
 onMounted(() => {
   if (brandConfig.offlineOnly) {
     runtimeStore.setNetworkMode('offline');

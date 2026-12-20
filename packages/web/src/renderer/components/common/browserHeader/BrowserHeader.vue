@@ -46,6 +46,23 @@
         </div>
         <button
           v-if="networkMode === 'online' && runtimeStore.userInfo.token"
+          class="icon notification-btn"
+          :title="t('消息中心')"
+          data-testid="header-notification-btn"
+          type="button"
+          @click.stop="handleToggleNotificationPanel"
+        >
+          <Bell :size="15" />
+          <span
+            v-if="notificationStore.totalUnread > 0"
+            class="notification-badge"
+            :class="{ urgent: notificationStore.hasUrgent }"
+          >
+            {{ notificationStore.totalUnread > 99 ? '99+' : notificationStore.totalUnread }}
+          </span>
+        </button>
+        <button
+          v-if="networkMode === 'online' && runtimeStore.userInfo.token"
           class="icon user-btn"
           :title="runtimeStore.userInfo.loginName"
           data-testid="header-user-menu-btn"
@@ -85,10 +102,11 @@ import type { AnchorRect } from '@src/types/common'
 import type { AppWorkbenchHeaderTab } from '@src/types/appWorkbench/appWorkbenchType'
  import type { RuntimeNetworkMode } from '@src/types/runtime'
  import { useI18n } from 'vue-i18n'
- import { Folder, Settings, Home, User } from 'lucide-vue-next'
+ import { Folder, Settings, Home, User, Bell } from 'lucide-vue-next'
   import { changeLanguage } from '@/i18n'
   import { useAppSettings } from '@/store/appSettings/appSettingsStore'
   import { useRuntime } from '@/store/runtime/runtimeStore'
+  import { useNotificationStore } from '@/store/notification/notificationStore'
  import { useRouter } from 'vue-router'
  import { appWorkbenchCache } from '@/cache/appWorkbench/appWorkbenchCache'
 import LanguageMenu from '@/components/common/language/Language.vue'
@@ -102,6 +120,7 @@ const emit = defineEmits<{
 const router = useRouter()
 const appSettingsStore = useAppSettings()
 const runtimeStore = useRuntime()
+const notificationStore = useNotificationStore()
 const tabs = ref<AppWorkbenchHeaderTab[]>([])
 const activeTabId = ref('')
 const tabListRef = ref<ComponentPublicInstance | null>(null)
@@ -184,6 +203,11 @@ const hideUserMenu = () => {
   userMenuVisible.value = false
 }
 const userAvatarButtonRef = ref<HTMLElement>()
+const handleToggleNotificationPanel = () => {
+  hideLanguageMenu()
+  hideUserMenu()
+  notificationStore.togglePanel()
+}
 const toggleUserMenu = () => {
   hideLanguageMenu()
   if (!userAvatarButtonRef.value) return
@@ -198,6 +222,7 @@ const toggleUserMenu = () => {
 }
 const handleLogout = () => {
   runtimeStore.clearUserInfo()
+  notificationStore.reset()
   hideUserMenu()
   router.push('/login')
 }
@@ -669,6 +694,33 @@ defineExpose({
 }
 .network-text {
   font-size: 10px;
+}
+.notification-btn {
+  border: none;
+  background: transparent;
+  color: inherit;
+  padding: 0;
+  position: relative;
+}
+.notification-badge {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: 7px;
+  background-color: var(--el-color-primary);
+  color: #fff;
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 14px;
+  text-align: center;
+  box-sizing: border-box;
+  pointer-events: none;
+  &.urgent {
+    background-color: var(--el-color-danger);
+  }
 }
 .user-btn {
   border: none;

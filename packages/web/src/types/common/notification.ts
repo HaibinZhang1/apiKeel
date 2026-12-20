@@ -1,6 +1,6 @@
 import type { Component } from 'vue'
 
-export type BannerNotificationType = 'quick-login' | 'bind-email'
+export type BannerNotificationType = 'quick-login' | 'bind-email' | 'announcement'
 
 export type BannerNotificationData = {
   extraMessage?: string

@@ -41,6 +41,7 @@ import { CachingFactory, MidwayCache } from '@midwayjs/cache-manager';
 import * as staticFile from '@midwayjs/static-file';
 import * as ws from '@midwayjs/ws';
 import { ProjectSyncScheduler } from './service/sync/project_sync.scheduler.js';
+import { AnnouncementScheduler } from './service/announcement/announcement.scheduler.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 @Configuration({
@@ -86,6 +87,8 @@ export class ContainerLifeCycle {
     decoratorService: MidwayDecoratorService;
   @Inject()
     projectSyncScheduler: ProjectSyncScheduler;
+  @Inject()
+    announcementScheduler: AnnouncementScheduler;
   @InjectClient(CachingFactory, 'default')
     cache: MidwayCache;
   @Config('signConfig')
@@ -253,10 +256,12 @@ export class ContainerLifeCycle {
     await this.registerReqLimitDecorator();
     await this.registerReqSignDecorator();
     await this.projectSyncScheduler.bootstrap();
+    await this.announcementScheduler.bootstrap();
     // await initAttachment(this.attachmentModel)
   }
   async onStop() {
     this.projectSyncScheduler.stopAll();
+    this.announcementScheduler.stop();
   }
   async onConfigLoad(container: IMidwayContainer) {
     const remoteConfig = {} as MidwayConfig;

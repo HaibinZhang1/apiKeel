@@ -81,7 +81,7 @@ pub fn route_message(app: AppHandle, view: Webview, state: State<'_, Mutex<Shell
             let (target, outgoing) = if let Some(action) = channel.strip_prefix("apikeel:content:to:topbar:") {
                 match action {
                     "project-created" | "project-changed" | "project-deleted" | "project-renamed" | "app-settings-changed" => ("topbar", format!("apikeel:topbar:to:content:{action}")),
-                    "navigate-to-home" | "navigate-to-login" | "active-tab-updated" | "user-info-changed" | "header-tab-context-action" => ("topbar", channel.clone()),
+                    "navigate-to-home" | "navigate-to-login" | "active-tab-updated" | "user-info-changed" | "header-tab-context-action" | "notification-unread-changed" => ("topbar", channel.clone()),
                     "quick-login-credential-changed" => ("content", channel.clone()),
                     _ => return Err("UNKNOWN_SHELL_MESSAGE".into()),
                 }
@@ -89,7 +89,7 @@ pub fn route_message(app: AppHandle, view: Webview, state: State<'_, Mutex<Shell
                 match action {
                     "tabs-updated" => { if let Some(tabs) = state.tabs.as_mut() { tabs["tabs"] = payload.clone(); } }
                     "active-tab-updated" => { if let Some(tabs) = state.tabs.as_mut() { tabs["activeTabId"] = payload.clone(); } }
-                    "show-language-menu" | "hide-language-menu" | "show-user-menu" | "hide-user-menu" | "show-header-tab-contextmenu" | "hide-header-tab-contextmenu" | "open-settings-tab" => {}
+                    "show-language-menu" | "hide-language-menu" | "show-user-menu" | "hide-user-menu" | "show-header-tab-contextmenu" | "hide-header-tab-contextmenu" | "open-settings-tab" | "toggle-notification-panel" | "hide-notification-panel" => {}
                     _ => return Err("UNKNOWN_SHELL_MESSAGE".into()),
                 }
                 ("content", channel.clone())

@@ -10,6 +10,7 @@ import type { AnchorRect } from '@src/types/common';
 import type { PermissionUserInfo, CommonResponse } from '@src/types/project';
 import type { AppWorkbenchHeaderTabContextActionPayload, AppWorkbenchHeaderTabContextmenuData } from '@src/types/appWorkbench/appWorkbenchType';
 import type { QuickLoginCredential } from '@src/types/security/quickLogin';
+import type { NotificationUnreadPayload } from '@src/types/announcement/announcement';
 import type { IPC_EVENTS } from './events';
 
 /**
@@ -123,6 +124,14 @@ export interface IPCEventMap {
     } | undefined;
     response: void;
   };
+  [IPC_EVENTS.apikeel.topBarToContent.toggleNotificationPanel]: {
+    request: void;
+    response: void;
+  };
+  [IPC_EVENTS.apikeel.topBarToContent.hideNotificationPanel]: {
+    request: void;
+    response: void;
+  };
 
   // 内容窗口 -> 顶栏
   [IPC_EVENTS.apikeel.contentToTopBar.contentReady]: {
@@ -228,6 +237,10 @@ export interface IPCEventMap {
       appTheme: string;
       serverUrl?: string;
     } | undefined;
+    response: void;
+  };
+  [IPC_EVENTS.apikeel.contentToTopBar.notificationUnreadChanged]: {
+    request: NotificationUnreadPayload;
     response: void;
   };
 
