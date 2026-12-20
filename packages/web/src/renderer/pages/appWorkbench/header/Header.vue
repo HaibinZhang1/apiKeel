@@ -590,11 +590,28 @@ const bindEvent = () => {
     applyTheme(appSettingsStore.appTheme)
   });
 
+  const clearOnlineProjectTabs = () => {
+    const remainingTabs = tabs.value.filter(tab => !(tab.network === 'online' && tab.type === 'project'))
+    if (remainingTabs.length !== tabs.value.length) {
+      tabs.value = remainingTabs
+      syncTabsToContentView()
+    }
+    if (activeTabId.value && activeTabId.value !== 'login' && !tabs.value.some(tab => tab.id === activeTabId.value)) {
+      activeTabId.value = ''
+      syncActiveTabToContentView()
+    }
+  }
+
   window.desktopAPI?.ipcManager.onMain(IPC_EVENTS.apikeel.contentToTopBar.userInfoChanged, (payload: Partial<PermissionUserInfo>) => {
+    const prevUserId = runtimeStore.userInfo.id
+    const nextUserId = payload.id || ''
     runtimeStore.updateUserInfo(payload)
     if (!payload.token) {
       notificationUnread.value = 0
       notificationHasUrgent.value = false
+      clearOnlineProjectTabs()
+    } else if (prevUserId && nextUserId && prevUserId !== nextUserId) {
+      clearOnlineProjectTabs()
     }
   })
 

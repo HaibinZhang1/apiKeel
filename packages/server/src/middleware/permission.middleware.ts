@@ -21,17 +21,6 @@ export class PermissionMiddleware implements IMiddleware<Context, NextFunction> 
     serverRoutesModel: ReturnModelType<typeof ServerRoutes>;
   resolve() {
     return async (ctx: Context, next: NextFunction) => {
-      // isFree 模式下仍需解析 JWT 以设置 ctx.tokenInfo，仅跳过权限表校验
-      if (this.config.permission.isFree) {
-        if (ctx.headers.authorization) {
-          const tokenInfo = jwt.default.verify(
-            ctx.headers.authorization,
-            this.config.jwtConfig.secretOrPrivateKey
-          ) as LoginTokenInfo;
-          ctx.tokenInfo = tokenInfo;
-        }
-        return await next();
-      }
       if (!ctx.headers.authorization) {
         return throwError(4100, '缺少Authorization认证头');
       }
@@ -39,12 +28,22 @@ export class PermissionMiddleware implements IMiddleware<Context, NextFunction> 
         ctx.headers.authorization,
         this.config.jwtConfig.secretOrPrivateKey
       ) as LoginTokenInfo;
+      if (!tokenInfo || typeof tokenInfo !== 'object' || !tokenInfo.id) {
+        return throwError(4100, '登录已过期');
+      }
       ctx.tokenInfo = tokenInfo;
+      // isFree 模式下已完成 JWT 登录态校验，仅跳过 RBAC 路由表校验
+      if (this.config.permission.isFree) {
+        return await next();
+      }
       const urlWithoutQueryParams = ctx.request.url.replace(/\?.*$/g, '');
       const serverRouteInfoList: Pick<ServerRoutes, 'path' | 'method'>[] = []; //用户所拥有得权限列表
       const loginName = tokenInfo.loginName;
       const userInfo = await this.userModel.findOne({ loginName });
-      const { roleIds } = userInfo;
+      if (!userInfo || userInfo.isEnabled === false) {
+        return throwError(4100, '登录已过期');
+      }
+      const { roleIds = [] } = userInfo;
       const allServerRoutes = await this.serverRoutesModel.find(
         {},
         { path: 1, method: 1 }

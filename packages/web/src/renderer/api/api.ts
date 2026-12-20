@@ -8,8 +8,27 @@ import { sha256 } from 'js-sha256';
 import { parseUrl, getStrParams, getStrHeader, getStrJsonBody } from './sign';
 import { i18n } from '@/i18n';
 import { runtimeCache } from '@/cache/runtime/runtimeCache';
+import { useRuntime } from '@/store/runtime/runtimeStore';
+import { IPC_EVENTS } from '@src/types/ipc';
 import { message } from '@/helper';
 import { appSettingsCache } from '@/cache/settings/appSettingsCache';
+
+// 同步清理本地缓存、Pinia 状态以及桌面端顶栏登录信息
+const clearAuthUserInfo = (): void => {
+  try {
+    const runtimeStore = useRuntime();
+    runtimeStore.clearUserInfo();
+  } catch {
+    runtimeCache.clearUserInfo();
+  }
+  window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apikeel.contentToTopBar.userInfoChanged, {
+    id: '',
+    loginName: '',
+    role: 'user',
+    token: '',
+    avatar: '',
+  });
+};
 
 const axiosInstance = Axios.create();
 axiosInstance.defaults.withCredentials = config.renderConfig.httpRequest.withCredentials;//允许携带cookie
@@ -75,7 +94,11 @@ axiosInstance.interceptors.request.use(async (reqConfig) => {
       body: reqConfig.data,
       headers: reqConfig.headers,
     });
-    reqConfig.headers.Authorization = signature.authorization;
+    if (signature.authorization) {
+      reqConfig.headers.Authorization = signature.authorization;
+    } else {
+      delete reqConfig.headers.Authorization;
+    }
     reqConfig.headers['x-sign'] = signature.sign;
     reqConfig.headers['x-sign-headers'] = signature.signHeaders;
     reqConfig.headers['x-sign-timestamp'] = signature.timestamp;
@@ -157,7 +180,7 @@ axiosInstance.interceptors.response.use(
           message.warning(i18n.global.t('密码错误'));
           return Promise.reject(new Error(i18n.global.t('密码错误')));
         case 4101: //登录有错
-          runtimeCache.clearUserInfo();
+          clearAuthUserInfo();
           router.replace('/login');
           message.warning(i18n.global.t('暂无权限'));
           return Promise.reject(new Error(i18n.global.t('暂无权限')));
@@ -167,7 +190,7 @@ axiosInstance.interceptors.response.use(
           }
           if (!isExpire) {
             isExpire = true;
-            runtimeCache.clearUserInfo();
+            clearAuthUserInfo();
             ClConfirm({
               content: i18n.global.t('登录已过期'),
               title: i18n.global.t('提示'),
@@ -185,8 +208,7 @@ axiosInstance.interceptors.response.use(
           return Promise.reject(new Error(i18n.global.t('登录已过期')));
         case 4200: //代理错误
           return Promise.reject(new Error(res.data.msg));
-        case 4002: //暂无权限
-          runtimeCache.clearUserInfo();
+        case 4002: //暂无权限（项目无权限或签名异常，不清除当前登录态）
           message.warning(i18n.global.t(res.data.msg || '暂无权限'));
           return Promise.reject(new Error(i18n.global.t(res.data.msg || '暂无权限')));
         case 4004: //暂无当前接口权限

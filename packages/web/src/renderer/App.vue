@@ -378,7 +378,14 @@ const initAppHeaderEvent = () => {
 const initAppHeaderTabs = async () => {
   // 从缓存读取 tabs 和 activeTabId，如果不存在则使用空值
   const cachedTabs = appWorkbenchCache.getAppWorkbenchHeaderTabs() || [];
-  const tabs = brandConfig.offlineOnly ? cachedTabs.filter(tab => tab.network === 'offline') : cachedTabs;
+  const modeTabs = brandConfig.offlineOnly ? cachedTabs.filter(tab => tab.network === 'offline') : cachedTabs;
+  // 在线模式未登录时不恢复残留的在线项目页签，避免切换账号后误入无权限项目
+  const tabs = runtimeStore.userInfo.token
+    ? modeTabs
+    : modeTabs.filter(tab => !(tab.network === 'online' && tab.type === 'project'));
+  if (!runtimeStore.userInfo.token && tabs.length !== modeTabs.length) {
+    appWorkbenchCache.setAppWorkbenchHeaderTabs(tabs);
+  }
   const cachedActiveTabId = appWorkbenchCache.getAppWorkbenchHeaderActiveTab() || ''
   const activeTabId = tabs.some(tab => tab.id === cachedActiveTabId) ? cachedActiveTabId : ''
   // 发送给 header.vue，包含当前的语言和网络模式

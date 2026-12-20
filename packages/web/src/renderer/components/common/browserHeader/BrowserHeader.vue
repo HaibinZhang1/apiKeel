@@ -220,7 +220,20 @@ const toggleUserMenu = () => {
   }
   userMenuVisible.value = !userMenuVisible.value
 }
+// 清理在线模式下上一账号残留的项目页签（保留离线项目与设置页签）
+const clearOnlineProjectTabs = () => {
+  const remainingTabs = tabs.value.filter(tab => !(tab.network === 'online' && tab.type === 'project'))
+  if (remainingTabs.length !== tabs.value.length) {
+    tabs.value = remainingTabs
+    syncTabsToCache()
+  }
+  if (activeTabId.value && activeTabId.value !== 'login' && !tabs.value.some(tab => tab.id === activeTabId.value)) {
+    activeTabId.value = ''
+    syncActiveTabToCache()
+  }
+}
 const handleLogout = () => {
+  clearOnlineProjectTabs()
   runtimeStore.clearUserInfo()
   notificationStore.reset()
   hideUserMenu()
@@ -348,11 +361,18 @@ const switchToProject = (projectId: string, projectName: string) => {
 const initTabs = () => {
   const cachedTabs = appWorkbenchCache.getAppWorkbenchHeaderTabs() || []
   const cachedActiveTabId = appWorkbenchCache.getAppWorkbenchHeaderActiveTab() || ''
-  tabs.value = brandConfig.offlineOnly
+  const modeTabs = brandConfig.offlineOnly
     ? cachedTabs.filter(tab => tab.network === 'offline')
     : brandConfig.onlineOnly
       ? cachedTabs.filter(tab => tab.network === 'online')
       : cachedTabs
+  // 在线模式未登录时不恢复残留的在线项目页签，避免切换账号后误入无权限项目
+  tabs.value = runtimeStore.userInfo.token
+    ? modeTabs
+    : modeTabs.filter(tab => !(tab.network === 'online' && tab.type === 'project'))
+  if (!runtimeStore.userInfo.token && tabs.value.length !== modeTabs.length) {
+    syncTabsToCache()
+  }
   activeTabId.value = tabs.value.some(tab => tab.id === cachedActiveTabId) ? cachedActiveTabId : ''
   language.value = runtimeStore.language
   networkMode.value = brandConfig.offlineOnly
@@ -392,6 +412,12 @@ watch(() => networkMode.value, (mode, prevMode) => {
   if (mode !== prevMode) {
     activeTabId.value = ''
     syncActiveTabToCache()
+  }
+})
+// 监听登录账号变化（退出、过期或切换账号时清理在线项目页签）
+watch(() => runtimeStore.userInfo.id, (nextId, prevId) => {
+  if (!nextId || (prevId && nextId !== prevId)) {
+    clearOnlineProjectTabs()
   }
 })
 // 处理点击事件关闭语言菜单
