@@ -1,19 +1,21 @@
-import { All, Body, Controller, Del, Get, Inject, Param, Put, Query } from '@midwayjs/core';
+import { All, Body, Controller, Del, Get, Inject, Param, Post, Put, Query } from '@midwayjs/core';
 import { Context } from '@midwayjs/koa';
 import { CommonController } from '../common/common.js';
 import { ServerMockService } from '../../service/mock/server_mock.service.js';
 import {
   ClearServerMockLogsDto,
+  CreateHttpMockFromDocDto,
   GetProjectMockConfigDto,
   GetServerMockLogsDto,
   SaveProjectMockConfigDto,
   ToggleHttpMockServerDto,
 } from '../../types/dto/mock/server_mock.dto.js';
+import { LoginTokenInfo } from '../../types/types.js';
 
 @Controller('/api')
 export class ServerMockController {
   @Inject()
-    ctx: Context;
+    ctx: Context & { tokenInfo?: LoginTokenInfo };
 
   @Inject()
     commonControl: CommonController;
@@ -46,6 +48,16 @@ export class ServerMockController {
   async toggleHttpMockNodeEnabled(@Body() params: ToggleHttpMockServerDto) {
     await this.commonControl.checkDocOperationPermissions(params.projectId, 'readAndWrite');
     return this.serverMockService.toggleHttpMockNodeEnabled(params);
+  }
+
+  /**
+   * 从已有 HTTP 接口（含自动同步接口）一键创建预填好的 HTTP Mock 节点（readAndWrite 及以上）
+   */
+  @Post('/project/mock/create_from_doc')
+  async createHttpMockFromDoc(@Body() params: CreateHttpMockFromDocDto) {
+    await this.commonControl.checkDocOperationPermissions(params.projectId, 'readAndWrite');
+    const operator = this.ctx.tokenInfo?.loginName || 'user';
+    return this.serverMockService.createHttpMockFromDoc(params, operator);
   }
 
   /**

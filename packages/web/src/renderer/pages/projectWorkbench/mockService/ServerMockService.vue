@@ -129,7 +129,12 @@
                   <code>&#123;&#123;$uuid&#125;&#125;</code>、
                   <code>&#123;&#123;$randomInt&#125;&#125;</code>、
                   <code>&#123;&#123;$reqSeqNo&#125;&#125;</code>（回显入参流水号）、
-                  <code>&#123;&#123;$sceneCode&#125;&#125;</code>（回显场景码）
+                  <code>&#123;&#123;$sceneCode&#125;&#125;</code>（回显场景码）；
+                  {{ t('支持动态回填任意入参：') }}
+                  <code>&#123;&#123;$body.bizBody.xxx&#125;&#125;</code>、
+                  <code>&#123;&#123;$query.xxx&#125;&#125;</code>、
+                  <code>&#123;&#123;$header.xxx&#125;&#125;</code>、
+                  <code>&#123;&#123;$path.xxx&#125;&#125;</code>（{{ t('支持 | 默认值') }}）
                 </div>
               </el-form-item>
             </template>

@@ -201,6 +201,13 @@ const INITIAL_SERVER_ROUTES = [
     name: '清空服务端Mock调用日志',
     path: '/api/project/mock/logs',
   },
+  {
+    _id: '6f1e85a991093c38a013c706',
+    groupName: 'api文档-服务端Mock',
+    method: 'post',
+    name: '从接口文档快速创建Mock规则',
+    path: '/api/project/mock/create_from_doc',
+  },
   //组相关
   {
     _id: '67bd4893d9884f97a42861ff',
@@ -1273,6 +1280,7 @@ export async function initRoles(roleModel: ReturnModelType<typeof Role>) {
     '6f1e85a991093c38a013c703',
     '6f1e85a991093c38a013c704',
     '6f1e85a991093c38a013c705',
+    '6f1e85a991093c38a013c706',
   ];
   await Promise.all(
     roleIds.map(roleId => roleModel.updateOne(

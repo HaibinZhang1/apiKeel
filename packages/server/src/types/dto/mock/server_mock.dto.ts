@@ -86,3 +86,14 @@ export class ToggleHttpMockServerDto {
   @Rule(RuleType.boolean().required())
     serverEnabled: boolean;
 }
+
+export class CreateHttpMockFromDocDto {
+  @Rule(RuleType.string().required())
+    projectId: string;
+
+  @Rule(RuleType.string().required())
+    docId: string;
+
+  @Rule(RuleType.string().trim().allow('').max(100).default(''))
+    name?: string;
+}

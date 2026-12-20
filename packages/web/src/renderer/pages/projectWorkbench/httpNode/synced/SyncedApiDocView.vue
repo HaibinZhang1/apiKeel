@@ -32,6 +32,10 @@
         <el-button v-if="caseCount > 0" size="small" @click="emit('goDebug')">
           {{ t('查看用例') }} ({{ caseCount }})
         </el-button>
+        <el-button v-if="canEdit" size="small" :loading="creatingMock" @click="emit('createMock')">
+          <Server :size="14" class="mr-1" />
+          {{ t('创建 Mock 规则') }}
+        </el-button>
         <el-button v-if="canEdit" type="primary" size="small" @click="emit('createCase')">
           <Plus :size="14" class="mr-1" />
           {{ t('新建调试用例') }}
@@ -291,7 +295,7 @@
 <script lang="ts" setup>
 import { computed, defineAsyncComponent } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { Copy, Plus } from 'lucide-vue-next';
+import { Copy, Plus, Server } from 'lucide-vue-next';
 import { ElMessage } from 'element-plus';
 import { copyTextToClipboard } from '@/helper';
 import { appSettingsCache } from '@/cache/settings/appSettingsCache';
@@ -305,11 +309,13 @@ const props = defineProps<{
   doc: HttpNode;
   caseCount: number;
   canEdit: boolean;
+  creatingMock?: boolean;
 }>();
 
 const emit = defineEmits<{
   (e: 'goDebug'): void;
   (e: 'createCase'): void;
+  (e: 'createMock'): void;
 }>();
 
 const { t } = useI18n();

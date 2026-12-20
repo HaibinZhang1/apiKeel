@@ -252,6 +252,11 @@
           <template v-else>
             <SContextmenuItem
               v-if="canEditProject"
+              :label="t('创建 Mock 规则')"
+              @click="handleCreateMockFromDoc"
+            ></SContextmenuItem>
+            <SContextmenuItem
+              v-if="canEditProject"
               :label="t('复制为手工接口')"
               @click="handleForkNode"
             ></SContextmenuItem>
@@ -282,6 +287,8 @@
           </SContextmenuItem>
           <SContextmenuItem v-show="currentOperationalNode" :label="t('复制')" hot-key="Ctrl + C" @click="handleCopyNode">
           </SContextmenuItem>
+          <SContextmenuItem v-show="currentOperationalNode && currentOperationalNode.type === 'http' && canEditProject && !isStandalone" :label="t('创建 Mock 规则')"
+            @click="handleCreateMockFromDoc"></SContextmenuItem>
           <SContextmenuItem v-show="currentOperationalNode && currentOperationalNode.type !== 'folder'" :label="t('生成副本')"
             hot-key="Ctrl + V" @click="handleForkNode"></SContextmenuItem>
           <SContextmenuItem v-show="!currentOperationalNode || currentOperationalNode?.type === 'folder'" :label="t('粘贴')"
@@ -314,7 +321,9 @@ import { computed, ref, Ref, onMounted, onUnmounted, watch, nextTick } from 'vue
 import { storeToRefs } from 'pinia'
 import { MoreFilled } from '@element-plus/icons-vue'
 import { Lock, Radio } from 'lucide-vue-next'
-import type { ApidocBanner } from '@src/types'
+import type { ApidocBanner, CommonResponse } from '@src/types'
+import { request } from '@/api/api'
+import { useRuntime } from '@/store/runtime/runtimeStore'
 import { router } from '@/router/index'
 import { useI18n } from 'vue-i18n'
 import SResizeX from '@/components/common/resize/ClResizeX.vue'
@@ -373,6 +382,8 @@ const showMoreNodeInfo = ref(false); //banner是否显示更多内容
 const enableDrag = ref(true);//是否允许拖拽
 const bannerStore = useBanner();
 const projectNavStore = useProjectNav();
+const runtimeStore = useRuntime();
+const isStandalone = computed(() => runtimeStore.networkMode === 'offline');
 const projectWorkbenchStore = useProjectWorkbench();
 const httpMockNodeStore = useHttpMockNode();
 const canEditProject = computed(() => projectWorkbenchStore.canEdit);
@@ -674,6 +685,39 @@ const handleCopyNode = () => {
 //针对文件生成一份拷贝
 const handleForkNode = () => {
   forkNode.call(this, currentOperationalNode.value as ApidocBanner);
+}
+const handleCreateMockFromDoc = async () => {
+  const target = currentOperationalNode.value;
+  if (!target || target.type !== 'http' || !canEditProject.value || isStandalone.value) return;
+  try {
+    const res = await request.post<
+      CommonResponse<{ _id: string; name: string; method: string; url: string }>,
+      CommonResponse<{ _id: string; name: string; method: string; url: string }>
+    >('/api/project/mock/create_from_doc', {
+      projectId: projectId.value,
+      docId: target._id,
+    });
+    const created = res.data;
+    if (created?._id) {
+      await bannerStore.getDocBanner({ projectId: projectId.value }).catch(() => {});
+      projectNavStore.addNav({
+        _id: created._id,
+        projectId: projectId.value,
+        tabType: 'httpMock',
+        label: created.name,
+        saved: true,
+        fixed: true,
+        selected: true,
+        head: {
+          icon: 'httpMock',
+          color: '',
+        },
+      });
+      message.success(t('已基于当前接口创建 HTTP Mock 规则'));
+    }
+  } catch {
+    // 拦截器已提示
+  }
 }
 const handleCutNode = () => {
   cutNodes.value = JSON.parse(JSON.stringify(selectNodes.value));

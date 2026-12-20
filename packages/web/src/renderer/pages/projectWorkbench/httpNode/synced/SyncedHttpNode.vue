@@ -61,8 +61,10 @@
       :doc="doc"
       :case-count="cases.length"
       :can-edit="canEdit"
+      :creating-mock="creatingMock"
       @go-debug="activeTab = 'debug'"
       @create-case="handleQuickCreateCase"
+      @create-mock="handleCreateMockFromDoc"
     />
 
     <!-- Tab 2: 调试（多用例 + 在线试调 + 响应示例） -->
@@ -81,13 +83,17 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Lock, RefreshCw } from 'lucide-vue-next';
+import { ElMessage } from 'element-plus';
+import { request } from '@/api/api';
 import { eventEmitter } from '@/helper';
 import { useHttpNode } from '@/store/httpNode/httpNodeStore';
 import { useDocDebugCase } from '@/store/httpNode/docDebugCaseStore';
 import { useProjectWorkbench } from '@/store/projectWorkbench/projectWorkbenchStore';
+import { useBanner } from '@/store/projectWorkbench/bannerStore';
+import { useProjectNav } from '@/store/projectWorkbench/projectNavStore';
 import SyncedApiDocView from './SyncedApiDocView.vue';
 import SyncedApiDebugView from './SyncedApiDebugView.vue';
-import type { HttpNode } from '@src/types';
+import type { CommonResponse, HttpNode } from '@src/types';
 
 const props = defineProps<{
   projectId: string;
@@ -98,9 +104,12 @@ const { t } = useI18n();
 const httpNodeStore = useHttpNode();
 const caseStore = useDocDebugCase();
 const projectWorkbenchStore = useProjectWorkbench();
+const bannerStore = useBanner();
+const projectNavStore = useProjectNav();
 
 const activeTab = ref<'doc' | 'debug'>('doc');
 const refreshing = ref(false);
+const creatingMock = ref(false);
 const debugViewRef = ref<InstanceType<typeof SyncedApiDebugView> | null>(null);
 
 const canEdit = computed(() => projectWorkbenchStore.canEdit);
@@ -136,6 +145,42 @@ const handleQuickCreateCase = async () => {
   activeTab.value = 'debug';
   await nextTick();
   debugViewRef.value?.openCreateModal();
+};
+
+const handleCreateMockFromDoc = async () => {
+  if (!canEdit.value || creatingMock.value || !props.projectId || !props.doc._id) return;
+  creatingMock.value = true;
+  try {
+    const res = await request.post<
+      CommonResponse<{ _id: string; name: string; method: string; url: string }>,
+      CommonResponse<{ _id: string; name: string; method: string; url: string }>
+    >('/api/project/mock/create_from_doc', {
+      projectId: props.projectId,
+      docId: props.doc._id,
+    });
+    const created = res.data;
+    if (created?._id) {
+      await bannerStore.getDocBanner({ projectId: props.projectId }).catch(() => {});
+      projectNavStore.addNav({
+        _id: created._id,
+        projectId: props.projectId,
+        tabType: 'httpMock',
+        label: created.name,
+        saved: true,
+        fixed: true,
+        selected: true,
+        head: {
+          icon: 'httpMock',
+          color: '',
+        },
+      });
+      ElMessage.success(t('已基于当前接口创建 HTTP Mock 规则'));
+    }
+  } catch {
+    // 拦截器已提示
+  } finally {
+    creatingMock.value = false;
+  }
 };
 
 const handleRefresh = async () => {

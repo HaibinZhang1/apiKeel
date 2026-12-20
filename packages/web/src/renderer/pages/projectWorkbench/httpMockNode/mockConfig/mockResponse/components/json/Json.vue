@@ -87,6 +87,10 @@
     </div>
 
     <!-- 固定JSON编辑器区域 -->
+    <div v-if="response.jsonConfig.mode === 'fixed'" class="fixed-json-hint">
+      {{ t('支持动态回填任意入参：') }}
+      <code>&#123;&#123;$body.bizBody.xxx&#125;&#125;</code>、<code>&#123;&#123;$query.xxx&#125;&#125;</code>、<code>&#123;&#123;$header.xxx&#125;&#125;</code>、<code>&#123;&#123;$path.xxx&#125;&#125;</code>、<code>&#123;&#123;$timestamp&#125;&#125;</code>、<code>&#123;&#123;$uuid&#125;&#125;</code>、<code>&#123;&#123;$randomInt&#125;&#125;</code>（{{ t('支持 | 默认值') }}）
+    </div>
     <SJsonEditor
       v-if="response.jsonConfig.mode === 'fixed'"
       class="json-editor-wrapper"
@@ -421,6 +425,21 @@ onMounted(() => {
 .empty-text {
   font-size: 14px;
   color: var(--text-tertiary);
+}
+
+.fixed-json-hint {
+  font-size: 12px;
+  color: var(--gray-500);
+  margin-bottom: 6px;
+  line-height: 1.5;
+
+  code {
+    padding: 1px 4px;
+    border-radius: 3px;
+    background: var(--gray-100);
+    color: var(--gray-700);
+    font-size: 11.5px;
+  }
 }
 
 .json-editor-wrapper {
