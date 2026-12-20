@@ -23,9 +23,23 @@
         </template>
       </el-table-column>
       <el-table-column :label="t('登录次数')" align="center" prop="loginTimes"></el-table-column>
-      <el-table-column :label="t('角色信息')" align="center" width="200px">
+      <el-table-column :label="t('角色信息')" align="center" width="160px">
         <template #default="scope">
-          <el-tag v-for="(item, index) in scope.row.roleNames" :key="index" class="d-flex a-center j-center mb-1">{{ item }}</el-tag>
+          <el-tag v-for="(item, index) in scope.row.roleNames" :key="index" class="mr-1 mb-1">{{ item }}</el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column :label="t('所属团队')" align="center" min-width="200px">
+        <template #default="scope">
+          <div v-if="scope.row.groups && scope.row.groups.length > 0" class="d-flex a-center j-center flex-wrap" style="gap: 4px;">
+            <el-tag
+              v-for="g in scope.row.groups"
+              :key="g.groupId"
+              size="small"
+              type="info"
+              effect="plain"
+            >{{ g.groupName }}</el-tag>
+          </div>
+          <span v-else class="gray-400">-</span>
         </template>
       </el-table-column>
       <el-table-column :label="t('状态')" align="center" width="80px">
@@ -122,9 +136,9 @@ const handleResetPassword = (row: { _id: string }) => {
 }
 
 const handleDownloadTemplate = () => {
-  const header = ['loginName', 'role'].join(',');
-  const exampleUser = ['test_user', 'user'].join(',');
-  const exampleAdmin = ['test_admin', 'admin'].join(',');
+  const header = ['loginName', 'role', 'groups'].join(',');
+  const exampleUser = ['test_user', 'user', '默认团队'].join(',');
+  const exampleAdmin = ['test_admin', 'admin', '默认团队:admin'].join(',');
   const content = `\ufeff${header}\n${exampleUser}\n${exampleAdmin}\n`;
   downloadStringAsText(content, 'user-template.csv', 'text/csv;charset=utf-8');
 }

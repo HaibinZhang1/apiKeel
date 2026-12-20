@@ -24,6 +24,7 @@ import { Context } from '@midwayjs/koa';
 import * as jwt from 'jsonwebtoken';
 import lodash from 'lodash';
 import { createRequire } from 'node:module';
+import mongoose from 'mongoose';
 import { User } from '../../entity/security/user.js';
 import { LoginRecord } from '../../entity/security/login_record.js';
 import { validatePassword } from '../../rules/rules.js';
@@ -32,6 +33,7 @@ import { ClientMenu } from '../../entity/security/client_menu.js';
 import { ClientRoutes } from '../../entity/security/client_routes.js';
 import { ADMIN_ROLE_ID, Role } from '../../entity/security/role.js';
 import { Group } from '../../entity/security/group.js';
+import { Project } from '../../entity/project/project.js';
 import { VerifyCodeService } from './verify_code.js';
 import { SystemConfigService } from './system_config.js';
 import {
@@ -74,8 +76,125 @@ export class UserService {
     userModel: ReturnModelType<typeof User>;
   @InjectEntityModel(Group)
     groupModel: ReturnModelType<typeof Group>;
+  @InjectEntityModel(Project)
+    projectModel: ReturnModelType<typeof Project>;
   @InjectEntityModel(LoginRecord)
     loginRecordModel: ReturnModelType<typeof LoginRecord>;
+
+  // 将用户添加到指定团队（用于新建/导入用户）
+  private async addUserToGroups(
+    userId: string,
+    loginName: string,
+    assignments: { groupId: string; permission: 'readOnly' | 'readAndWrite' | 'admin' }[]
+  ) {
+    if (!assignments.length) return;
+    const updator = this.ctx.tokenInfo?.id
+      ? { userId: this.ctx.tokenInfo.id, userName: this.ctx.tokenInfo.loginName }
+      : { userId, userName: loginName };
+    const uniqueAssignments = new Map<string, 'readOnly' | 'readAndWrite' | 'admin'>();
+    assignments.forEach(item => {
+      if (item.groupId && mongoose.isValidObjectId(item.groupId)) {
+        uniqueAssignments.set(item.groupId, item.permission);
+      }
+    });
+    const groupIds = Array.from(uniqueAssignments.keys());
+    if (!groupIds.length) return;
+    const groups = await this.groupModel.find({ _id: { $in: groupIds }, isEnabled: true }).lean();
+    for (const group of groups) {
+      const gid = group._id.toString();
+      const members = [...(group.members || [])];
+      if (members.some(m => m.userId === userId)) {
+        continue;
+      }
+      members.push({
+        userId,
+        userName: loginName,
+        permission: uniqueAssignments.get(gid) || 'readAndWrite',
+      });
+      await this.groupModel.updateOne({ _id: group._id }, { $set: { members, updator } });
+      await this.projectModel.updateMany(
+        { 'groups.groupId': gid },
+        { $set: { 'groups.$[elem].groupUsers': members } },
+        { arrayFilters: [{ 'elem.groupId': gid }] }
+      );
+    }
+  }
+
+  // 按差量同步用户所属团队（用于管理员编辑用户）
+  private async syncUserGroups(
+    userId: string,
+    loginName: string,
+    targetGroupIds: string[],
+    defaultPermission: 'readOnly' | 'readAndWrite' | 'admin' = 'readAndWrite'
+  ) {
+    const validTargetIds = new Set(
+      (targetGroupIds || []).filter(id => id && mongoose.isValidObjectId(id))
+    );
+    const updator = this.ctx.tokenInfo?.id
+      ? { userId: this.ctx.tokenInfo.id, userName: this.ctx.tokenInfo.loginName }
+      : { userId, userName: loginName };
+
+    const currentGroups = await this.groupModel.find(
+      { isEnabled: true, 'members.userId': userId }
+    ).lean();
+
+    // 先校验待移出团队是否存在“唯一管理员”冲突
+    for (const group of currentGroups) {
+      const gid = group._id.toString();
+      if (validTargetIds.has(gid)) continue;
+      const members = group.members || [];
+      const selfMember = members.find(m => m.userId === userId);
+      const adminCount = members.filter(m => m.permission === 'admin').length;
+      if (selfMember?.permission === 'admin' && adminCount <= 1) {
+        throwError(1008, `该用户是团队「${group.groupName}」的唯一管理员，请先在团队管理中指定其他管理员后再移出`);
+      }
+    }
+
+    // 执行移出
+    for (const group of currentGroups) {
+      const gid = group._id.toString();
+      if (validTargetIds.has(gid)) continue;
+      const nextMembers = (group.members || []).filter(m => m.userId !== userId);
+      await this.groupModel.updateOne({ _id: group._id }, { $set: { members: nextMembers, updator } });
+      await this.projectModel.updateMany(
+        { 'groups.groupId': gid },
+        { $set: { 'groups.$[elem].groupUsers': nextMembers } },
+        { arrayFilters: [{ 'elem.groupId': gid }] }
+      );
+    }
+
+    // 执行新增
+    const currentGroupIdSet = new Set(currentGroups.map(g => g._id.toString()));
+    const toAddAssignments = Array.from(validTargetIds)
+      .filter(gid => !currentGroupIdSet.has(gid))
+      .map(groupId => ({ groupId, permission: defaultPermission }));
+    await this.addUserToGroups(userId, loginName, toAddAssignments);
+  }
+
+  // 批量查询多个用户的所属团队信息
+  private async loadUserGroupsMap(userIds: string[]) {
+    const map = new Map<string, { groupId: string; groupName: string; permission: 'readOnly' | 'readAndWrite' | 'admin' }[]>();
+    if (!userIds.length) return map;
+    const groups = await this.groupModel.find(
+      { isEnabled: true, 'members.userId': { $in: userIds } },
+      { groupName: 1, members: 1 }
+    ).sort({ groupName: 1 }).lean();
+    const userIdSet = new Set(userIds);
+    groups.forEach(group => {
+      const gid = group._id.toString();
+      (group.members || []).forEach(member => {
+        if (!userIdSet.has(member.userId)) return;
+        const list = map.get(member.userId) || [];
+        list.push({
+          groupId: gid,
+          groupName: group.groupName,
+          permission: member.permission,
+        });
+        map.set(member.userId, list);
+      });
+    });
+    return map;
+  }
 
   /**
    * 记录登录次数
@@ -105,7 +224,7 @@ export class UserService {
     });
     const env = this.ctx.app.getEnv();
     if (!userInfo) {
-      return throwError(2004, env === 'local' ? '用户不存在' : "用户名/邮箱或密码错误")
+      return throwError(2004, env === 'local' ? '用户不存在' : '用户名/邮箱或密码错误')
     }
     if (!userInfo.isEnabled) {
       return throwError(2008, '用户被禁止登录，管理员可以启用当前用户');
@@ -220,7 +339,7 @@ export class UserService {
    * 手动添加用户
    */
   async addUser(params: AddUserDto) {
-    const { loginName, roleIds, roleNames } = params;
+    const { loginName, roleIds, roleNames, groupIds = [], groupPermission = 'readAndWrite' } = params;
     const hasUser = await this.userModel.findOne({ loginName });
     if (loginName.match(/guest/)) { //用于统计访客，内部部署可忽略
       return throwError(2010, '用户名不能以包含guest')
@@ -249,22 +368,40 @@ export class UserService {
     doc.salt = salt;
     doc.roleIds = roleIds || [];
     doc.roleNames = roleNames || [];
-    await this.userModel.create(doc);
-    return;
+    const createdUser = await this.userModel.create(doc);
+    if (groupIds.length > 0) {
+      await this.addUserToGroups(
+        createdUser._id.toString(),
+        loginName,
+        groupIds.map(groupId => ({ groupId, permission: groupPermission }))
+      );
+    }
+    return createdUser._id.toString();
   }
 
   /**
-   * 批量导入用户（CSV 解析后提交）
+   * 批量导入用户（CSV 解析后提交，支持行内 groups 列或统一默认团队）
    */
   async importUsers(params: ImportUsersDto) {
-    const roleList = await this.roleModel.find(
-      { isEnabled: true, _id: { $in: [ADMIN_ROLE_ID, USER_ROLE_ID] } },
-      { roleName: 1 }
-    ).lean();
+    const [roleList, allActiveGroups] = await Promise.all([
+      this.roleModel.find(
+        { isEnabled: true, _id: { $in: [ADMIN_ROLE_ID, USER_ROLE_ID] } },
+        { roleName: 1 }
+      ).lean(),
+      this.groupModel.find({ isEnabled: true }, { groupName: 1 }).lean(),
+    ]);
     const roleIdToName = new Map<string, string>();
     roleList.forEach(role => {
       roleIdToName.set(role._id.toString(), role.roleName);
     });
+    const groupNameToId = new Map<string, string>();
+    allActiveGroups.forEach(group => {
+      groupNameToId.set(group.groupName.trim(), group._id.toString());
+    });
+
+    const defaultGroupIds = (params.defaultGroupIds || []).filter(id => id && mongoose.isValidObjectId(id));
+    const defaultGroupPermission = params.defaultGroupPermission || 'readAndWrite';
+    const validPermissions = new Set(['readOnly', 'readAndWrite', 'admin']);
 
     const users = Array.isArray(params.users) ? params.users : [];
     const result: {
@@ -281,6 +418,7 @@ export class UserService {
       const rawLoginName = users[i]?.loginName ?? '';
       const loginName = String(rawLoginName).trim();
       const rawRole = users[i]?.role ?? '';
+      const rawGroups = String(users[i]?.groups ?? '').trim();
       const roleItems = String(rawRole)
         .split('|')
         .map(v => v.trim().toLowerCase())
@@ -304,6 +442,41 @@ export class UserService {
         continue;
       }
 
+      // 解析行内团队列（支持 "团队A|团队B" 或 "团队A:admin|团队B:readOnly"）
+      let rowGroupAssignments: { groupId: string; permission: 'readOnly' | 'readAndWrite' | 'admin' }[] = [];
+      let groupParseError = '';
+      if (rawGroups) {
+        const groupTokens = rawGroups.split('|').map(t => t.trim()).filter(Boolean);
+        for (const token of groupTokens) {
+          const [namePart, permPart] = token.split(':').map(s => s.trim());
+          const gid = groupNameToId.get(namePart);
+          if (!gid) {
+            groupParseError = `团队不存在：${namePart}`;
+            break;
+          }
+          const perm = permPart || defaultGroupPermission;
+          if (!validPermissions.has(perm)) {
+            groupParseError = `团队权限不合法（支持 readOnly / readAndWrite / admin）：${token}`;
+            break;
+          }
+          rowGroupAssignments.push({
+            groupId: gid,
+            permission: perm as 'readOnly' | 'readAndWrite' | 'admin',
+          });
+        }
+      } else if (defaultGroupIds.length > 0) {
+        rowGroupAssignments = defaultGroupIds.map(groupId => ({
+          groupId,
+          permission: defaultGroupPermission,
+        }));
+      }
+
+      if (groupParseError) {
+        result.failCount += 1;
+        result.fails.push({ index: i, loginName, reason: groupParseError });
+        continue;
+      }
+
       const roleSet = new Set(roleItems);
       const roleIds: string[] = [];
       const roleNames: string[] = [];
@@ -316,7 +489,10 @@ export class UserService {
         roleNames.push(roleIdToName.get(ADMIN_ROLE_ID) ?? 'admin');
       }
       try {
-        await this.addUser({ loginName, roleIds, roleNames });
+        const createdUserId = await this.addUser({ loginName, roleIds, roleNames });
+        if (createdUserId && rowGroupAssignments.length > 0) {
+          await this.addUserToGroups(createdUserId, loginName, rowGroupAssignments);
+        }
         result.successCount += 1;
       } catch (err: any) {
         const reason = err?.isCustomError ? (err.msg || '导入失败') : (err?.message || '导入失败');
@@ -362,14 +538,23 @@ export class UserService {
       }
     ).sort({
       loginTimes: -1
-    }).skip(skipNum).limit(limit);
+    }).skip(skipNum).limit(limit).lean();
     const total = await this.userModel.find(query).countDocuments();
+    const userIds = rows.map(row => row._id.toString());
+    const userGroupsMap = await this.loadUserGroupsMap(userIds);
+    const enrichedRows = rows.map(row => {
+      const uid = row._id.toString();
+      const groups = userGroupsMap.get(uid) || [];
+      return {
+        ...row,
+        groups,
+        groupIds: groups.map(g => g.groupId),
+      };
+    });
     const result: TableResponseWrapper = {
-      rows: [],
-      total: 0
+      rows: enrichedRows,
+      total,
     };
-    result.rows = rows;
-    result.total = total;
     return result;
   }
   /**
@@ -395,8 +580,17 @@ export class UserService {
       clinetMenus: 0,
       serverRoutes: 0,
       starProjects: 0,
-    });
-    return result;
+    }).lean();
+    if (!result) {
+      return null;
+    }
+    const userGroupsMap = await this.loadUserGroupsMap([_id]);
+    const groups = userGroupsMap.get(_id) || [];
+    return {
+      ...result,
+      groups,
+      groupIds: groups.map(g => g.groupId),
+    };
   }
   /**
    * 获取自身登录用户信息
@@ -459,29 +653,45 @@ export class UserService {
       isAllowInvite: true,
       isEnabled: true,
     }, { loginName: 1 }).lean();
-    const groupList = await this.groupModel.find({ groupName: { $regex: escapeName }, isEnabled: true }, { groupName: 1, }).lean();
+    const isSystemAdmin = tokenInfo.role === 'admin';
+    const groupQuery = isSystemAdmin
+      ? { groupName: { $regex: escapeName }, isEnabled: true }
+      : {
+        groupName: { $regex: escapeName },
+        isEnabled: true,
+        $or: [{ isAllowInvite: true }, { 'members.userId': tokenInfo.id }],
+      };
+    const groupList = await this.groupModel.find(groupQuery, { groupName: 1 }).lean();
     const validUserList = userList.map(val => {
       return {
         name: val.loginName,
-        type: "user",
+        type: 'user',
         id: val._id,
       };
     });
     const validGroupList = groupList.map(val => {
       return {
         name: val.groupName,
-        type: "group",
+        type: 'group',
         id: val._id,
       };
     })
     return validUserList.concat(validGroupList);
   }
   /**
-   * 改变用户权限/登录名称
+   * 改变用户权限/登录名称/所属团队
    */
   async changeUserInfo(params: ChangeUserInfoDto) {
-    const { _id, roleIds, roleNames, loginName } = params;
-    const updateDoc: Partial<ChangeUserInfoDto> = {};
+    const { _id, roleIds, roleNames, loginName, groupIds, groupPermission } = params;
+    const existingUser = await this.userModel.findById(_id, { loginName: 1 }).lean();
+    if (!existingUser) {
+      throwError(2004, '用户不存在');
+    }
+    const nextLoginName = loginName || existingUser.loginName;
+    if (groupIds !== undefined) {
+      await this.syncUserGroups(_id, nextLoginName, groupIds, groupPermission || 'readAndWrite');
+    }
+    const updateDoc: Partial<User> = {};
     if (roleIds) {
       updateDoc.roleIds = roleIds;
     }
@@ -492,6 +702,18 @@ export class UserService {
       updateDoc.loginName = loginName;
     }
     await this.userModel.findByIdAndUpdate({ _id }, updateDoc);
+    if (loginName && loginName !== existingUser.loginName) {
+      await this.groupModel.updateMany(
+        { 'members.userId': _id },
+        { $set: { 'members.$[elem].userName': loginName } },
+        { arrayFilters: [{ 'elem.userId': _id }] }
+      );
+      await this.projectModel.updateMany(
+        { 'users.userId': _id },
+        { $set: { 'users.$[elem].userName': loginName } },
+        { arrayFilters: [{ 'elem.userId': _id }] }
+      );
+    }
     return;
   }
   // 访客登录(默认创建一个固定密码的用户)

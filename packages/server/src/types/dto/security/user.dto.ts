@@ -93,6 +93,16 @@ export class AddUserDto {
    */
   @Rule(RuleType.array().items(RuleType.string()))
     roleNames: string[];
+  /**
+   * 所属团队ID列表（可选）
+   */
+  @Rule(RuleType.array().items(RuleType.string()).optional())
+    groupIds?: string[];
+  /**
+   * 在所选团队中的默认权限（可选，默认 readAndWrite）
+   */
+  @Rule(RuleType.string().valid('readOnly', 'readAndWrite', 'admin').optional())
+    groupPermission?: 'readOnly' | 'readAndWrite' | 'admin';
 }
 
 /**
@@ -102,8 +112,21 @@ export class ImportUsersDto {
   @Rule(RuleType.array().items(RuleType.object().keys({
     loginName: RuleType.string().required(),
     role: RuleType.string().required(),
+    groups: RuleType.string().allow('').optional(),
   })).required())
-    users: { loginName: string; role: string }[];
+    users: { loginName: string; role: string; groups?: string }[];
+
+  /**
+   * 导入弹窗统一指定的默认加入团队ID列表（行内未填 groups 列时生效）
+   */
+  @Rule(RuleType.array().items(RuleType.string()).optional())
+    defaultGroupIds?: string[];
+
+  /**
+   * 默认团队权限（可选，默认 readAndWrite）
+   */
+  @Rule(RuleType.string().valid('readOnly', 'readAndWrite', 'admin').optional())
+    defaultGroupPermission?: 'readOnly' | 'readAndWrite' | 'admin';
 }
 /**
  * 获取用户列表
@@ -174,6 +197,16 @@ export class ChangeUserInfoDto {
    */
   @Rule(RuleType.string())
     loginName?: string;
+  /**
+   * 所属团队ID列表（传入时按差量同步成员归属）
+   */
+  @Rule(RuleType.array().items(RuleType.string()).optional())
+    groupIds?: string[];
+  /**
+   * 新增加入团队时的默认权限（默认 readAndWrite）
+   */
+  @Rule(RuleType.string().valid('readOnly', 'readAndWrite', 'admin').optional())
+    groupPermission?: 'readOnly' | 'readAndWrite' | 'admin';
 }
 
 /**

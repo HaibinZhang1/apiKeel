@@ -35,8 +35,8 @@
         <template #default="scope">
           <el-select v-model="scope.row.permission" :size="config.renderConfig.layout.size">
             <el-option :label="t('只读')" value="readOnly">
-              <span>{{ t("只读") }}</span>
-              <span class="gray-500">({{ t("仅查看项目") }})</span>
+              <span>{{ t('只读') }}</span>
+              <span class="gray-500">({{ t('仅查看模块') }})</span>
             </el-option>
             <el-option :label="t('读写')" value="readAndWrite">
               <span>{{ t("读写") }}</span>

@@ -3,17 +3,17 @@ import { Timestamps } from '../common/common.js';
 
 class UserInfo {
   @prop({ required: true })
-  userName: string;
+    userName: string;
 
   @prop({ required: true })
-  userId: string;
+    userId: string;
 }
 class Member {
   @prop({ required: true })
-  userId: string;
+    userId: string;
 
   @prop({ required: true })
-  userName: string;
+    userName: string;
 
   //管理员无法过期
   @prop({
@@ -23,7 +23,7 @@ class Member {
       return date;
     }
   })
-  expireAt?: Date;
+    expireAt?: Date;
   /**
    * 权限
    */
@@ -62,9 +62,9 @@ export class Group extends Timestamps {
   @prop({ required: true, _id: false })
   public updator: UserInfo; // 修改者
   /**
-   * 是否允许被邀请到项目
+   * 是否允许被邀请到模块
    */
-  @prop({ default: false })
+  @prop({ default: true })
   public isAllowInvite: boolean;
   /**
    * 是否启用

@@ -1,18 +1,25 @@
 <template>
-  <el-dialog :model-value="modelValue" top="10vh" :title="t('成员管理')" :before-close="handleClose">
+  <el-dialog :model-value="modelValue" top="10vh" width="640px" :title="t('模块成员与特例授权')" :before-close="handleClose">
+    <el-alert
+      v-if="ownerGroup"
+      type="info"
+      :closable="false"
+      class="mb-3"
+      :title="t('归属团队：{name}（{count} 人）', { name: ownerGroup.groupName, count: ownerGroup.memberCount })"
+      :description="t('归属团队的所有成员已自动继承对应权限，日常成员维护请前往「团队管理」；下方仅用于额外授权其他团队或个人。')"
+    />
     <div class="d-flex a-center mb-3">
-      <span class="flex0">{{ t("添加用户") }}：</span>
+      <span class="flex0">{{ t('添加额外协作者') }}：</span>
       <RemoteSelector v-model="remoteQueryName" :remote-methods="getRemoteUserOrGroupByName" :loading="loading2"
-        :placeholder="t('输入【用户名】| 【组名称】')">
+        :placeholder="t('输入【用户名】| 【团队名称】')">
         <RemoteSelectorItem v-for="(item, index) in remoteUserOrGroupList" :key="index">
           <div class="d-flex a-center j-between w-100 h-100" @click="handleAddMember(item)">
             <span>{{ item.name }}</span>
             <el-tag v-if="item.type === 'user'">{{ t('用户') }}</el-tag>
-            <el-tag v-if="item.type === 'group'" type="success">{{ t('组') }}</el-tag>
+            <el-tag v-if="item.type === 'group'" type="success">{{ t('团队') }}</el-tag>
           </div>
         </RemoteSelectorItem>
-        <div v-if="remoteUserOrGroupList.length === 0" class="d-flex a-center j-center w-100 h-40px gray-500">{{ t('暂无数据')
-          }}</div>
+        <div v-if="remoteUserOrGroupList.length === 0" class="d-flex a-center j-center w-100 h-40px gray-500">{{ t('暂无数据') }}</div>
       </RemoteSelector>
     </div>
     <!-- 表格展示 -->
@@ -23,7 +30,7 @@
         <el-table-column prop="type" :label="t('类型')" sortable align="center">
           <template #default="{ row }">
             <el-tag v-if="row.type === 'user'">{{ t('用户') }}</el-tag>
-            <el-tag v-if="row.type === 'group'" type="success">{{ t('组') }}</el-tag>
+            <el-tag v-if="row.type === 'group'" type="success">{{ t('团队') }}</el-tag>
           </template>
         </el-table-column>
         <el-table-column :label="t('角色(权限)')" align="center">
@@ -80,6 +87,11 @@ import RemoteSelectorItem from '@/components/common/remoteSelect/ClRemoteSelectI
 import { message } from '@/helper'
 type MemberWithOldPermission = ApidocProjectMemberInfo & { _permission?: ApidocProjectPermission };
 type MemberInfo = {
+  ownerGroup?: {
+    groupId: string;
+    groupName: string;
+    memberCount: number;
+  } | null;
   groups: {
     groupId: string;
     groupName: string;
@@ -102,14 +114,17 @@ const { t } = useI18n()
 const runtimeStore = useRuntime()
 const remoteUserOrGroupList = ref<ApidocProjectMemberInfo[]>([])
 const memberList = ref<MemberWithOldPermission[]>([]);
+const ownerGroup = ref<MemberInfo['ownerGroup']>(null);
 const remoteQueryName = ref('');
 const loading = ref(false);
 const loading2 = ref(false);
 //获取项目成员信息
 const getApidocProjectUserInfo = () => {
   loading.value = true;
+  memberList.value = [];
   request.get<CommonResponse<MemberInfo>, CommonResponse<MemberInfo>>('/api/project/project_members', { params: { _id: props.projectId } }).then((res) => {
-    res.data.users.forEach((userInfo) => {
+    ownerGroup.value = res.data.ownerGroup || null;
+    (res.data.users || []).forEach((userInfo) => {
       memberList.value.push({
         name: userInfo.userName,
         type: 'user',
@@ -117,14 +132,14 @@ const getApidocProjectUserInfo = () => {
         _permission: userInfo.permission,
         id: userInfo.userId,
       })
-    })
-    res.data.groups.forEach((groupInfo) => {
+    });
+    (res.data.groups || []).forEach((groupInfo) => {
       memberList.value.push({
         name: groupInfo.groupName,
         type: 'group',
         id: groupInfo.groupId,
       })
-    })
+    });
   }).catch((err) => {
     console.error(err);
   }).finally(() => {
@@ -139,7 +154,9 @@ const getRemoteUserOrGroupByName = (query: string) => {
     name: query,
   };
   request.get('/api/security/userOrGroupListByName', { params }).then((res) => {
-    remoteUserOrGroupList.value = res.data;
+    remoteUserOrGroupList.value = (res.data || []).filter(
+      (item: ApidocProjectMemberInfo) => !(item.type === 'group' && ownerGroup.value && item.id === ownerGroup.value.groupId)
+    );
   }).catch((err) => {
     console.error(err);
   }).finally(() => {

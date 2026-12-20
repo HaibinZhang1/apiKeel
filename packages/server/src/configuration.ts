@@ -23,12 +23,14 @@ import { PermissionMiddleware } from './middleware/permission.middleware.js';
 import { User } from './entity/security/user.js';
 import { JwtSigningKey } from './entity/security/jwt_signing_key.js';
 import { UserLimitRecord } from './entity/security/user_limit_record.js';
-import { initClientMenus, initClientRoutes, initRoles, initServerRoutes, initUser } from './entity/init_entity.js';
+import { initClientMenus, initClientRoutes, initDefaultGroupAndMigrateProjects, initRoles, initServerRoutes, initUser } from './entity/init_entity.js';
 import { ServerRoutes } from './entity/security/server_routes.js';
 import { ClientRoutes } from './entity/security/client_routes.js';
 import { Attachment } from './entity/attachment/attachment.js';
 import { Role } from './entity/security/role.js';
 import { ClientMenu } from './entity/security/client_menu.js';
+import { Group } from './entity/security/group.js';
+import { Project } from './entity/project/project.js';
 import * as crossDomain from '@midwayjs/cross-domain';
 import DefaultConfig from './config/config.default.js';
 import UnittestConfig from './config/config.unittest.js';
@@ -83,6 +85,10 @@ export class ContainerLifeCycle {
     attachmentModel: ReturnModelType<typeof Attachment>;
   @InjectEntityModel(UserLimitRecord)
     userLimitRecordModel: ReturnModelType<typeof UserLimitRecord>;
+  @InjectEntityModel(Group)
+    groupModel: ReturnModelType<typeof Group>;
+  @InjectEntityModel(Project)
+    projectModel: ReturnModelType<typeof Project>;
   @Inject()
     decoratorService: MidwayDecoratorService;
   @Inject()
@@ -253,6 +259,7 @@ export class ContainerLifeCycle {
     await initClientRoutes(this.clientRoutesModel)
     await initRoles(this.roleModel)
     await initClientMenus(this.clientMenuModel)
+    await initDefaultGroupAndMigrateProjects(this.userModel, this.groupModel, this.projectModel)
     await this.registerReqLimitDecorator();
     await this.registerReqSignDecorator();
     await this.projectSyncScheduler.bootstrap();

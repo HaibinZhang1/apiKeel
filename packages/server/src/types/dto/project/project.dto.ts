@@ -13,8 +13,18 @@ export class AddProjectDto {
   /**
    * 备注
    */
-  @Rule(RuleType.string().empty(''))
-    remark: string;
+  @Rule(RuleType.string().allow('').optional())
+    remark?: string;
+  /**
+   * 归属团队ID
+   */
+  @Rule(RuleType.string().allow('').optional())
+    ownerGroupId?: string;
+  /**
+   * 是否对外开放
+   */
+  @Rule(RuleType.boolean().optional())
+    isPublic?: boolean;
   /**
    * 成员列表
    */
@@ -22,8 +32,8 @@ export class AddProjectDto {
     userId: RuleType.string(),
     userName: RuleType.string(),
     permission: RuleType.string().valid('readOnly', 'readAndWrite', 'admin'),
-  })))
-    users: {
+  })).optional())
+    users?: {
       userId: string;
       userName: string;
       permission: 'readOnly' | 'readAndWrite' | 'admin';
@@ -38,12 +48,12 @@ export class AddProjectDto {
       userId: RuleType.string(),
       userName: RuleType.string(),
       permission: RuleType.string().valid('readOnly', 'readAndWrite', 'admin'),
-    }))
-  })))
-    groups: {
+    })).optional()
+  })).optional())
+    groups?: {
       groupId: string;
       groupName: string;
-      groupUsers: []
+      groupUsers?: [];
     }[];
 }
 /**
@@ -117,15 +127,25 @@ export class EditProjectDto {
   @Rule(RuleType.string().required())
     _id: string;
   /**
-   * 项目名称
+   * 模块名称
    */
-  @Rule(RuleType.string())
-    projectName: string;
+  @Rule(RuleType.string().optional())
+    projectName?: string;
   /**
    * 备注
    */
-  @Rule(RuleType.string())
-    remark: string;
+  @Rule(RuleType.string().allow('').optional())
+    remark?: string;
+  /**
+   * 归属团队ID
+   */
+  @Rule(RuleType.string().optional())
+    ownerGroupId?: string;
+  /**
+   * 是否对外开放
+   */
+  @Rule(RuleType.boolean().optional())
+    isPublic?: boolean;
 }
 /**
  * 改变用户在项目中的权限
@@ -153,15 +173,20 @@ export class ChangeMemberPermissionInProjectDto {
  */
 export class GetProjectListDto extends TableSearchParams {
   /**
-   * 项目名称
+   * 模块名称
    */
-  @Rule(RuleType.string())
-    projectName: string;
-  // /**
-  //  * 项目类型
-  //  */
-  // @Rule(RuleType.string())
-  //   projectType: string;
+  @Rule(RuleType.string().allow('').optional())
+    projectName?: string;
+  /**
+   * 按团队筛选：传 '__my__' 表示我的全部模块，传具体团队 ID 表示该团队下模块
+   */
+  @Rule(RuleType.string().allow('').optional())
+    groupId?: string;
+  /**
+   * 可见性筛选
+   */
+  @Rule(RuleType.string().valid('all', 'public', 'private').optional())
+    visibility?: 'all' | 'public' | 'private';
 }
 
 /**

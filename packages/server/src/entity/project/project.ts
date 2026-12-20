@@ -90,7 +90,17 @@ export class Project extends Timestamps {
   public users: UserItem[];
 
   /**
-   * 群组信息
+   * 归属团队ID（一个模块归属一个团队/项目组）
+   */
+  @prop({ index: true })
+  public ownerGroupId?: string;
+  /**
+   * 是否对外开放（true 时其他团队登录用户可只读查看接口文档与在线临时调试）
+   */
+  @prop({ default: false, index: true })
+  public isPublic?: boolean;
+  /**
+   * 群组信息（额外授权的协防团队）
    */
   @prop({ type: () => [GroupItem], _id: false })
   public groups: GroupItem[];

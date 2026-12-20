@@ -146,7 +146,7 @@ export default (): MidwayConfig => {
     },
     apikeel: {
       projectMaxMembers: 50,
-      canManagedGroupNum: process.env.NODE_ENV === 'production' ? 10 : 5, //一个用户最多创建10个项目
+      canManagedGroupNum: 1000, // 放宽团队数量上限以支撑多项目组内网架构
     },
     jwtConfig: {
       secretOrPrivateKey: '', // 未配置私钥时从数据库加载

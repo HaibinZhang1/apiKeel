@@ -1,22 +1,43 @@
-
 <template>
-    <el-dialog :model-value="modelValue" :title="t('新增用户')" :before-close="handleClose">
+  <el-dialog :model-value="modelValue" width="560px" :title="t('新增用户')" :before-close="handleClose">
     <el-divider content-position="left">{{ t('基础信息') }}</el-divider>
-    <el-form ref="formRef" :model="formData" :rules="rules" label-width="120px">
-      <el-row>
-        <el-col :span="12">
-          <el-form-item :label="t('登录名称') + '：'" prop="loginName">
-            <el-input v-model="formData.loginName" :placeholder="t('请输入') + t('登录名称')" clearable />
-          </el-form-item>
-        </el-col>
-      </el-row>
+    <el-form ref="formRef" :model="formData" :rules="rules" label-width="110px">
+      <el-form-item :label="t('登录名称') + '：'" prop="loginName">
+        <el-input v-model="formData.loginName" :placeholder="t('请输入') + t('登录名称')" clearable />
+      </el-form-item>
+      <el-form-item :label="t('所属团队') + '：'">
+        <el-select
+          v-model="selectedGroupIds"
+          multiple
+          filterable
+          clearable
+          collapse-tags
+          collapse-tags-tooltip
+          class="w-100"
+          :placeholder="t('可选，选择该用户归属的团队（支持多选）')"
+        >
+          <el-option
+            v-for="group in groupOptions"
+            :key="group._id"
+            :label="group.groupName"
+            :value="group._id"
+          />
+        </el-select>
+      </el-form-item>
+      <el-form-item v-if="selectedGroupIds.length > 0" :label="t('团队权限') + '：'">
+        <el-select v-model="groupPermission" class="w-100">
+          <el-option :label="t('只读（仅查看模块文档与临时调试）')" value="readOnly" />
+          <el-option :label="t('可编辑（新建模块、维护调试用例与Mock）')" value="readAndWrite" />
+          <el-option :label="t('管理员（管理团队成员与模块配置）')" value="admin" />
+        </el-select>
+      </el-form-item>
     </el-form>
-    <el-divider content-position="left">{{ t("角色选择") }}</el-divider>
-    <el-checkbox v-model="isAdmin">{{ t('是否为管理员') }}</el-checkbox>
+    <el-divider content-position="left">{{ t('系统角色') }}</el-divider>
+    <el-checkbox v-model="isAdmin" class="mb-3">{{ t('设为系统管理员（可管理全部团队、用户与系统设置）') }}</el-checkbox>
     <el-alert :title="t('新添加的用户默认密码：111111')" type="warning" :closable="false" />
     <template #footer>
       <div>
-        <el-button @click="handleClose">{{ t("取消") }}</el-button>
+        <el-button @click="handleClose">{{ t('取消') }}</el-button>
         <el-button :loading="loading" type="primary" @click="handleAddUser">{{ t('确定/AdminUserAdd') }}</el-button>
       </div>
     </template>
@@ -25,9 +46,9 @@
 
 <script lang="ts" setup>
 import { request } from '@/api/api';
-import { PermissionRoleEnum, CommonResponse } from '@src/types'
+import type { PermissionRoleEnum, CommonResponse, ApidocGroupItem, ApidocProjectPermission } from '@src/types'
 import { useI18n } from 'vue-i18n'
-import { computed, nextTick, onMounted, ref } from 'vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { FormInstance } from 'element-plus';
 import { message } from '@/helper'
 
@@ -37,6 +58,9 @@ const modelValue = defineModel<boolean>({
 const emits = defineEmits(['success']);
 const roleIds = ref<string[]>([]);
 const roleEnum = ref<PermissionRoleEnum>([]);
+const groupOptions = ref<ApidocGroupItem[]>([]);
+const selectedGroupIds = ref<string[]>([]);
+const groupPermission = ref<ApidocProjectPermission>('readAndWrite');
 const { t } = useI18n()
 
 const loading = ref(false);
@@ -47,9 +71,9 @@ const formData = ref({
 const rules = {
   loginName: [{ required: true, message: t('请输入') + t('登录名称'), trigger: 'blur' }]
 }
-// 获取角色id
+
 const getRoleIdByName = (roleName: '普通用户' | '管理员') => roleEnum.value.find(role => role.roleName === roleName)?._id
-// 初始化默认角色
+
 const initDefaultRoleIds = () => {
   const userRoleId = getRoleIdByName('普通用户')
   if (!userRoleId || roleIds.value.length > 0) {
@@ -57,37 +81,32 @@ const initDefaultRoleIds = () => {
   }
   roleIds.value = [userRoleId]
 }
-// 更新管理员权限
+
 const updateRoleIdsByAdmin = (checked: boolean) => {
   const userRoleId = getRoleIdByName('普通用户')
   const adminRoleId = getRoleIdByName('管理员')
-  if (!userRoleId) {
-    return
-  }
+  if (!userRoleId) return
   const roleIdSet = new Set(roleIds.value)
   roleIdSet.add(userRoleId)
   if (checked) {
-    if (adminRoleId) {
-      roleIdSet.add(adminRoleId)
-    }
+    if (adminRoleId) roleIdSet.add(adminRoleId)
   } else if (adminRoleId) {
     roleIdSet.delete(adminRoleId)
   }
   roleIds.value = Array.from(roleIdSet)
 }
+
 const isAdmin = computed({
   get: () => {
     const adminRoleId = getRoleIdByName('管理员')
-    if (!adminRoleId) {
-      return false
-    }
+    if (!adminRoleId) return false
     return roleIds.value.includes(adminRoleId)
   },
   set: (checked: boolean) => {
     updateRoleIdsByAdmin(checked)
   },
 })
-// 获取角色枚举信息
+
 const getRoleEnum = () => {
   request.get<CommonResponse<PermissionRoleEnum>, CommonResponse<PermissionRoleEnum>>('/api/security/role_enum').then((res) => {
     roleEnum.value = res.data;
@@ -96,19 +115,39 @@ const getRoleEnum = () => {
     console.error(err);
   });
 }
-// 新增用户
-const handleAddUser = ()  => {
+
+const getGroupOptions = () => {
+  request.get<CommonResponse<ApidocGroupItem[]>, CommonResponse<ApidocGroupItem[]>>('/api/group/list').then((res) => {
+    groupOptions.value = res.data || [];
+  }).catch((err) => {
+    console.error(err);
+  });
+}
+
+watch(modelValue, (visible) => {
+  if (visible) {
+    formData.value.loginName = '';
+    selectedGroupIds.value = [];
+    groupPermission.value = 'readAndWrite';
+    initDefaultRoleIds();
+    getGroupOptions();
+  }
+});
+
+const handleAddUser = () => {
   formRef.value?.validate((valid) => {
     if (valid) {
-      const loginName = formData.value.loginName
+      const loginName = formData.value.loginName.trim()
       const roleNames = roleIds.value.map((val) => {
-        const user = roleEnum.value.find((role) => role._id === val);
-        return user ? user.roleName : '';
+        const role = roleEnum.value.find((item) => item._id === val);
+        return role ? role.roleName : '';
       });
       const params = {
         loginName,
         roleIds: roleIds.value,
         roleNames,
+        groupIds: selectedGroupIds.value,
+        groupPermission: groupPermission.value,
       };
       loading.value = true;
       request.post('/api/security/useradd', params).then(() => {
@@ -126,14 +165,13 @@ const handleAddUser = ()  => {
     }
   });
 }
-// 关闭弹窗
+
 const handleClose = () => {
   modelValue.value = false;
 }
 
 onMounted(() => {
-  getRoleEnum(); // 获取角色枚举信息
+  getRoleEnum();
+  getGroupOptions();
 })
-
-
 </script>

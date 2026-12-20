@@ -225,6 +225,26 @@ export type ApidocProjectInfo = {
    */
   isDeleted: boolean;
   /**
+   * 归属团队id
+   */
+  ownerGroupId?: string;
+  /**
+   * 归属团队名称
+   */
+  ownerGroupName?: string;
+  /**
+   * 是否对外开放
+   */
+  isPublic?: boolean;
+  /**
+   * 当前用户在该模块的实时有效权限
+   */
+  permission?: ApidocProjectPermission;
+  /**
+   * 当前用户是否属于归属团队
+   */
+  isOwnerTeamMember?: boolean;
+  /**
    * 删除时间戳
    */
   deletedAt?: number;
@@ -236,6 +256,10 @@ export type ApidocProjectListInfo = {
    * 项目列表
    */
   list: ApidocProjectInfo[];
+  /**
+   * 跨团队收藏的模块列表（后端已按当前用户权限过滤）
+   */
+  starList?: ApidocProjectInfo[];
   /**
    * 最近访问项目ids
    */
@@ -500,6 +524,22 @@ export type ApidocProjectBaseInfoState = {
      */
   permission?: ApidocProjectPermission,
   /**
+     * 归属团队ID
+     */
+  ownerGroupId?: string,
+  /**
+     * 归属团队名称
+     */
+  ownerGroupName?: string,
+  /**
+     * 是否对外开放
+     */
+  isPublic?: boolean,
+  /**
+     * 是否归属团队成员
+     */
+  isOwnerTeamMember?: boolean,
+  /**
      * 公共请求体封装配置
      */
   envelopeConfig?: ProjectEnvelopeConfig,
@@ -604,7 +644,58 @@ export type ApidocGroupItem = {
    * 是否允许邀请
    */
   isAllowInvite: boolean;
+  /**
+   * 当前用户在该团队的角色权限
+   */
+  myPermission?: ApidocProjectPermission | null;
+  /**
+   * 当前用户是否可管理该团队
+   */
+  canManage?: boolean;
+  /**
+   * 团队下模块总数
+   */
+  totalModuleCount?: number;
+  /**
+   * 团队下对外开放模块数
+   */
+  publicModuleCount?: number;
 }
+
+// 首页团队目录项
+export type GroupDirectoryItem = {
+  _id: string;
+  groupName: string;
+  description: string;
+  memberCount: number;
+  totalModuleCount: number;
+  publicModuleCount: number;
+  myPermission: ApidocProjectPermission | null;
+  canCreateModule: boolean;
+  canManage: boolean;
+};
+
+// 首页团队目录响应
+export type GroupDirectoryResponse = {
+  isSystemAdmin: boolean;
+  myGroups: GroupDirectoryItem[];
+  otherGroups: GroupDirectoryItem[];
+};
+
+// 团队下归属模块简要项
+export type GroupModuleItem = {
+  _id: string;
+  projectName: string;
+  remark?: string;
+  docNum?: number;
+  isPublic: boolean;
+  owner?: {
+    id: string;
+    name: string;
+  };
+  updatedAt?: string;
+  createdAt?: string;
+};
 
 // ============================================================================
 // 全局配置相关类型

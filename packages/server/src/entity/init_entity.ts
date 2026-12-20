@@ -5,6 +5,10 @@ import { ClientRoutes } from './security/client_routes.js';
 import { ADMIN_ROLE_ID, Role } from './security/role.js';
 import { ClientMenu } from './security/client_menu.js';
 import { Attachment } from './attachment/attachment.js';
+import { Group } from './security/group.js';
+import { Project } from './project/project.js';
+
+export const DEFAULT_GROUP_NAME = '默认团队';
 
 /*
 |--------------------------------------------------------------------------
@@ -222,6 +226,21 @@ const INITIAL_SERVER_ROUTES = [
     method: 'put',
     name: '保存接口字段手动补充备注',
     path: '/api/project/doc_manual_note/field',
+  },
+  // 团队目录与团队下模块查询
+  {
+    _id: '6f1e85a991093c38a013ca01',
+    groupName: '团队管理',
+    method: 'get',
+    name: '获取团队目录与开放模块统计',
+    path: '/api/group/directory',
+  },
+  {
+    _id: '6f1e85a991093c38a013ca02',
+    groupName: '团队管理',
+    method: 'get',
+    name: '获取团队归属模块列表',
+    path: '/api/group/projects',
   },
   // 系统公告管理（仅管理员）
   {
@@ -1405,6 +1424,8 @@ export async function initRoles(roleModel: ReturnModelType<typeof Role>) {
     '6f1e85a991093c38a013c706',
     '6f1e85a991093c38a013c801',
     '6f1e85a991093c38a013c802',
+    '6f1e85a991093c38a013ca01',
+    '6f1e85a991093c38a013ca02',
     '6f1e85a991093c38a013c911',
     '6f1e85a991093c38a013c912',
     '6f1e85a991093c38a013c913',
@@ -1456,4 +1477,133 @@ export async function initAttachment(attachmentModel: ReturnModelType<typeof Att
     // await attachmentModel.insertMany([]);
   }
   return;
+}
+
+const PERMISSION_ORDER: Record<'readOnly' | 'readAndWrite' | 'admin', number> = {
+  readOnly: 1,
+  readAndWrite: 2,
+  admin: 3,
+};
+
+/**
+ * 幂等初始化「默认团队」并将无归属团队的存量模块平滑迁移到归属团队
+ */
+export async function initDefaultGroupAndMigrateProjects(
+  userModel: ReturnModelType<typeof User>,
+  groupModel: ReturnModelType<typeof Group>,
+  projectModel: ReturnModelType<typeof Project>
+) {
+  const activeGroups = await groupModel.find({ isEnabled: true }).lean();
+  const activeGroupMap = new Map<string, (typeof activeGroups)[number]>();
+  activeGroups.forEach(group => {
+    activeGroupMap.set(group._id.toString(), group);
+  });
+
+  const orphanProjects = await projectModel.find({
+    isEnabled: true,
+    $or: [
+      { ownerGroupId: { $exists: false } },
+      { ownerGroupId: null },
+      { ownerGroupId: '' },
+    ],
+  }).lean();
+
+  const needsDefaultGroup = activeGroups.length === 0 || orphanProjects.some(project => {
+    const firstValidGroup = (project.groups || []).find(g => g?.groupId && activeGroupMap.has(g.groupId));
+    return !firstValidGroup;
+  });
+
+  let defaultGroup = activeGroups.find(g => g.groupName === DEFAULT_GROUP_NAME);
+
+  if (needsDefaultGroup && !defaultGroup) {
+    const adminUser =
+      (await userModel.findOne({ loginName: 'admin', isEnabled: true }).lean()) ||
+      (await userModel.findOne({ roleIds: ADMIN_ROLE_ID, isEnabled: true }).lean()) ||
+      (await userModel.findOne({ isEnabled: true }).lean());
+    const creatorInfo = adminUser
+      ? { userId: adminUser._id.toString(), userName: adminUser.loginName }
+      : { userId: 'system', userName: 'admin' };
+    const created = await groupModel.create({
+      groupName: DEFAULT_GROUP_NAME,
+      description: '系统默认团队，用于归集初始化及存量未归属的微服务模块',
+      creator: creatorInfo,
+      updator: creatorInfo,
+      isAllowInvite: true,
+      isEnabled: true,
+      members: adminUser
+        ? [{
+            userId: adminUser._id.toString(),
+            userName: adminUser.loginName,
+            permission: 'admin',
+          }]
+        : [],
+    });
+    defaultGroup = created.toObject();
+    activeGroupMap.set(defaultGroup._id.toString(), defaultGroup);
+  }
+
+  if (orphanProjects.length === 0) {
+    return;
+  }
+
+  const defaultGroupId = defaultGroup?._id.toString() || '';
+  const defaultGroupMemberMap = new Map<string, {
+    userId: string;
+    userName: string;
+    permission: 'readOnly' | 'readAndWrite' | 'admin';
+  }>();
+  if (defaultGroup) {
+    (defaultGroup.members || []).forEach(member => {
+      defaultGroupMemberMap.set(member.userId, {
+        userId: member.userId,
+        userName: member.userName,
+        permission: member.permission,
+      });
+    });
+  }
+  let defaultGroupMembersDirty = false;
+
+  for (const project of orphanProjects) {
+    const projectGroups = project.groups || [];
+    const matchedGroupRef = projectGroups.find(g => g?.groupId && activeGroupMap.has(g.groupId));
+    const targetGroupId = matchedGroupRef ? matchedGroupRef.groupId : defaultGroupId;
+    if (!targetGroupId) {
+      continue;
+    }
+
+    if (!matchedGroupRef && defaultGroupId) {
+      (project.users || []).forEach(u => {
+        if (!u?.userId) return;
+        const existing = defaultGroupMemberMap.get(u.userId);
+        if (!existing) {
+          defaultGroupMemberMap.set(u.userId, {
+            userId: u.userId,
+            userName: u.userName,
+            permission: u.permission || 'readAndWrite',
+          });
+          defaultGroupMembersDirty = true;
+        } else if (PERMISSION_ORDER[u.permission || 'readOnly'] > PERMISSION_ORDER[existing.permission]) {
+          existing.permission = u.permission;
+          defaultGroupMembersDirty = true;
+        }
+      });
+    }
+
+    const remainingExtraGroups = projectGroups.filter(g => g?.groupId && g.groupId !== targetGroupId);
+    const updatePayload: Record<string, unknown> = {
+      ownerGroupId: targetGroupId,
+      groups: remainingExtraGroups,
+    };
+    if (project.isPublic === undefined) {
+      updatePayload.isPublic = false;
+    }
+    await projectModel.updateOne({ _id: project._id }, { $set: updatePayload });
+  }
+
+  if (defaultGroupId && defaultGroupMembersDirty) {
+    await groupModel.updateOne(
+      { _id: defaultGroupId },
+      { $set: { members: Array.from(defaultGroupMemberMap.values()) } }
+    );
+  }
 }

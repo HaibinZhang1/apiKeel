@@ -9,7 +9,7 @@
                 <el-icon :size="16" class="mr-1">
                   <Tickets />
                 </el-icon>
-                <span>{{ t('项目列表') }}</span>
+                <span>{{ t('模块列表') }}</span>
               </span>
             </template>
           </el-tab-pane>
@@ -65,7 +65,7 @@ onMounted(() => {
 
 <style lang='scss' scoped>
 .home {
-  width: 70%;
+  width: min(1440px, 92%);
   margin-left: auto;
   margin-right: auto;
 

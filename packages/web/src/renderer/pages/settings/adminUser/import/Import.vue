@@ -1,11 +1,41 @@
 <template>
-  <el-dialog :model-value="modelValue" :title="t('导入用户')" :before-close="handleClose">
+  <el-dialog :model-value="modelValue" width="600px" :title="t('导入用户')" :before-close="handleClose">
     <el-alert
       class="mb-3"
-      type="warning"
+      type="info"
       :closable="false"
-      title="CSV: loginName,role (role: user|admin)"
+      :title="t('CSV 列：loginName,role,groups（groups 可选，支持 团队A|团队B 或 团队A:admin|团队B:readOnly）')"
     />
+
+    <el-form label-width="115px" class="mb-2">
+      <el-form-item :label="t('默认加入团队') + '：'">
+        <el-select
+          v-model="defaultGroupIds"
+          multiple
+          filterable
+          clearable
+          collapse-tags
+          collapse-tags-tooltip
+          class="w-100"
+          :placeholder="t('可选，当 CSV 行未填写 groups 列时自动加入所选团队')"
+        >
+          <el-option
+            v-for="group in groupOptions"
+            :key="group._id"
+            :label="group.groupName"
+            :value="group._id"
+          />
+        </el-select>
+      </el-form-item>
+      <el-form-item :label="t('默认团队权限') + '：'">
+        <el-select v-model="defaultGroupPermission" class="w-100">
+          <el-option :label="t('只读')" value="readOnly" />
+          <el-option :label="t('可编辑')" value="readAndWrite" />
+          <el-option :label="t('管理员')" value="admin" />
+        </el-select>
+      </el-form-item>
+    </el-form>
+
     <el-upload
       class="upload-area mb-3"
       drag
@@ -56,7 +86,10 @@
       :data="parsedUsers"
     >
       <el-table-column prop="loginName" label="loginName" />
-      <el-table-column prop="role" label="role" />
+      <el-table-column prop="role" label="role" width="110" />
+      <el-table-column prop="groups" :label="t('所属团队')" show-overflow-tooltip>
+        <template #default="{ row }">{{ row.groups || t('使用默认团队') }}</template>
+      </el-table-column>
     </el-table>
 
     <el-alert
@@ -89,13 +122,13 @@
 </template>
 
 <script lang="ts" setup>
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { request } from '@/api/api'
-import type { CommonResponse } from '@src/types'
+import type { CommonResponse, ApidocGroupItem, ApidocProjectPermission } from '@src/types'
 import { message } from '@/helper'
 
-type ParsedUser = { loginName: string; role: string }
+type ParsedUser = { loginName: string; role: string; groups?: string }
 type ParseError = { line: number; msg: string }
 type ImportResult = {
   successCount: number
@@ -112,9 +145,26 @@ const parsedUsers = ref<ParsedUser[]>([])
 const parseErrors = ref<ParseError[]>([])
 const importing = ref(false)
 const importResult = ref<ImportResult | null>(null)
+const groupOptions = ref<ApidocGroupItem[]>([])
+const defaultGroupIds = ref<string[]>([])
+const defaultGroupPermission = ref<ApidocProjectPermission>('readAndWrite')
 
 const isImportDisabled = computed(() => {
   return importing.value || parseErrors.value.length > 0 || parsedUsers.value.length === 0
+})
+
+const getGroupOptions = () => {
+  request.get<CommonResponse<ApidocGroupItem[]>, CommonResponse<ApidocGroupItem[]>>('/api/group/list').then((res) => {
+    groupOptions.value = res.data || []
+  }).catch((err) => {
+    console.error(err)
+  })
+}
+
+watch(modelValue, (visible) => {
+  if (visible) {
+    getGroupOptions()
+  }
 })
 
 const parseCSV = (content: string): string[][] => {
@@ -203,6 +253,7 @@ const handleUpload = async (options: { file: File }) => {
     headers.forEach((h, idx) => headerToIndex.set(h, idx))
     const loginNameIndex = headerToIndex.get('loginName') ?? headerToIndex.get(t('登录名称'))
     const roleIndex = headerToIndex.get('role') ?? headerToIndex.get('roleNames') ?? headerToIndex.get(t('角色信息'))
+    const groupsIndex = headerToIndex.get('groups') ?? headerToIndex.get('teams') ?? headerToIndex.get(t('所属团队'))
     if (loginNameIndex == null || roleIndex == null) {
       errors.push({ line: 1, msg: 'Header must include: loginName,role' })
       parseErrors.value = errors
@@ -214,8 +265,9 @@ const handleUpload = async (options: { file: File }) => {
       const row = rows[i]
       const loginName = (row[loginNameIndex] || '').trim()
       const roleRaw = (row[roleIndex] || '').trim()
+      const groupsRaw = groupsIndex != null ? (row[groupsIndex] || '').trim() : ''
       if (!loginName) {
-        errors.push({ line: lineNumber, msg: t('用户名不能为空') })       
+        errors.push({ line: lineNumber, msg: t('用户名不能为空') })
         continue
       }
       if (existedLoginNames.has(loginName)) {
@@ -228,7 +280,7 @@ const handleUpload = async (options: { file: File }) => {
         .map(v => v.trim().toLowerCase())
         .filter(Boolean)
       if (roleItems.length === 0) {
-        errors.push({ line: lineNumber, msg: t('请完善必填信息') })       
+        errors.push({ line: lineNumber, msg: t('请完善必填信息') })
         continue
       }
       const unknownRoles = roleItems.filter(r => r !== 'user' && r !== 'admin')
@@ -236,7 +288,7 @@ const handleUpload = async (options: { file: File }) => {
         errors.push({ line: lineNumber, msg: `Invalid role: ${unknownRoles.join('|')}` })
         continue
       }
-      users.push({ loginName, role: roleItems.join('|') })
+      users.push({ loginName, role: roleItems.join('|'), groups: groupsRaw })
     }
 
     duplicatedLoginNames.forEach((name) => {
@@ -257,7 +309,11 @@ const handleImport = () => {
   if (isImportDisabled.value) return
   importing.value = true
   importResult.value = null
-  const payload = { users: parsedUsers.value }
+  const payload = {
+    users: parsedUsers.value,
+    defaultGroupIds: defaultGroupIds.value,
+    defaultGroupPermission: defaultGroupPermission.value,
+  }
   request.post<CommonResponse<ImportResult>, CommonResponse<ImportResult>>('/api/security/add_user_by_excel', payload)
     .then((res) => {
       importResult.value = res.data
@@ -284,6 +340,9 @@ const handleClose = () => {
   resetState()
 }
 
+onMounted(() => {
+  getGroupOptions()
+})
 </script>
 
 <style scoped lang="scss">

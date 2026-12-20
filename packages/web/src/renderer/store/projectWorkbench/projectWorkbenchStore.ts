@@ -13,6 +13,10 @@ import { useEnvironment } from './environmentStore';
 export const useProjectWorkbench = defineStore('projectWorkbench', () => {
   const projectId = ref('');
   const projectName = ref('');
+  const ownerGroupId = ref('');
+  const ownerGroupName = ref('');
+  const isPublic = ref(false);
+  const isOwnerTeamMember = ref(true);
   const permission = ref<ApidocProjectPermission>('readAndWrite');
   const isAdmin = computed(() => permission.value === 'admin');
   const canEdit = computed(() => permission.value === 'admin' || permission.value === 'readAndWrite');
@@ -147,6 +151,10 @@ export const useProjectWorkbench = defineStore('projectWorkbench', () => {
         changeProjectId(res.data._id);
         changeProjectName(res.data.projectName);
         changePermission(res.data.permission);
+        ownerGroupId.value = res.data.ownerGroupId || '';
+        ownerGroupName.value = res.data.ownerGroupName || '';
+        isPublic.value = Boolean(res.data.isPublic);
+        isOwnerTeamMember.value = res.data.isOwnerTeamMember !== false;
         replaceVariables(res.data.variables)
         setEnvelopeConfig(res.data.envelopeConfig)
         setSyncStatus(res.data.syncStatus)
@@ -161,6 +169,10 @@ export const useProjectWorkbench = defineStore('projectWorkbench', () => {
   return {
     projectId,
     projectName,
+    ownerGroupId,
+    ownerGroupName,
+    isPublic,
+    isOwnerTeamMember,
     permission,
     isAdmin,
     canEdit,

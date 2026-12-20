@@ -6,7 +6,7 @@
       <el-popover :visible="toggleProjectVisible" transition="none" placement="right"
         width="520px">
         <template #reference>
-          <div class="toggle-btn" :title="t('切换项目')" data-testid="banner-toggle-project-btn" @click.stop="handleToggleProjectModel">
+          <div class="toggle-btn" :title="t('切换模块')" data-testid="banner-toggle-project-btn" @click.stop="handleToggleProjectModel">
             <el-icon>
               <Switch></Switch>
             </el-icon>
@@ -41,7 +41,7 @@
             </template>
 
             <template v-if="filteredStarProjectList.length > 0">
-              <h3>{{ t('收藏的项目') }}</h3>
+              <h3>{{ t('收藏的模块') }}</h3>
               <div class="project-wrap">
                 <div 
                   v-for="(item, index) in filteredStarProjectList" 
@@ -65,7 +65,7 @@
             </template>
 
             <template v-if="filteredAllProjectList.length > 0">
-              <h3>{{ t('项目列表') }}</h3>
+              <h3>{{ t('模块列表') }}</h3>
               <div class="project-wrap">
                 <div 
                   v-for="(item, index) in filteredAllProjectList" 
@@ -92,11 +92,16 @@
               <div class="empty-icon">
                 <Search :size="48" :stroke-width="1.5" class="gray-400" />
               </div>
-              <p class="empty-text gray-500">{{ projectSearchKeyword ? t('未找到匹配的项目') : t('暂无项目') }}</p>
+              <p class="empty-text gray-500">{{ projectSearchKeyword ? t('未找到匹配的模块') : t('暂无模块') }}</p>
             </div>
           </div>
         </SLoading>
       </el-popover>
+    </div>
+    <div v-if="!isStandalone && (ownerGroupName || isPublic || isReadOnly)" class="module-banner-meta">
+      <span v-if="ownerGroupName" class="module-meta-team text-ellipsis" :title="ownerGroupName">{{ ownerGroupName }}</span>
+      <el-tag v-if="isPublic" size="small" type="success" effect="plain">{{ t('对外开放') }}</el-tag>
+      <el-tag v-if="isReadOnly" size="small" type="warning" effect="plain">{{ t('只读') }}</el-tag>
     </div>
     <div class="p-relative">
       <div data-testid="banner-search-input">
@@ -335,7 +340,7 @@ const pinOperations: Ref<Operation[]> = ref([]);
 const visible = ref(false);
 const addFileDialogVisible = ref(false);
 const addFolderDialogVisible = ref(false);
-const { projectName } = storeToRefs(projectWorkbenchStore)
+const { projectName, ownerGroupName, isPublic, isReadOnly } = storeToRefs(projectWorkbenchStore)
 //=====================================操作相关数据====================================//
 //初始化缓存数据
 const initCacheOperation = () => {
@@ -760,28 +765,32 @@ const recentProjectList = computed(() => {
     .slice(0, 3);
   return recentProjects;
 });
-//收藏的项目（排除最近访问中已展示的）
+//收藏的模块（支持跨团队收藏，排除最近访问中已展示的）
 const filteredStarProjectList = computed(() => {
-  const starList = projectList.value.filter((item) => item.isStared);
+  const starList = isStandalone.value
+    ? projectList.value.filter((item) => item.isStared)
+    : projectManagerStore.starProjectList;
   const keyword = projectSearchKeyword.value.toLowerCase().trim();
   let filtered = starList;
   if (keyword) {
-    filtered = starList.filter(item => 
-      item.projectName.toLowerCase().includes(keyword) || 
-      item.owner.name.toLowerCase().includes(keyword)
+    filtered = starList.filter(item =>
+      item.projectName.toLowerCase().includes(keyword) ||
+      (item.owner?.name || '').toLowerCase().includes(keyword) ||
+      (item.ownerGroupName || '').toLowerCase().includes(keyword)
     );
   }
   const recentIds = new Set(recentProjectList.value.map(p => p._id));
   return filtered.filter(item => !recentIds.has(item._id));
 });
-//所有项目（排除最近访问和收藏中已展示的）
+//所有模块（排除最近访问和收藏中已展示的）
 const filteredAllProjectList = computed(() => {
   const keyword = projectSearchKeyword.value.toLowerCase().trim();
   let filtered = projectList.value;
   if (keyword) {
-    filtered = projectList.value.filter(item => 
-      item.projectName.toLowerCase().includes(keyword) || 
-      item.owner.name.toLowerCase().includes(keyword)
+    filtered = projectList.value.filter(item =>
+      item.projectName.toLowerCase().includes(keyword) ||
+      (item.owner?.name || '').toLowerCase().includes(keyword) ||
+      (item.ownerGroupName || '').toLowerCase().includes(keyword)
     );
   }
   const recentIds = new Set(recentProjectList.value.map(p => p._id));
@@ -811,29 +820,29 @@ const formatRelativeTime = (dateStr: string): string => {
   if (days < 365) return t('{n}个月前', { n: Math.floor(days / 30) });
   return t('{n}年前', { n: Math.floor(days / 365) });
 };
-//获取用户在项目中的权限
+//获取用户在模块中的权限
 const getUserPermission = (project: ApidocProjectInfo): string => {
-  const userInfo = runtimeStore.userInfo;
-  if (!userInfo?.id) return '';
-  if (project.owner.id === userInfo.id) return t('管理员');
-  const member = project.members.find(m => m.name === userInfo.loginName);
-  if (!member?.permission) return '';
   const permissionMap: Record<string, string> = {
     'readAndWrite': t('读写'),
     'readOnly': t('只读'),
     'admin': t('管理员'),
   };
+  if (project.permission) {
+    return permissionMap[project.permission] || '';
+  }
+  const userInfo = runtimeStore.userInfo;
+  if (!userInfo?.id) return '';
+  if (project.owner?.id === userInfo.id) return t('管理员');
+  const member = (project.members || []).find(m => m.name === userInfo.loginName);
+  if (!member?.permission) return '';
   return permissionMap[member.permission] || '';
 };
 //获取权限标签类型
 const getPermissionTagType = (project: ApidocProjectInfo): 'success' | 'info' | 'warning' => {
-  const userInfo = runtimeStore.userInfo;
-  if (!userInfo?.id) return 'info';
-  if (project.owner.id === userInfo.id) return 'success';
-  const member = project.members.find(m => m.name === userInfo.loginName);
-  if (member?.permission === 'readAndWrite') return 'info';
-  if (member?.permission === 'readOnly') return 'warning';
-  if (member?.permission === 'admin') return 'success';
+  const perm = project.permission || (project.owner?.id === runtimeStore.userInfo?.id ? 'admin' : (project.members || []).find(m => m.name === runtimeStore.userInfo?.loginName)?.permission);
+  if (perm === 'readAndWrite') return 'info';
+  if (perm === 'readOnly') return 'warning';
+  if (perm === 'admin') return 'success';
   return 'info';
 };
 const getProjectList = async () => {
@@ -842,7 +851,7 @@ const getProjectList = async () => {
   }
   projectLoading.value = true;
   try {
-    await projectManagerStore.getProjectList();
+    await projectManagerStore.getProjectList({ groupId: '__my__' });
     await loadRecentVisitedProjects();
   } catch (err) {
     console.error(err);
@@ -929,6 +938,20 @@ const handleToggleProjectModel = () => {
 
     &:hover {
       color: var(--theme-color);
+    }
+  }
+
+  .module-banner-meta {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    margin: -4px 0 4px;
+    font-size: 11px;
+    color: var(--gray-600);
+
+    .module-meta-team {
+      max-width: 140px;
     }
   }
 
