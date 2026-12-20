@@ -891,7 +891,9 @@ export class ProjectSyncService {
         const opChanged = prevMeta.lastOperationHash !== op.operationHash;
         const hostChanged = (existingDoc.item?.url?.host || '') !== effectiveBaseUrl;
         const folderChanged = existingDoc.pid !== targetTagFolderId;
-        const fieldsMissing = op.bodyMode === 'json' && op.requestFields.length > 0 && (!Array.isArray(prevMeta.requestFields) || prevMeta.requestFields.length === 0);
+        const fieldsMissing =
+          (op.bodyMode === 'json' && op.requestFields.length > 0 && (!Array.isArray(prevMeta.requestFields) || prevMeta.requestFields.length === 0)) ||
+          (op.responseFields.some(r => r.fields.length > 0) && (!Array.isArray(prevMeta.responseFields) || prevMeta.responseFields.length === 0));
 
         if (!wasArchived && !opChanged && !hostChanged && !folderChanged && !fieldsMissing) {
           unchangedCount += 1;
@@ -937,6 +939,9 @@ export class ProjectSyncService {
                 folderRole: '',
                 tagName: op.tag,
                 operationKey: op.operationKey,
+                operationId: op.operationId,
+                deprecated: op.deprecated,
+                requestBodyRequired: op.requestBodyRequired,
                 lastOperationHash: op.operationHash,
                 lastSyncedSummary: op.summary,
                 lastSyncedDescription: op.description,
@@ -945,7 +950,12 @@ export class ProjectSyncService {
                 archived: false,
                 previousPid: '',
                 legacyCaseMigrated: true,
+                pathFields: op.pathFields,
+                queryFields: op.queryFields,
+                headerFields: op.headerFields,
+                formFields: op.formFields,
                 requestFields: op.requestFields,
+                responseFields: op.responseFields,
                 lastSyncedAt: syncTimestamp,
               },
             },
@@ -1188,6 +1198,9 @@ export class ProjectSyncService {
         folderRole: '',
         tagName: op.tag,
         operationKey: op.operationKey,
+        operationId: op.operationId,
+        deprecated: op.deprecated,
+        requestBodyRequired: op.requestBodyRequired,
         lastOperationHash: op.operationHash,
         lastSyncedSummary: op.summary,
         lastSyncedDescription: op.description,
@@ -1196,7 +1209,12 @@ export class ProjectSyncService {
         archived: false,
         previousPid: '',
         legacyCaseMigrated: true,
+        pathFields: op.pathFields,
+        queryFields: op.queryFields,
+        headerFields: op.headerFields,
+        formFields: op.formFields,
         requestFields: op.requestFields,
+        responseFields: op.responseFields,
         lastSyncedAt: syncTimestamp,
       },
       envelopeMode: 'inherit',

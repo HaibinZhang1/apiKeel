@@ -30,9 +30,52 @@ import type {
 export type DocSchemaField = {
   path: string;
   type: string;
+  format?: string;
   required: boolean;
+  nullable?: boolean;
+  minLength?: number;
+  maxLength?: number;
+  minimum?: number;
+  maximum?: number;
+  exclusiveMinimum?: number;
+  exclusiveMaximum?: number;
+  multipleOf?: number;
+  minItems?: number;
+  maxItems?: number;
+  uniqueItems?: boolean;
+  pattern?: string;
+  enumValues?: string[];
+  defaultValue?: string;
   description: string;
   example: string;
+  deprecated?: boolean;
+  readOnly?: boolean;
+  writeOnly?: boolean;
+};
+
+export type DocResponseSchemaGroup = {
+  statusCode: number;
+  title: string;
+  contentType: string;
+  fields: DocSchemaField[];
+};
+
+export type DocManualFieldNoteScope = 'path' | 'query' | 'header' | 'form' | 'request' | 'response';
+
+export type DocManualFieldNoteItem = {
+  scope: DocManualFieldNoteScope;
+  statusCode: number;
+  fieldPath: string;
+  note: string;
+  updatedBy?: string;
+  updatedAt?: string;
+};
+
+export type DocManualNote = {
+  description: string;
+  fieldNotes: DocManualFieldNoteItem[];
+  updatedBy?: string;
+  updatedAt?: string | null;
 };
 
 export type DocDebugCaseResponseExample = {
@@ -164,14 +207,26 @@ export type HttpNode = {
     folderRole?: '' | 'tag' | 'archive';
     tagName?: string;
     operationKey?: string;
+    operationId?: string;
+    deprecated?: boolean;
+    requestBodyRequired?: boolean;
     lastOperationHash?: string;
     lastSyncedSummary?: string;
     archived?: boolean;
     legacyCaseMigrated?: boolean;
+    pathFields?: DocSchemaField[];
+    queryFields?: DocSchemaField[];
+    headerFields?: DocSchemaField[];
+    formFields?: DocSchemaField[];
     requestFields?: DocSchemaField[];
+    responseFields?: DocResponseSchemaGroup[];
     archivedAt?: string;
     lastSyncedAt?: string;
   };
+  /**
+   * 管理员手动补充的接口描述与字段备注（独立持久化，自动同步不覆盖）
+   */
+  manualNote?: DocManualNote;
   /**
    * 单接口公共报文封装开关
    */

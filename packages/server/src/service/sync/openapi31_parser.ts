@@ -9,8 +9,9 @@ import type { RequestMethod } from '../../types/types.js';
 
 export const MAX_OPENAPI_RESPONSE_BYTES = 20 * 1024 * 1024; // 20MB
 const MAX_SCHEMA_DEPTH = 8;
-const MAX_EXTRACT_FIELD_DEPTH = 5;
-const MAX_EXTRACT_FIELDS = 200;
+const MAX_EXTRACT_FIELD_DEPTH = 8;
+const MAX_EXTRACT_FIELDS = 500;
+const MAX_ENUM_DISPLAY_ITEMS = 50;
 const MAX_PRESERVED_ARRAY_ITEMS = 20;
 const JSON_INDENT = '  ';
 const HTTP_METHODS = ['get', 'post', 'put', 'delete', 'patch', 'head', 'options'] as const;
@@ -42,13 +43,41 @@ export interface ParsedResponseItem {
 export interface ParsedSchemaField {
   path: string;
   type: string;
+  format?: string;
   required: boolean;
+  nullable?: boolean;
+  minLength?: number;
+  maxLength?: number;
+  minimum?: number;
+  maximum?: number;
+  exclusiveMinimum?: number;
+  exclusiveMaximum?: number;
+  multipleOf?: number;
+  minItems?: number;
+  maxItems?: number;
+  uniqueItems?: boolean;
+  pattern?: string;
+  enumValues?: string[];
+  defaultValue?: string;
   description: string;
   example: string;
+  deprecated?: boolean;
+  readOnly?: boolean;
+  writeOnly?: boolean;
+}
+
+export interface ParsedResponseSchemaGroup {
+  statusCode: number;
+  title: string;
+  contentType: string;
+  fields: ParsedSchemaField[];
 }
 
 export interface ParsedOperation {
   operationKey: string;
+  operationId: string;
+  deprecated: boolean;
+  requestBodyRequired?: boolean;
   operationHash: string;
   method: RequestMethod;
   path: string;
@@ -59,7 +88,12 @@ export interface ParsedOperation {
   bodyMode: 'json' | 'raw' | 'formdata' | 'urlencoded' | 'binary' | 'none';
   rawJson: string;
   requestSchema?: PlainObject;
+  pathFields: ParsedSchemaField[];
+  queryFields: ParsedSchemaField[];
+  headerFields: ParsedSchemaField[];
+  formFields: ParsedSchemaField[];
   requestFields: ParsedSchemaField[];
+  responseFields: ParsedResponseSchemaGroup[];
   formdata: ParsedParamItem[];
   urlencoded: ParsedParamItem[];
   rawBody: { data: string; dataType: string };
@@ -255,14 +289,36 @@ const resolveSchema = (
       if (!merged.type && subRes.schema.type) {
         merged.type = subRes.schema.type;
       }
-      if (!merged.description && subRes.schema.description) {
-        merged.description = subRes.schema.description;
-      }
-      if (merged.example === undefined && subRes.schema.example !== undefined) {
-        merged.example = subRes.schema.example;
-      }
-      if (merged.examples === undefined && subRes.schema.examples !== undefined) {
-        merged.examples = subRes.schema.examples;
+      const inheritableKeys = [
+        'format',
+        'description',
+        'example',
+        'examples',
+        'default',
+        'const',
+        'enum',
+        'minLength',
+        'maxLength',
+        'minimum',
+        'maximum',
+        'exclusiveMinimum',
+        'exclusiveMaximum',
+        'multipleOf',
+        'minItems',
+        'maxItems',
+        'uniqueItems',
+        'pattern',
+        'nullable',
+        'deprecated',
+        'readOnly',
+        'writeOnly',
+        'items',
+        'contentMediaType',
+      ] as const;
+      for (const k of inheritableKeys) {
+        if (merged[k] === undefined && subRes.schema[k] !== undefined) {
+          merged[k] = subRes.schema[k];
+        }
       }
     }
     if (Object.keys(mergedProps).length > 0) {
@@ -274,7 +330,7 @@ const resolveSchema = (
     return { schema: merged, circular: false, visitedRefs: combinedVisited };
   }
 
-  // 处理 oneOf / anyOf：过滤纯 null 分支后取首个有效候选
+  // 处理 oneOf / anyOf：过滤纯 null 分支后取首个有效候选，并保留 nullable 与外层约束
   const unionCandidates = Array.isArray(schema.oneOf)
     ? schema.oneOf
     : Array.isArray(schema.anyOf)
@@ -282,20 +338,57 @@ const resolveSchema = (
       : undefined;
 
   if (unionCandidates && unionCandidates.length > 0) {
+    let hasNullBranch = false;
+    let firstValidCandidate: ResolvedSchemaResult | undefined;
+
     for (const candidate of unionCandidates) {
       const candidateRes = resolveSchema(candidate, document, activeVisited);
-      if (candidateRes.circular) continue;
-      if (candidateRes.schema && !isNullOnlySchema(candidateRes.schema)) {
-        const mergedCandidate: PlainObject = { ...candidateRes.schema };
-        if (typeof schema.description === 'string' && schema.description && !mergedCandidate.description) {
-          mergedCandidate.description = schema.description;
-        }
-        return {
-          schema: mergedCandidate,
-          circular: false,
-          visitedRefs: candidateRes.visitedRefs,
-        };
+      if (candidateRes.circular || !candidateRes.schema) continue;
+      if (isNullOnlySchema(candidateRes.schema)) {
+        hasNullBranch = true;
+        continue;
       }
+      if (!firstValidCandidate) {
+        firstValidCandidate = candidateRes;
+      }
+    }
+
+    if (firstValidCandidate?.schema) {
+      const mergedCandidate: PlainObject = { ...firstValidCandidate.schema };
+      if (hasNullBranch && mergedCandidate.nullable === undefined) {
+        mergedCandidate.nullable = true;
+      }
+      const outerFallbackKeys = [
+        'description',
+        'example',
+        'examples',
+        'default',
+        'deprecated',
+        'readOnly',
+        'writeOnly',
+        'minLength',
+        'maxLength',
+        'minimum',
+        'maximum',
+        'exclusiveMinimum',
+        'exclusiveMaximum',
+        'multipleOf',
+        'minItems',
+        'maxItems',
+        'uniqueItems',
+        'pattern',
+        'nullable',
+      ] as const;
+      for (const k of outerFallbackKeys) {
+        if (schema[k] !== undefined && mergedCandidate[k] === undefined) {
+          mergedCandidate[k] = schema[k];
+        }
+      }
+      return {
+        schema: mergedCandidate,
+        circular: false,
+        visitedRefs: firstValidCandidate.visitedRefs,
+      };
     }
   }
 
@@ -557,7 +650,269 @@ export const renderSchemaToCommentedJson5 = (
   return JSON.stringify(defaultVal);
 };
 
-// 从 OpenAPI 3.1.0 Schema 提取扁平化字段清单（供只读接口文档表格展示）
+const isFiniteNumber = (val: unknown): val is number => {
+  return typeof val === 'number' && Number.isFinite(val);
+};
+
+const formatScalarValue = (val: unknown, maxLen = 200): string => {
+  if (val === undefined || val === null) return '';
+  const text = typeof val === 'string' ? val : JSON.stringify(val);
+  return text.length > maxLen ? `${text.slice(0, maxLen)}...` : text;
+};
+
+const extractSchemaNullable = (rawSchema: unknown, resolvedSchema?: PlainObject): boolean | undefined => {
+  const check = (obj: unknown): boolean | undefined => {
+    if (!isPlainObject(obj)) return undefined;
+    if (Array.isArray(obj.type) && obj.type.includes('null')) return true;
+    if (obj.type === 'null') return true;
+    if (typeof obj.nullable === 'boolean') return obj.nullable;
+    return undefined;
+  };
+  const fromResolved = check(resolvedSchema);
+  if (fromResolved !== undefined) return fromResolved;
+  return check(rawSchema);
+};
+
+const getSchemaExplicitExample = (schema: PlainObject): unknown => {
+  if ('example' in schema && schema.example !== undefined) {
+    return schema.example;
+  }
+  if (Array.isArray(schema.examples) && schema.examples.length > 0 && schema.examples[0] !== undefined) {
+    return schema.examples[0];
+  }
+  if ('const' in schema && schema.const !== undefined) {
+    return schema.const;
+  }
+  return undefined;
+};
+
+const extractParameterExample = (paramOrMedia: PlainObject): unknown => {
+  if ('example' in paramOrMedia && paramOrMedia.example !== undefined) {
+    return paramOrMedia.example;
+  }
+  if (isPlainObject(paramOrMedia.examples)) {
+    for (const entry of Object.values(paramOrMedia.examples)) {
+      if (isPlainObject(entry) && 'value' in entry && entry.value !== undefined) {
+        return entry.value;
+      }
+    }
+  }
+  return undefined;
+};
+
+const mapOpenApiTypeToParamType = (
+  schemaType: string | undefined,
+  isFile = false
+): ParsedParamItem['type'] => {
+  if (isFile) return 'file';
+  switch (schemaType) {
+  case 'integer':
+  case 'number':
+    return 'number';
+  case 'boolean':
+    return 'boolean';
+  case 'array':
+    return 'array';
+  case 'object':
+    return 'object';
+  default:
+    return 'string';
+  }
+};
+
+interface BuildSchemaFieldExtraMeta {
+  description?: string;
+  example?: unknown;
+  deprecated?: boolean;
+}
+
+// 将单个 OpenAPI 3.1.0 Schema 构建为带完整约束信息的 ParsedSchemaField
+const buildSchemaField = (
+  fieldPath: string,
+  rawSchema: unknown,
+  document: PlainObject,
+  visitedRefs: Set<string>,
+  required: boolean,
+  extraMeta?: BuildSchemaFieldExtraMeta
+): { field: ParsedSchemaField; resolved: ResolvedSchemaResult; baseType: string } => {
+  const propResolved = resolveSchema(rawSchema, document, visitedRefs);
+  const propSchema = propResolved.schema;
+
+  const isBinaryFile = Boolean(
+    !propResolved.circular &&
+    propSchema &&
+    ((normalizeSchemaType(propSchema.type) === 'string' && propSchema.format === 'binary') ||
+      Boolean(propSchema.contentMediaType))
+  );
+
+  const propType = propResolved.circular
+    ? 'object'
+    : isBinaryFile
+      ? 'file'
+      : (normalizeSchemaType(propSchema?.type) ||
+        (isPlainObject(propSchema?.properties)
+          ? 'object'
+          : propSchema?.items !== undefined
+            ? 'array'
+            : isPlainObject(propSchema?.additionalProperties)
+              ? 'object'
+              : 'any'));
+
+  let displayType = propType;
+  let itemSchemaForConstraints: PlainObject | undefined;
+
+  if (propType === 'array' && propSchema?.items !== undefined) {
+    const itemRes = resolveSchema(propSchema.items, document, propResolved.visitedRefs);
+    const itemSchema = itemRes.schema;
+    const itemType = itemRes.circular
+      ? 'object'
+      : (normalizeSchemaType(itemSchema?.type) ||
+        (isPlainObject(itemSchema?.properties)
+          ? 'object'
+          : itemSchema?.items !== undefined
+            ? 'array'
+            : 'any'));
+    const itemFormat = !itemRes.circular && typeof itemSchema?.format === 'string' && itemSchema.format.trim()
+      ? itemSchema.format.trim()
+      : '';
+    displayType = itemFormat ? `array<${itemType} (${itemFormat})>` : `array<${itemType}>`;
+    if (!itemRes.circular && itemSchema && itemType !== 'object' && !isPlainObject(itemSchema.properties)) {
+      itemSchemaForConstraints = itemSchema;
+    }
+  } else if (
+    propType === 'object' &&
+    !propResolved.circular &&
+    propSchema &&
+    !isPlainObject(propSchema.properties) &&
+    isPlainObject(propSchema.additionalProperties)
+  ) {
+    const valRes = resolveSchema(propSchema.additionalProperties, document, propResolved.visitedRefs);
+    const valSchema = valRes.schema;
+    let valType = valRes.circular
+      ? 'object'
+      : (normalizeSchemaType(valSchema?.type) ||
+        (isPlainObject(valSchema?.properties)
+          ? 'object'
+          : valSchema?.items !== undefined
+            ? 'array'
+            : 'any'));
+    if (!valRes.circular && valType === 'array' && valSchema?.items !== undefined) {
+      const arrItemRes = resolveSchema(valSchema.items, document, valRes.visitedRefs);
+      const arrItemType = arrItemRes.circular
+        ? 'object'
+        : (normalizeSchemaType(arrItemRes.schema?.type) ||
+          (isPlainObject(arrItemRes.schema?.properties) ? 'object' : 'any'));
+      valType = `array<${arrItemType}>`;
+    }
+    displayType = `map<${valType}>`;
+  }
+
+  const format = !propResolved.circular && propSchema
+    ? (typeof propSchema.format === 'string' && propSchema.format.trim()
+      ? propSchema.format.trim()
+      : typeof propSchema.contentMediaType === 'string' && propSchema.contentMediaType.trim()
+        ? propSchema.contentMediaType.trim()
+        : '')
+    : '';
+
+  const nullable = propResolved.circular ? undefined : extractSchemaNullable(rawSchema, propSchema);
+
+  const minLength = propSchema && isFiniteNumber(propSchema.minLength) ? propSchema.minLength : undefined;
+  const maxLength = propSchema && isFiniteNumber(propSchema.maxLength) ? propSchema.maxLength : undefined;
+
+  let minimum = propSchema && isFiniteNumber(propSchema.minimum) ? propSchema.minimum : undefined;
+  let maximum = propSchema && isFiniteNumber(propSchema.maximum) ? propSchema.maximum : undefined;
+  let exclusiveMinimum = propSchema && isFiniteNumber(propSchema.exclusiveMinimum) ? propSchema.exclusiveMinimum : undefined;
+  let exclusiveMaximum = propSchema && isFiniteNumber(propSchema.exclusiveMaximum) ? propSchema.exclusiveMaximum : undefined;
+
+  // 兼容 OpenAPI 3.0.x boolean 形态的 exclusiveMinimum / exclusiveMaximum
+  if (propSchema?.exclusiveMinimum === true && minimum !== undefined) {
+    exclusiveMinimum = minimum;
+    minimum = undefined;
+  }
+  if (propSchema?.exclusiveMaximum === true && maximum !== undefined) {
+    exclusiveMaximum = maximum;
+    maximum = undefined;
+  }
+
+  const multipleOf = propSchema && isFiniteNumber(propSchema.multipleOf) ? propSchema.multipleOf : undefined;
+  const minItems = propSchema && isFiniteNumber(propSchema.minItems) ? propSchema.minItems : undefined;
+  const maxItems = propSchema && isFiniteNumber(propSchema.maxItems) ? propSchema.maxItems : undefined;
+  const uniqueItems = propSchema?.uniqueItems === true ? true : undefined;
+  const pattern = propSchema && typeof propSchema.pattern === 'string' ? propSchema.pattern : '';
+
+  let enumValues: string[] = [];
+  const rawEnumSource = Array.isArray(propSchema?.enum) && propSchema.enum.length > 0
+    ? propSchema.enum
+    : Array.isArray(itemSchemaForConstraints?.enum) && itemSchemaForConstraints.enum.length > 0
+      ? itemSchemaForConstraints.enum
+      : undefined;
+  if (rawEnumSource) {
+    enumValues = rawEnumSource
+      .filter(v => v !== undefined)
+      .slice(0, MAX_ENUM_DISPLAY_ITEMS)
+      .map(v => (typeof v === 'string' ? v : JSON.stringify(v)));
+  } else if (propSchema && 'const' in propSchema && propSchema.const !== undefined) {
+    enumValues = [formatScalarValue(propSchema.const)];
+  }
+
+  const defaultValue = propSchema && 'default' in propSchema && propSchema.default !== undefined
+    ? formatScalarValue(propSchema.default)
+    : '';
+
+  const explicitExample = extraMeta?.example !== undefined
+    ? extraMeta.example
+    : propSchema
+      ? getSchemaExplicitExample(propSchema)
+      : undefined;
+  const example = formatScalarValue(explicitExample);
+
+  const rawDesc = extraMeta?.description && extraMeta.description.trim()
+    ? extraMeta.description
+    : typeof propSchema?.description === 'string'
+      ? propSchema.description
+      : isPlainObject(rawSchema) && typeof rawSchema.description === 'string'
+        ? rawSchema.description
+        : '';
+
+  const deprecated = Boolean(
+    extraMeta?.deprecated ||
+    propSchema?.deprecated ||
+    (isPlainObject(rawSchema) && rawSchema.deprecated)
+  );
+  const readOnly = Boolean(propSchema?.readOnly);
+  const writeOnly = Boolean(propSchema?.writeOnly);
+
+  const field: ParsedSchemaField = {
+    path: fieldPath,
+    type: displayType,
+    format,
+    required,
+    nullable,
+    minLength,
+    maxLength,
+    minimum,
+    maximum,
+    exclusiveMinimum,
+    exclusiveMaximum,
+    multipleOf,
+    minItems,
+    maxItems,
+    uniqueItems,
+    pattern,
+    enumValues,
+    defaultValue,
+    description: normalizeComment(rawDesc),
+    example,
+    deprecated,
+    readOnly,
+    writeOnly,
+  };
+
+  return { field, resolved: propResolved, baseType: propType };
+};
+
+// 从 OpenAPI 3.1.0 Schema 提取扁平化字段清单（含长度/范围/枚举/正则/默认值等约束，供只读接口文档表格展示）
 export const extractSchemaFields = (
   rawSchema: unknown,
   document: PlainObject
@@ -585,48 +940,62 @@ export const extractSchemaFields = (
         : [];
       for (const [key, propSchemaRaw] of props) {
         if (fields.length >= MAX_EXTRACT_FIELDS) break;
-        const propResolved = resolveSchema(propSchemaRaw, document, resolved.visitedRefs);
-        const propSchema = propResolved.schema;
-        const propType = propResolved.circular
-          ? 'object'
-          : (normalizeSchemaType(propSchema?.type) || (isPlainObject(propSchema?.properties) ? 'object' : propSchema?.items !== undefined ? 'array' : 'any'));
-        let displayType = propType;
-        if (propType === 'array' && propSchema?.items !== undefined) {
-          const itemRes = resolveSchema(propSchema.items, document, propResolved.visitedRefs);
-          const itemType = itemRes.circular
-            ? 'object'
-            : (normalizeSchemaType(itemRes.schema?.type) || (isPlainObject(itemRes.schema?.properties) ? 'object' : 'any'));
-          displayType = `array<${itemType}>`;
-        }
-        const rawDesc = typeof propSchema?.description === 'string'
-          ? propSchema.description
-          : isPlainObject(propSchemaRaw) && typeof propSchemaRaw.description === 'string'
-            ? propSchemaRaw.description
-            : '';
-        const exampleVal = propSchema ? getSchemaExampleValue(propSchema) : undefined;
-        const exampleStr = exampleVal === undefined || exampleVal === null
-          ? ''
-          : typeof exampleVal === 'string'
-            ? exampleVal
-            : JSON.stringify(exampleVal);
         const fieldPath = prefix ? `${prefix}.${key}` : key;
-        fields.push({
-          path: fieldPath,
-          type: displayType,
-          required: requiredList.includes(key),
-          description: normalizeComment(rawDesc),
-          example: exampleStr.slice(0, 200),
-        });
-        if (!propResolved.circular && propSchema) {
-          if (propType === 'object' || isPlainObject(propSchema.properties)) {
-            walk(propSchema, fieldPath, depth + 1, propResolved.visitedRefs);
-          } else if (propType === 'array' && propSchema.items !== undefined) {
-            walk(propSchema.items, `${fieldPath}[]`, depth + 1, propResolved.visitedRefs);
+        const built = buildSchemaField(
+          fieldPath,
+          propSchemaRaw,
+          document,
+          resolved.visitedRefs,
+          requiredList.includes(key)
+        );
+        fields.push(built.field);
+        const propSchema = built.resolved.schema;
+        if (!built.resolved.circular && propSchema) {
+          if (built.baseType === 'object' || isPlainObject(propSchema.properties)) {
+            walk(propSchema, fieldPath, depth + 1, built.resolved.visitedRefs);
+          } else if (built.baseType === 'array' && propSchema.items !== undefined) {
+            walk(propSchema.items, `${fieldPath}[]`, depth + 1, built.resolved.visitedRefs);
+          }
+        }
+      }
+      if (props.length === 0 && isPlainObject(schema.additionalProperties)) {
+        const valRes = resolveSchema(schema.additionalProperties, document, resolved.visitedRefs);
+        if (!valRes.circular && valRes.schema) {
+          const valType = normalizeSchemaType(valRes.schema.type);
+          if (valType === 'object' || isPlainObject(valRes.schema.properties) || isPlainObject(valRes.schema.additionalProperties)) {
+            walk(valRes.schema, prefix ? `${prefix}.*` : '*', depth + 1, valRes.visitedRefs);
+          } else if (valType === 'array' && valRes.schema.items !== undefined) {
+            walk(valRes.schema.items, prefix ? `${prefix}.*[]` : '*[]', depth + 1, valRes.visitedRefs);
           }
         }
       }
     } else if (schemaType === 'array' && schema.items !== undefined) {
-      walk(schema.items, prefix ? `${prefix}[]` : '[]', depth + 1, resolved.visitedRefs);
+      const itemRes = resolveSchema(schema.items, document, resolved.visitedRefs);
+      const itemSchema = itemRes.schema;
+      const itemType = itemRes.circular ? 'object' : normalizeSchemaType(itemSchema?.type);
+      const itemIsObject = Boolean(
+        !itemRes.circular &&
+        itemSchema &&
+        (isPlainObject(itemSchema.properties) || itemType === 'object' || isPlainObject(itemSchema.additionalProperties))
+      );
+      const itemIsArray = Boolean(!itemRes.circular && itemSchema && (itemType === 'array' || itemSchema.items !== undefined));
+      if (!prefix) {
+        const hasArrayMeta =
+          isFiniteNumber(schema.minItems) ||
+          isFiniteNumber(schema.maxItems) ||
+          schema.uniqueItems === true ||
+          (!itemIsObject && !itemIsArray);
+        if (hasArrayMeta) {
+          const rootArr = buildSchemaField('[]', schema, document, resolved.visitedRefs, false);
+          fields.push(rootArr.field);
+        }
+      }
+      if (itemIsObject || itemIsArray) {
+        walk(schema.items, prefix ? `${prefix}[]` : '[]', depth + 1, resolved.visitedRefs);
+      }
+    } else if (!prefix) {
+      const rootScalar = buildSchemaField('(root)', schema, document, resolved.visitedRefs, false);
+      fields.push(rootScalar.field);
     }
   };
   walk(rawSchema, '', 0, new Set());
@@ -1000,7 +1369,7 @@ export const parseOpenApi31Document = (
   const specWithoutServers: PlainObject = { ...rawDocument };
   delete specWithoutServers.servers;
   const docHashPayload = stableStringify({
-    parserVersion: 2,
+    parserVersion: 3,
     spec: specWithoutServers,
     effectiveBaseUrl: options.effectiveBaseUrl,
     excludePathPrefixes: normalizedPrefixes,
@@ -1031,6 +1400,8 @@ export const parseOpenApi31Document = (
 
       const method = lowerMethod.toUpperCase() as RequestMethod;
       const operationKey = `${method} ${normalizedPath}`;
+      const operationId = typeof op.operationId === 'string' ? op.operationId.trim() : '';
+      const deprecated = Boolean(op.deprecated);
       const rawTags = Array.isArray(op.tags) ? op.tags : [];
       const firstTag = rawTags.find(t => typeof t === 'string' && t.trim().length > 0);
       const tag = typeof firstTag === 'string' ? firstTag.trim() : defaultFolderName;
@@ -1038,15 +1409,19 @@ export const parseOpenApi31Document = (
 
       const summary = typeof op.summary === 'string' && op.summary.trim()
         ? op.summary.trim()
-        : typeof op.operationId === 'string' && op.operationId.trim()
-          ? op.operationId.trim()
+        : operationId
+          ? operationId
           : operationKey;
       const description = typeof op.description === 'string' ? op.description : '';
 
-      // 解析 parameters（path / query / header）
+      // 解析 parameters（path / query / header），接口级参数覆盖同名路径级参数
       const paths: ParsedParamItem[] = [];
       const queryParams: ParsedParamItem[] = [];
       const headers: ParsedParamItem[] = [];
+      const pathFields: ParsedSchemaField[] = [];
+      const queryFields: ParsedSchemaField[] = [];
+      const headerFields: ParsedSchemaField[] = [];
+      const dedupParams = new Map<string, PlainObject>();
       const allParams = [
         ...pathLevelParams,
         ...(Array.isArray(op.parameters) ? op.parameters : []),
@@ -1055,24 +1430,62 @@ export const parseOpenApi31Document = (
       for (const rawParam of allParams) {
         const paramRes = resolveRefWithSiblings(rawParam, rawDocument, new Set());
         const param = paramRes.schema;
-        if (!param || typeof param.name !== 'string') continue;
-        const prop = createParamProperty(
-          param.name,
-          getSchemaExampleAsString(param.schema, rawDocument),
-          typeof param.description === 'string' ? param.description : '',
-          Boolean(param.required)
+        if (!param || typeof param.name !== 'string' || typeof param.in !== 'string') continue;
+        dedupParams.set(`${param.in}:${param.name}`, param);
+      }
+
+      for (const param of dedupParams.values()) {
+        const paramName = String(param.name);
+        const paramIn = String(param.in);
+        if (paramIn !== 'query' && paramIn !== 'path' && paramIn !== 'header') continue;
+
+        const isRequired = paramIn === 'path' ? true : Boolean(param.required);
+        const paramExplicitExample = extractParameterExample(param);
+        const paramDesc = typeof param.description === 'string' ? param.description : '';
+        const builtField = buildSchemaField(
+          paramName,
+          param.schema,
+          rawDocument,
+          new Set(),
+          isRequired,
+          {
+            description: paramDesc,
+            example: paramExplicitExample,
+            deprecated: Boolean(param.deprecated),
+          }
         );
-        if (param.in === 'query') queryParams.push(prop);
-        else if (param.in === 'path') paths.push(prop);
-        else if (param.in === 'header') headers.push(prop);
+
+        const sampleValue = paramExplicitExample !== undefined
+          ? formatScalarValue(paramExplicitExample)
+          : getSchemaExampleAsString(param.schema, rawDocument);
+        const prop = createParamProperty(
+          paramName,
+          sampleValue,
+          builtField.field.description,
+          isRequired,
+          mapOpenApiTypeToParamType(builtField.baseType, builtField.baseType === 'file')
+        );
+
+        if (paramIn === 'query') {
+          queryParams.push(prop);
+          queryFields.push(builtField.field);
+        } else if (paramIn === 'path') {
+          paths.push(prop);
+          pathFields.push(builtField.field);
+        } else if (paramIn === 'header') {
+          headers.push(prop);
+          headerFields.push(builtField.field);
+        }
       }
 
       // 解析 requestBody
       let contentType = '';
       let bodyMode: ParsedOperation['bodyMode'] = 'none';
       let rawJson = '';
+      let requestBodyRequired: boolean | undefined;
       let requestSchema: PlainObject | undefined;
       let requestFields: ParsedSchemaField[] = [];
+      let formFields: ParsedSchemaField[] = [];
       let formdata: ParsedParamItem[] = [];
       let urlencoded: ParsedParamItem[] = [];
       const rawBody = { data: '', dataType: 'text/plain' };
@@ -1080,6 +1493,9 @@ export const parseOpenApi31Document = (
       if (op.requestBody) {
         const bodyRes = resolveRefWithSiblings(op.requestBody, rawDocument, new Set());
         const bodyObj = bodyRes.schema;
+        if (bodyObj && typeof bodyObj.required === 'boolean') {
+          requestBodyRequired = bodyObj.required;
+        }
         if (bodyObj && isPlainObject(bodyObj.content)) {
           const preferred = selectPreferredMediaEntry(bodyObj.content);
           if (preferred) {
@@ -1087,7 +1503,7 @@ export const parseOpenApi31Document = (
             const mediaSchema = isPlainObject(preferred.mediaType.schema)
               ? preferred.mediaType.schema
               : undefined;
-            const mediaExample = preferred.mediaType.example;
+            const mediaExample = extractParameterExample(preferred.mediaType);
 
             if (contentType === 'application/json') {
               bodyMode = 'json';
@@ -1111,20 +1527,23 @@ export const parseOpenApi31Document = (
               const reqKeys = Array.isArray(resolvedForm.schema?.required)
                 ? (resolvedForm.schema?.required as string[])
                 : [];
-              formdata = Object.entries(formProps).map(([k, v]) => {
-                const propRes = resolveSchema(v, rawDocument);
-                const pType = normalizeSchemaType(propRes.schema?.type);
-                const isFile =
-                  (pType === 'string' && propRes.schema?.format === 'binary') ||
-                  Boolean(propRes.schema?.contentMediaType);
-                return createParamProperty(
-                  k,
-                  isFile ? '' : getSchemaExampleAsString(v, rawDocument),
-                  typeof propRes.schema?.description === 'string' ? propRes.schema.description : '',
-                  reqKeys.includes(k),
-                  isFile ? 'file' : 'string'
+              formdata = [];
+              formFields = [];
+              for (const [k, v] of Object.entries(formProps)) {
+                const isReq = reqKeys.includes(k);
+                const builtField = buildSchemaField(k, v, rawDocument, resolvedForm.visitedRefs, isReq);
+                const isFile = builtField.baseType === 'file';
+                formFields.push(builtField.field);
+                formdata.push(
+                  createParamProperty(
+                    k,
+                    isFile ? '' : getSchemaExampleAsString(v, rawDocument),
+                    builtField.field.description,
+                    isReq,
+                    mapOpenApiTypeToParamType(builtField.baseType, isFile)
+                  )
                 );
-              });
+              }
             } else if (contentType === 'application/x-www-form-urlencoded') {
               bodyMode = 'urlencoded';
               const resolvedUrlEnc = resolveSchema(mediaSchema, rawDocument);
@@ -1134,16 +1553,22 @@ export const parseOpenApi31Document = (
               const reqKeys = Array.isArray(resolvedUrlEnc.schema?.required)
                 ? (resolvedUrlEnc.schema?.required as string[])
                 : [];
-              urlencoded = Object.entries(urlEncProps).map(([k, v]) => {
-                const propRes = resolveSchema(v, rawDocument);
-                return createParamProperty(
-                  k,
-                  getSchemaExampleAsString(v, rawDocument),
-                  typeof propRes.schema?.description === 'string' ? propRes.schema.description : '',
-                  reqKeys.includes(k),
-                  'string'
+              urlencoded = [];
+              formFields = [];
+              for (const [k, v] of Object.entries(urlEncProps)) {
+                const isReq = reqKeys.includes(k);
+                const builtField = buildSchemaField(k, v, rawDocument, resolvedUrlEnc.visitedRefs, isReq);
+                formFields.push(builtField.field);
+                urlencoded.push(
+                  createParamProperty(
+                    k,
+                    getSchemaExampleAsString(v, rawDocument),
+                    builtField.field.description,
+                    isReq,
+                    mapOpenApiTypeToParamType(builtField.baseType)
+                  )
                 );
-              });
+              }
             } else if (contentType === 'application/octet-stream') {
               bodyMode = 'binary';
             } else {
@@ -1159,8 +1584,9 @@ export const parseOpenApi31Document = (
         }
       }
 
-      // 解析 responses
+      // 解析 responses（同时提取返回数据结构字段明细）
       const responseParams: ParsedResponseItem[] = [];
+      const responseFields: ParsedResponseSchemaGroup[] = [];
       if (isPlainObject(op.responses)) {
         for (const [rawCode, rawResp] of Object.entries(op.responses)) {
           const statusCode = normalizeResponseStatusCode(rawCode);
@@ -1178,12 +1604,14 @@ export const parseOpenApi31Document = (
           const respSchema = preferredResp && isPlainObject(preferredResp.mediaType.schema)
             ? preferredResp.mediaType.schema
             : undefined;
-          const respExample = preferredResp?.mediaType.example;
+          const respExample = preferredResp ? extractParameterExample(preferredResp.mediaType) : undefined;
 
           let strJson = '';
           let text = '';
+          let respSchemaFields: ParsedSchemaField[] = [];
           if (dataType === 'application/json') {
             if (respSchema) {
+              respSchemaFields = extractSchemaFields(respSchema, rawDocument);
               strJson = renderSchemaToCommentedJson5(respSchema, rawDocument, {
                 exampleValue: respExample,
               });
@@ -1207,6 +1635,12 @@ export const parseOpenApi31Document = (
               file: { url: '', raw: '' },
             },
           });
+          responseFields.push({
+            statusCode,
+            title: respTitle,
+            contentType: dataType,
+            fields: respSchemaFields,
+          });
         }
       }
 
@@ -1222,9 +1656,15 @@ export const parseOpenApi31Document = (
             file: { url: '', raw: '' },
           },
         });
+        responseFields.push({
+          statusCode: 200,
+          title: '成功返回',
+          contentType: 'application/json',
+          fields: [],
+        });
       }
 
-      // 计算单接口哈希（已含展开后的 Schema 快照，关联 DTO 变更自动感知）
+      // 计算单接口哈希（含展开后的 Schema 快照与字段约束，仅改长度/范围/枚举/废弃也能自动感知更新）
       const stripParamId = (list: ParsedParamItem[]) =>
         list.map(item => ({
           key: item.key,
@@ -1237,12 +1677,21 @@ export const parseOpenApi31Document = (
       const opHashInput = stableStringify({
         method,
         path: normalizedPath,
+        operationId,
+        deprecated,
+        requestBodyRequired,
         tag,
         summary,
         description,
         contentType,
         bodyMode,
         rawJson,
+        pathFields,
+        queryFields,
+        headerFields,
+        formFields,
+        requestFields,
+        responseFields,
         formdata: stripParamId(formdata),
         urlencoded: stripParamId(urlencoded),
         rawBody,
@@ -1259,6 +1708,9 @@ export const parseOpenApi31Document = (
 
       operations.push({
         operationKey,
+        operationId,
+        deprecated,
+        requestBodyRequired,
         operationHash,
         method,
         path: normalizedPath,
@@ -1269,7 +1721,12 @@ export const parseOpenApi31Document = (
         bodyMode,
         rawJson,
         requestSchema,
+        pathFields,
+        queryFields,
+        headerFields,
+        formFields,
         requestFields,
+        responseFields,
         formdata,
         urlencoded,
         rawBody,

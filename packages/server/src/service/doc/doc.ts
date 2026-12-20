@@ -2,6 +2,8 @@ import { Context, Inject, Provide } from '@midwayjs/core';
 import { InjectEntityModel } from '@midwayjs/typegoose';
 import { ReturnModelType } from '@typegoose/typegoose';
 import { Doc } from '../../entity/doc/doc.js';
+import { DocManualNote } from '../../entity/doc/doc_manual_note.js';
+import { formatManualNotePayload } from './doc_manual_note.js';
 import { CommonController } from '../../controller/common/common.js';
 import { LoginTokenInfo, RequestMethod } from '../../types/types.js';
 import { AddEmptyDocDto,
@@ -29,6 +31,8 @@ import { User } from '../../entity/security/user.js';
 export class DocService {
   @InjectEntityModel(Doc)
     docModel: ReturnModelType<typeof Doc>;
+  @InjectEntityModel(DocManualNote)
+    docManualNoteModel: ReturnModelType<typeof DocManualNote>;
   @InjectEntityModel(Project)
     projectModel: ReturnModelType<typeof Project>;
   @InjectEntityModel(User)
@@ -713,6 +717,9 @@ export class DocService {
         folderRole: result.syncMeta.folderRole || '',
         tagName: result.syncMeta.tagName || '',
         operationKey: result.syncMeta.operationKey || '',
+        operationId: result.syncMeta.operationId || '',
+        deprecated: Boolean(result.syncMeta.deprecated),
+        requestBodyRequired: result.syncMeta.requestBodyRequired,
         lastOperationHash: result.syncMeta.lastOperationHash || '',
         lastSyncedSummary: result.syncMeta.lastSyncedSummary || '',
         lastSyncedDescription: '',
@@ -721,10 +728,22 @@ export class DocService {
         archived: Boolean(result.syncMeta.archived),
         previousPid: '',
         legacyCaseMigrated: Boolean(result.syncMeta.legacyCaseMigrated),
+        pathFields: Array.isArray(result.syncMeta.pathFields) ? result.syncMeta.pathFields : [],
+        queryFields: Array.isArray(result.syncMeta.queryFields) ? result.syncMeta.queryFields : [],
+        headerFields: Array.isArray(result.syncMeta.headerFields) ? result.syncMeta.headerFields : [],
+        formFields: Array.isArray(result.syncMeta.formFields) ? result.syncMeta.formFields : [],
         requestFields: Array.isArray(result.syncMeta.requestFields) ? result.syncMeta.requestFields : [],
+        responseFields: Array.isArray(result.syncMeta.responseFields) ? result.syncMeta.responseFields : [],
         archivedAt: result.syncMeta.archivedAt,
         lastSyncedAt: result.syncMeta.lastSyncedAt,
       };
+      if (result.syncMeta.managed && result.syncMeta.operationKey) {
+        const manualNoteRecord = await this.docManualNoteModel.findOne({
+          projectId: result.projectId,
+          operationKey: result.syncMeta.operationKey,
+        }).lean();
+        (result as Record<string, unknown>).manualNote = formatManualNotePayload(manualNoteRecord);
+      }
     }
 
     return result;

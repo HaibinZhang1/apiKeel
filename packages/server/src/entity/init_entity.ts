@@ -208,6 +208,21 @@ const INITIAL_SERVER_ROUTES = [
     name: '从接口文档快速创建Mock规则',
     path: '/api/project/mock/create_from_doc',
   },
+  // 接口手动补充描述与字段备注（独立持久化，仅项目管理员可编辑）
+  {
+    _id: '6f1e85a991093c38a013c801',
+    groupName: 'api文档-补充备注',
+    method: 'put',
+    name: '保存接口手动补充描述',
+    path: '/api/project/doc_manual_note/description',
+  },
+  {
+    _id: '6f1e85a991093c38a013c802',
+    groupName: 'api文档-补充备注',
+    method: 'put',
+    name: '保存接口字段手动补充备注',
+    path: '/api/project/doc_manual_note/field',
+  },
   //组相关
   {
     _id: '67bd4893d9884f97a42861ff',
@@ -1281,6 +1296,8 @@ export async function initRoles(roleModel: ReturnModelType<typeof Role>) {
     '6f1e85a991093c38a013c704',
     '6f1e85a991093c38a013c705',
     '6f1e85a991093c38a013c706',
+    '6f1e85a991093c38a013c801',
+    '6f1e85a991093c38a013c802',
   ];
   await Promise.all(
     roleIds.map(roleId => roleModel.updateOne(

@@ -14,6 +14,7 @@ export const useProjectWorkbench = defineStore('projectWorkbench', () => {
   const projectId = ref('');
   const projectName = ref('');
   const permission = ref<ApidocProjectPermission>('readAndWrite');
+  const isAdmin = computed(() => permission.value === 'admin');
   const canEdit = computed(() => permission.value === 'admin' || permission.value === 'readAndWrite');
   const isReadOnly = computed(() => permission.value === 'readOnly');
   const layout = ref<'vertical' | 'horizontal'>('horizontal');
@@ -161,6 +162,7 @@ export const useProjectWorkbench = defineStore('projectWorkbench', () => {
     projectId,
     projectName,
     permission,
+    isAdmin,
     canEdit,
     isReadOnly,
     layout,

@@ -16,6 +16,9 @@
           <span v-if="doc.syncMeta?.archived" class="archived-pill">
             {{ t('已归档') }}
           </span>
+          <span v-if="doc.syncMeta?.deprecated" class="deprecated-pill">
+            {{ t('已废弃') }}
+          </span>
         </div>
 
         <div class="header-meta">
@@ -61,10 +64,12 @@
       :doc="doc"
       :case-count="cases.length"
       :can-edit="canEdit"
+      :can-edit-notes="isAdmin"
       :creating-mock="creatingMock"
       @go-debug="activeTab = 'debug'"
       @create-case="handleQuickCreateCase"
       @create-mock="handleCreateMockFromDoc"
+      @update-manual-note="handleUpdateManualNote"
     />
 
     <!-- Tab 2: 调试（多用例 + 在线试调 + 响应示例） -->
@@ -93,7 +98,7 @@ import { useBanner } from '@/store/projectWorkbench/bannerStore';
 import { useProjectNav } from '@/store/projectWorkbench/projectNavStore';
 import SyncedApiDocView from './SyncedApiDocView.vue';
 import SyncedApiDebugView from './SyncedApiDebugView.vue';
-import type { CommonResponse, HttpNode } from '@src/types';
+import type { CommonResponse, DocManualNote, HttpNode } from '@src/types';
 
 const props = defineProps<{
   projectId: string;
@@ -113,6 +118,7 @@ const creatingMock = ref(false);
 const debugViewRef = ref<InstanceType<typeof SyncedApiDebugView> | null>(null);
 
 const canEdit = computed(() => projectWorkbenchStore.canEdit);
+const isAdmin = computed(() => projectWorkbenchStore.isAdmin);
 const cases = computed(() => caseStore.getCases(props.doc._id));
 const latestContractHash = computed(() => props.doc.syncMeta?.lastOperationHash || caseStore.latestHashByDocId[props.doc._id] || '');
 const hasOutdatedCase = computed(() => {
@@ -140,6 +146,10 @@ watch(() => props.doc._id, () => {
   activeTab.value = 'doc';
   void loadDocCases();
 }, { immediate: true });
+
+const handleUpdateManualNote = (note: DocManualNote) => {
+  httpNodeStore.httpNodeInfo.manualNote = note;
+};
 
 const handleQuickCreateCase = async () => {
   activeTab.value = 'debug';
@@ -282,13 +292,20 @@ onUnmounted(() => {
   border: 1px solid var(--gray-200);
 }
 
-.archived-pill {
+.archived-pill,
+.deprecated-pill {
   padding: 1px 6px;
   border-radius: 4px;
   font-size: 11px;
   color: var(--el-color-warning);
   border: 1px solid var(--el-color-warning-light-5);
   background: var(--el-color-warning-light-9);
+}
+
+.deprecated-pill {
+  color: var(--el-color-danger);
+  border-color: var(--el-color-danger-light-5);
+  background: var(--el-color-danger-light-9);
 }
 
 .header-meta {

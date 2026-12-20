@@ -754,14 +754,82 @@ export class DocSchemaField {
   @prop({ default: 'string' })
   public type: string;
 
+  @prop({ default: '' })
+  public format?: string;
+
   @prop({ default: false })
   public required: boolean;
+
+  @prop()
+  public nullable?: boolean;
+
+  @prop()
+  public minLength?: number;
+
+  @prop()
+  public maxLength?: number;
+
+  @prop()
+  public minimum?: number;
+
+  @prop()
+  public maximum?: number;
+
+  @prop()
+  public exclusiveMinimum?: number;
+
+  @prop()
+  public exclusiveMaximum?: number;
+
+  @prop()
+  public multipleOf?: number;
+
+  @prop()
+  public minItems?: number;
+
+  @prop()
+  public maxItems?: number;
+
+  @prop()
+  public uniqueItems?: boolean;
+
+  @prop({ default: '' })
+  public pattern?: string;
+
+  @prop({ type: () => [String], default: [] })
+  public enumValues?: string[];
+
+  @prop({ default: '' })
+  public defaultValue?: string;
 
   @prop({ default: '' })
   public description: string;
 
   @prop({ default: '' })
   public example: string;
+
+  @prop({ default: false })
+  public deprecated?: boolean;
+
+  @prop({ default: false })
+  public readOnly?: boolean;
+
+  @prop({ default: false })
+  public writeOnly?: boolean;
+}
+
+export class DocResponseSchemaGroup {
+  @prop({ default: 200 })
+  public statusCode: number;
+
+  @prop({ default: '' })
+  public title: string;
+
+  @prop({ default: 'application/json' })
+  public contentType: string;
+
+  @prop({ type: () => [DocSchemaField], _id: false, default: [] })
+  public fields: DocSchemaField[];
 }
 
 export class DocSyncMeta {
@@ -776,6 +844,15 @@ export class DocSyncMeta {
 
   @prop({ default: '' })
   public operationKey: string;
+
+  @prop({ default: '' })
+  public operationId?: string;
+
+  @prop({ default: false })
+  public deprecated?: boolean;
+
+  @prop()
+  public requestBodyRequired?: boolean;
 
   @prop({ default: '' })
   public lastOperationHash: string;
@@ -802,7 +879,22 @@ export class DocSyncMeta {
   public legacyCaseMigrated?: boolean;
 
   @prop({ type: () => [DocSchemaField], _id: false, default: [] })
+  public pathFields?: DocSchemaField[];
+
+  @prop({ type: () => [DocSchemaField], _id: false, default: [] })
+  public queryFields?: DocSchemaField[];
+
+  @prop({ type: () => [DocSchemaField], _id: false, default: [] })
+  public headerFields?: DocSchemaField[];
+
+  @prop({ type: () => [DocSchemaField], _id: false, default: [] })
+  public formFields?: DocSchemaField[];
+
+  @prop({ type: () => [DocSchemaField], _id: false, default: [] })
   public requestFields?: DocSchemaField[];
+
+  @prop({ type: () => [DocResponseSchemaGroup], _id: false, default: [] })
+  public responseFields?: DocResponseSchemaGroup[];
 
   @prop()
   public archivedAt?: Date;

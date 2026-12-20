@@ -3,12 +3,22 @@
     <!-- 顶部概览与快捷入口 -->
     <div class="doc-overview">
       <div class="overview-left">
-        <div class="doc-title">{{ doc.info.name }}</div>
-        <div v-if="doc.info.description" class="doc-desc">{{ doc.info.description }}</div>
+        <div class="doc-title-row">
+          <span class="doc-title" :class="{ 'is-deprecated': doc.syncMeta?.deprecated }">{{ doc.info.name }}</span>
+          <span v-if="doc.syncMeta?.deprecated" class="deprecated-pill">{{ t('已废弃') }}</span>
+        </div>
+        <div v-if="doc.info.description" class="doc-desc">
+          <span class="scanned-desc-tag">{{ t('扫描描述') }}</span>
+          <span class="scanned-desc-text">{{ doc.info.description }}</span>
+        </div>
         <div class="doc-meta-row">
           <span v-if="doc.syncMeta?.tagName" class="meta-item">
             <span class="meta-label">{{ t('分组') }}：</span>
             <span class="meta-value">{{ doc.syncMeta.tagName }}</span>
+          </span>
+          <span v-if="doc.syncMeta?.operationId" class="meta-item">
+            <span class="meta-label">{{ t('方法名') }}：</span>
+            <span class="meta-value mono">{{ doc.syncMeta.operationId }}</span>
           </span>
           <span v-if="effectiveBaseUrl" class="meta-item">
             <span class="meta-label">{{ t('服务地址') }}：</span>
@@ -47,101 +57,97 @@
       </div>
     </div>
 
+    <!-- 管理员手动补充的接口描述（独立于自动扫描描述，所有成员可见，仅项目管理员可编辑） -->
+    <div v-if="manualDescription || canEditNotes" class="manual-desc-section">
+      <div v-if="editingDescription" class="manual-desc-card is-editing">
+        <div class="manual-desc-head">
+          <span class="manual-desc-title">{{ t('接口补充说明') }}</span>
+          <span class="manual-desc-hint">{{ t('仅管理员可编辑') }}</span>
+        </div>
+        <el-input
+          v-model="descriptionDraft"
+          type="textarea"
+          :rows="3"
+          maxlength="20000"
+          show-word-limit
+          :placeholder="t('请输入接口补充说明，用于给开发或测试人员查看（自动同步不会覆盖）')"
+        />
+        <div class="manual-desc-actions">
+          <el-button size="small" :disabled="savingDescription" @click="cancelEditDescription">
+            {{ t('取消') }}
+          </el-button>
+          <el-button type="primary" size="small" :loading="savingDescription" @click="saveManualDescription">
+            {{ t('保存') }}
+          </el-button>
+        </div>
+      </div>
+
+      <div v-else-if="manualDescription" class="manual-desc-card">
+        <div class="manual-desc-head">
+          <div class="manual-desc-head-left">
+            <span class="manual-desc-title">{{ t('接口补充说明') }}</span>
+            <span v-if="manualNoteUpdatedMeta" class="manual-desc-meta">{{ manualNoteUpdatedMeta }}</span>
+          </div>
+          <el-button v-if="canEditNotes" link type="primary" size="small" @click="startEditDescription">
+            <Pencil :size="12" class="mr-1" />
+            {{ t('编辑') }}
+          </el-button>
+        </div>
+        <div class="manual-desc-body">{{ manualDescription }}</div>
+      </div>
+
+      <div v-else-if="canEditNotes" class="manual-desc-empty">
+        <el-button link type="primary" size="small" @click="startEditDescription">
+          <Pencil :size="12" class="mr-1" />
+          {{ t('添加接口补充说明') }}
+        </el-button>
+        <span class="manual-desc-hint">{{ t('仅管理员可编辑') }}</span>
+      </div>
+    </div>
+
     <!-- Path 参数 -->
-    <section v-if="validPaths.length > 0" class="doc-section">
+    <section v-if="pathFields.length > 0" class="doc-section">
       <div class="section-header">
         <span class="section-title">{{ t('路径参数') }} (Path)</span>
       </div>
-      <el-table :data="validPaths" border size="small" class="readonly-table">
-        <el-table-column prop="key" :label="t('参数名')" min-width="140">
-          <template #default="{ row }">
-            <span class="mono font-medium">{{ row.key }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column prop="type" :label="t('类型')" width="100">
-          <template #default="{ row }">
-            <span class="mono text-muted">{{ row.type || 'string' }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column prop="required" :label="t('必填')" width="70" align="center">
-          <template #default="{ row }">
-            <span :class="row.required ? 'req-yes' : 'req-no'">{{ row.required ? t('是') : t('否') }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column prop="value" :label="t('示例值')" min-width="140">
-          <template #default="{ row }">
-            <span class="mono text-muted">{{ row.value || '-' }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column prop="description" :label="t('说明')" min-width="200">
-          <template #default="{ row }">
-            <span>{{ row.description || '-' }}</span>
-          </template>
-        </el-table-column>
-      </el-table>
+      <SchemaFieldTable
+        :fields="pathFields"
+        :name-label="t('参数名')"
+        scope="path"
+        :field-notes="manualFieldNotes"
+        :can-edit-notes="canEditNotes"
+        @edit-note="openFieldNoteDialog"
+      />
     </section>
 
     <!-- Query 参数 -->
-    <section v-if="validQueryParams.length > 0" class="doc-section">
+    <section v-if="queryFields.length > 0" class="doc-section">
       <div class="section-header">
         <span class="section-title">{{ t('查询参数') }} (Query)</span>
       </div>
-      <el-table :data="validQueryParams" border size="small" class="readonly-table">
-        <el-table-column prop="key" :label="t('参数名')" min-width="140">
-          <template #default="{ row }">
-            <span class="mono font-medium">{{ row.key }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column prop="type" :label="t('类型')" width="100">
-          <template #default="{ row }">
-            <span class="mono text-muted">{{ row.type || 'string' }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column prop="required" :label="t('必填')" width="70" align="center">
-          <template #default="{ row }">
-            <span :class="row.required ? 'req-yes' : 'req-no'">{{ row.required ? t('是') : t('否') }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column prop="value" :label="t('示例值')" min-width="140">
-          <template #default="{ row }">
-            <span class="mono text-muted">{{ row.value || '-' }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column prop="description" :label="t('说明')" min-width="200">
-          <template #default="{ row }">
-            <span>{{ row.description || '-' }}</span>
-          </template>
-        </el-table-column>
-      </el-table>
+      <SchemaFieldTable
+        :fields="queryFields"
+        :name-label="t('参数名')"
+        scope="query"
+        :field-notes="manualFieldNotes"
+        :can-edit-notes="canEditNotes"
+        @edit-note="openFieldNoteDialog"
+      />
     </section>
 
     <!-- 请求头 -->
-    <section v-if="validHeaders.length > 0" class="doc-section">
+    <section v-if="headerFields.length > 0" class="doc-section">
       <div class="section-header">
         <span class="section-title">{{ t('请求头') }} (Headers)</span>
       </div>
-      <el-table :data="validHeaders" border size="small" class="readonly-table">
-        <el-table-column prop="key" :label="t('参数名')" min-width="140">
-          <template #default="{ row }">
-            <span class="mono font-medium">{{ row.key }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column prop="required" :label="t('必填')" width="70" align="center">
-          <template #default="{ row }">
-            <span :class="row.required ? 'req-yes' : 'req-no'">{{ row.required ? t('是') : t('否') }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column prop="value" :label="t('示例值')" min-width="160">
-          <template #default="{ row }">
-            <span class="mono text-muted">{{ row.value || '-' }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column prop="description" :label="t('说明')" min-width="200">
-          <template #default="{ row }">
-            <span>{{ row.description || '-' }}</span>
-          </template>
-        </el-table-column>
-      </el-table>
+      <SchemaFieldTable
+        :fields="headerFields"
+        :name-label="t('参数名')"
+        scope="header"
+        :field-notes="manualFieldNotes"
+        :can-edit-notes="canEditNotes"
+        @edit-note="openFieldNoteDialog"
+      />
     </section>
 
     <!-- 请求体参数 -->
@@ -150,9 +156,10 @@
         <div class="section-title-group">
           <span class="section-title">{{ t('请求体参数') }}</span>
           <span class="section-badge mono">{{ doc.item.contentType || doc.item.requestBody.mode }}</span>
+          <span v-if="doc.syncMeta?.requestBodyRequired" class="required-pill">{{ t('必填') }}</span>
         </div>
         <el-button
-          v-if="doc.item.requestBody.mode === 'json' && doc.item.requestBody.rawJson"
+          v-if="doc.item.requestBody.mode === 'json' && doc.item.requestBody.rawJson && requestFields.length === 0"
           link
           size="small"
           @click="handleCopyText(doc.item.requestBody.rawJson)"
@@ -162,78 +169,53 @@
         </el-button>
       </div>
 
-      <!-- JSON 请求体：字段说明表 + 示例 JSON -->
-      <div
-        v-if="doc.item.requestBody.mode === 'json'"
-        class="body-split"
-        :class="{ 'single-col': requestFields.length === 0 }"
-      >
-        <div v-if="requestFields.length > 0" class="fields-panel">
-          <el-table :data="requestFields" border size="small" class="readonly-table">
-            <el-table-column prop="path" :label="t('字段名')" min-width="140">
-              <template #default="{ row }">
-                <span class="mono font-medium">{{ row.path }}</span>
-              </template>
-            </el-table-column>
-            <el-table-column prop="type" :label="t('类型')" width="110">
-              <template #default="{ row }">
-                <span class="mono text-muted">{{ row.type }}</span>
-              </template>
-            </el-table-column>
-            <el-table-column prop="required" :label="t('必填')" width="62" align="center">
-              <template #default="{ row }">
-                <span :class="row.required ? 'req-yes' : 'req-no'">{{ row.required ? t('是') : t('否') }}</span>
-              </template>
-            </el-table-column>
-            <el-table-column prop="description" :label="t('说明')" min-width="160">
-              <template #default="{ row }">
-                <span>{{ row.description || '-' }}</span>
-              </template>
-            </el-table-column>
-          </el-table>
-        </div>
+      <!-- JSON 请求体：上方全宽字段说明表 + 下方示例 JSON -->
+      <div v-if="doc.item.requestBody.mode === 'json'" class="body-stack">
+        <SchemaFieldTable
+          v-if="requestFields.length > 0"
+          :fields="requestFields"
+          scope="request"
+          :field-notes="manualFieldNotes"
+          :can-edit-notes="canEditNotes"
+          @edit-note="openFieldNoteDialog"
+        />
 
-        <div class="code-panel">
-          <SJsonEditor
-            :model-value="doc.item.requestBody.rawJson || '{}'"
-            read-only
-            auto-height
-            :min-height="180"
-            :max-height="460"
-            :config="{ fontSize: 13, language: 'json' }"
-          />
+        <div class="example-block">
+          <div v-if="requestFields.length > 0" class="sub-block-head">
+            <span class="sub-block-title">{{ t('示例 JSON') }}</span>
+            <el-button
+              v-if="doc.item.requestBody.rawJson"
+              link
+              size="small"
+              @click="handleCopyText(doc.item.requestBody.rawJson)"
+            >
+              <Copy :size="13" class="mr-1" />
+              {{ t('复制示例') }}
+            </el-button>
+          </div>
+          <div class="code-panel">
+            <SJsonEditor
+              :model-value="doc.item.requestBody.rawJson || '{}'"
+              read-only
+              auto-height
+              :min-height="160"
+              :max-height="460"
+              :config="{ fontSize: 13, language: 'json' }"
+            />
+          </div>
         </div>
       </div>
 
       <!-- FormData / Urlencoded -->
-      <el-table
+      <SchemaFieldTable
         v-else-if="doc.item.requestBody.mode === 'formdata' || doc.item.requestBody.mode === 'urlencoded'"
-        :data="bodyFormParams"
-        border
-        size="small"
-        class="readonly-table"
-      >
-        <el-table-column prop="key" :label="t('参数名')" min-width="150">
-          <template #default="{ row }">
-            <span class="mono font-medium">{{ row.key }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column prop="type" :label="t('类型')" width="100">
-          <template #default="{ row }">
-            <span class="mono text-muted">{{ row.type || 'string' }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column prop="required" :label="t('必填')" width="70" align="center">
-          <template #default="{ row }">
-            <span :class="row.required ? 'req-yes' : 'req-no'">{{ row.required ? t('是') : t('否') }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column prop="description" :label="t('说明')" min-width="200">
-          <template #default="{ row }">
-            <span>{{ row.description || '-' }}</span>
-          </template>
-        </el-table-column>
-      </el-table>
+        :fields="formFields"
+        :name-label="t('参数名')"
+        scope="form"
+        :field-notes="manualFieldNotes"
+        :can-edit-notes="canEditNotes"
+        @edit-note="openFieldNoteDialog"
+      />
 
       <!-- Raw -->
       <div v-else-if="doc.item.requestBody.mode === 'raw'" class="code-panel">
@@ -280,33 +262,111 @@
               {{ t('复制') }}
             </el-button>
           </div>
-          <div class="code-panel">
-            <SJsonEditor
-              :model-value="resp.value?.strJson || resp.value?.text || '{}'"
-              read-only
-              auto-height
-              :min-height="120"
-              :max-height="400"
-              :config="{ fontSize: 13, language: resp.value?.strJson ? 'json' : 'plaintext' }"
+          <div class="response-block-body">
+            <SchemaFieldTable
+              v-if="getResponseFields(resp, idx).length > 0"
+              :fields="getResponseFields(resp, idx)"
+              scope="response"
+              :status-code="resp.statusCode"
+              :field-notes="manualFieldNotes"
+              :can-edit-notes="canEditNotes"
+              @edit-note="openFieldNoteDialog"
             />
+            <div class="example-block">
+              <div v-if="getResponseFields(resp, idx).length > 0" class="sub-block-head">
+                <span class="sub-block-title">{{ t('返回示例') }}</span>
+              </div>
+              <div class="code-panel">
+                <SJsonEditor
+                  :model-value="resp.value?.strJson || resp.value?.text || '{}'"
+                  read-only
+                  auto-height
+                  :min-height="120"
+                  :max-height="400"
+                  :config="{ fontSize: 13, language: resp.value?.strJson ? 'json' : 'plaintext' }"
+                />
+              </div>
+            </div>
           </div>
         </div>
       </div>
     </section>
+
+    <!-- 管理员编辑字段补充备注弹窗 -->
+    <el-dialog
+      v-model="fieldNoteDialogVisible"
+      :title="t('编辑字段补充备注')"
+      width="480px"
+      :close-on-click-modal="false"
+      destroy-on-close
+    >
+      <div class="field-note-dialog-body">
+        <div class="dialog-meta-item">
+          <span class="dialog-meta-label">{{ t('字段路径') }}：</span>
+          <span class="mono font-medium">{{ fieldNoteForm.fieldPath }}</span>
+        </div>
+        <div class="dialog-meta-item">
+          <span class="dialog-meta-label">{{ t('扫描说明') }}：</span>
+          <span class="text-muted">{{ fieldNoteForm.scannedDescription || '-' }}</span>
+        </div>
+        <el-input
+          v-model="fieldNoteForm.note"
+          type="textarea"
+          :rows="4"
+          maxlength="2000"
+          show-word-limit
+          :placeholder="t('请输入字段补充备注（留空保存即清空，自动同步不会覆盖）')"
+          @keydown.ctrl.enter.prevent="saveFieldNote(fieldNoteForm.note)"
+          @keydown.meta.enter.prevent="saveFieldNote(fieldNoteForm.note)"
+        />
+      </div>
+      <template #footer>
+        <div class="dialog-footer-row">
+          <el-button
+            v-if="fieldNoteForm.originalNote"
+            link
+            type="danger"
+            :disabled="savingFieldNote"
+            @click="saveFieldNote('')"
+          >
+            {{ t('清空') }}
+          </el-button>
+          <span v-else></span>
+          <div class="dialog-footer-actions">
+            <el-button :disabled="savingFieldNote" @click="fieldNoteDialogVisible = false">
+              {{ t('取消') }}
+            </el-button>
+            <el-button type="primary" :loading="savingFieldNote" @click="saveFieldNote(fieldNoteForm.note)">
+              {{ t('保存') }}
+            </el-button>
+          </div>
+        </div>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script lang="ts" setup>
-import { computed, defineAsyncComponent } from 'vue';
+import { computed, defineAsyncComponent, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { BookOpen, Copy, Plus, Server } from 'lucide-vue-next';
+import { BookOpen, Copy, Pencil, Plus, Server } from 'lucide-vue-next';
 import { ElMessage } from 'element-plus';
+import { request } from '@/api/api';
 import { copyTextToClipboard } from '@/helper';
 import { appSettingsCache } from '@/cache/settings/appSettingsCache';
 import { useEnvironment } from '@/store/projectWorkbench/environmentStore';
 import { useProjectNav } from '@/store/projectWorkbench/projectNavStore';
 import { useProjectWorkbench } from '@/store/projectWorkbench/projectWorkbenchStore';
-import type { HttpNode } from '@src/types';
+import SchemaFieldTable, { type EditFieldNotePayload } from './SchemaFieldTable.vue';
+import type {
+  ApidocProperty,
+  CommonResponse,
+  DocManualFieldNoteScope,
+  DocManualNote,
+  DocSchemaField,
+  HttpNode,
+  HttpNodeResponseParams,
+} from '@src/types';
 
 const SJsonEditor = defineAsyncComponent(() => import('@/components/common/jsonEditor/ClJsonEditor.vue'));
 
@@ -314,6 +374,7 @@ const props = defineProps<{
   doc: HttpNode;
   caseCount: number;
   canEdit: boolean;
+  canEditNotes: boolean;
   creatingMock?: boolean;
 }>();
 
@@ -321,6 +382,7 @@ const emit = defineEmits<{
   (e: 'goDebug'): void;
   (e: 'createCase'): void;
   (e: 'createMock'): void;
+  (e: 'updateManualNote', note: DocManualNote): void;
 }>();
 
 const { t } = useI18n();
@@ -342,16 +404,180 @@ const serverMockUrl = computed(() => {
   return `${origin}/api/mock/${projectId}${normalizedPath}`;
 });
 
-const validPaths = computed(() => (props.doc.item.paths || []).filter(p => Boolean(p?.key?.trim())));
-const validQueryParams = computed(() => (props.doc.item.queryParams || []).filter(p => Boolean(p?.key?.trim())));
-const validHeaders = computed(() => (props.doc.item.headers || []).filter(p => Boolean(p?.key?.trim())));
-const requestFields = computed(() => props.doc.syncMeta?.requestFields || []);
-const bodyFormParams = computed(() => {
+const convertLegacyParamsToFields = (list?: ApidocProperty[]): DocSchemaField[] => {
+  return (list || [])
+    .filter(p => Boolean(p?.key?.trim()))
+    .map(p => ({
+      path: p.key.trim(),
+      type: p.type || 'string',
+      required: Boolean(p.required),
+      description: p.description || '',
+      example: p.value || '',
+    }));
+};
+
+const pathFields = computed<DocSchemaField[]>(() => {
+  const synced = props.doc.syncMeta?.pathFields;
+  if (Array.isArray(synced) && synced.length > 0) return synced;
+  return convertLegacyParamsToFields(props.doc.item.paths);
+});
+
+const queryFields = computed<DocSchemaField[]>(() => {
+  const synced = props.doc.syncMeta?.queryFields;
+  if (Array.isArray(synced) && synced.length > 0) return synced;
+  return convertLegacyParamsToFields(props.doc.item.queryParams);
+});
+
+const headerFields = computed<DocSchemaField[]>(() => {
+  const synced = props.doc.syncMeta?.headerFields;
+  if (Array.isArray(synced) && synced.length > 0) return synced;
+  return convertLegacyParamsToFields(props.doc.item.headers);
+});
+
+const requestFields = computed<DocSchemaField[]>(() => props.doc.syncMeta?.requestFields || []);
+
+const formFields = computed<DocSchemaField[]>(() => {
+  const synced = props.doc.syncMeta?.formFields;
+  if (Array.isArray(synced) && synced.length > 0) return synced;
   const list = props.doc.item.requestBody.mode === 'formdata'
     ? props.doc.item.requestBody.formdata
     : props.doc.item.requestBody.urlencoded;
-  return (list || []).filter(p => Boolean(p?.key?.trim()));
+  return convertLegacyParamsToFields(list);
 });
+
+const getResponseFields = (resp: HttpNodeResponseParams, idx: number): DocSchemaField[] => {
+  const groups = props.doc.syncMeta?.responseFields;
+  if (!Array.isArray(groups) || groups.length === 0) return [];
+  const byIdx = groups[idx];
+  if (byIdx && byIdx.statusCode === resp.statusCode && Array.isArray(byIdx.fields)) {
+    return byIdx.fields;
+  }
+  const matched = groups.find(g => g.statusCode === resp.statusCode && g.title === resp.title)
+    || groups.find(g => g.statusCode === resp.statusCode);
+  return Array.isArray(matched?.fields) ? matched.fields : [];
+};
+
+const manualDescription = computed(() => (props.doc.manualNote?.description || '').trim());
+const manualFieldNotes = computed(() => props.doc.manualNote?.fieldNotes || []);
+
+const manualNoteUpdatedMeta = computed(() => {
+  const updatedBy = props.doc.manualNote?.updatedBy?.trim() || '';
+  const rawTime = props.doc.manualNote?.updatedAt || '';
+  let formattedTime = '';
+  if (rawTime) {
+    const d = new Date(rawTime);
+    formattedTime = Number.isNaN(d.getTime()) ? String(rawTime) : d.toLocaleString();
+  }
+  const parts: string[] = [];
+  if (updatedBy) parts.push(t('由 {user} 更新', { user: updatedBy }));
+  if (formattedTime) parts.push(formattedTime);
+  return parts.join(' · ');
+});
+
+const editingDescription = ref(false);
+const descriptionDraft = ref('');
+const savingDescription = ref(false);
+
+const fieldNoteDialogVisible = ref(false);
+const savingFieldNote = ref(false);
+const fieldNoteForm = reactive<{
+  scope: DocManualFieldNoteScope;
+  statusCode: number;
+  fieldPath: string;
+  scannedDescription: string;
+  originalNote: string;
+  note: string;
+}>({
+  scope: 'request',
+  statusCode: 0,
+  fieldPath: '',
+  scannedDescription: '',
+  originalNote: '',
+  note: '',
+});
+
+watch(() => props.doc._id, () => {
+  editingDescription.value = false;
+  descriptionDraft.value = '';
+  fieldNoteDialogVisible.value = false;
+});
+
+const startEditDescription = () => {
+  if (!props.canEditNotes) return;
+  descriptionDraft.value = props.doc.manualNote?.description || '';
+  editingDescription.value = true;
+};
+
+const cancelEditDescription = () => {
+  editingDescription.value = false;
+  descriptionDraft.value = '';
+};
+
+const saveManualDescription = async () => {
+  const projectId = props.doc.projectId || projectWorkbenchStore.projectId || '';
+  if (!props.canEditNotes || !projectId || !props.doc._id || savingDescription.value) return;
+  savingDescription.value = true;
+  try {
+    const res = await request.put<CommonResponse<DocManualNote>, CommonResponse<DocManualNote>>(
+      '/api/project/doc_manual_note/description',
+      {
+        projectId,
+        docId: props.doc._id,
+        description: descriptionDraft.value,
+      }
+    );
+    if (res.data) {
+      emit('updateManualNote', res.data);
+    }
+    editingDescription.value = false;
+    ElMessage.success(t('保存成功'));
+  } catch {
+    // 拦截器已提示
+  } finally {
+    savingDescription.value = false;
+  }
+};
+
+const openFieldNoteDialog = (payload: EditFieldNotePayload) => {
+  if (!props.canEditNotes) return;
+  fieldNoteForm.scope = payload.scope;
+  fieldNoteForm.statusCode = payload.statusCode;
+  fieldNoteForm.fieldPath = payload.fieldPath;
+  fieldNoteForm.scannedDescription = payload.scannedDescription;
+  fieldNoteForm.originalNote = payload.currentNote;
+  fieldNoteForm.note = payload.currentNote;
+  fieldNoteDialogVisible.value = true;
+};
+
+const saveFieldNote = async (nextNote: string) => {
+  const projectId = props.doc.projectId || projectWorkbenchStore.projectId || '';
+  if (!props.canEditNotes || !projectId || !props.doc._id || !fieldNoteForm.fieldPath || savingFieldNote.value) {
+    return;
+  }
+  savingFieldNote.value = true;
+  try {
+    const res = await request.put<CommonResponse<DocManualNote>, CommonResponse<DocManualNote>>(
+      '/api/project/doc_manual_note/field',
+      {
+        projectId,
+        docId: props.doc._id,
+        scope: fieldNoteForm.scope,
+        statusCode: fieldNoteForm.statusCode,
+        fieldPath: fieldNoteForm.fieldPath,
+        note: nextNote,
+      }
+    );
+    if (res.data) {
+      emit('updateManualNote', res.data);
+    }
+    fieldNoteDialogVisible.value = false;
+    ElMessage.success(t('保存成功'));
+  } catch {
+    // 拦截器已提示
+  } finally {
+    savingFieldNote.value = false;
+  }
+};
 
 const handleCopyText = async (text: string) => {
   const ok = await copyTextToClipboard(text);
@@ -405,11 +631,43 @@ const handleOpenMockGuide = () => {
   flex: 1;
 }
 
+.doc-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .doc-title {
   font-size: 15px;
   font-weight: 600;
   color: var(--gray-900);
   line-height: 1.4;
+
+  &.is-deprecated {
+    text-decoration: line-through;
+    color: var(--gray-500);
+  }
+}
+
+.deprecated-pill {
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--el-color-warning-dark-2, #b88230);
+  background: var(--el-color-warning-light-9, #fdf6ec);
+  border: 1px solid var(--el-color-warning-light-5, #f3d19e);
+}
+
+.required-pill {
+  padding: 0 6px;
+  line-height: 18px;
+  border-radius: 4px;
+  font-size: 11px;
+  color: var(--el-color-danger);
+  background: var(--el-color-danger-light-9);
+  border: 1px solid var(--el-color-danger-light-5);
 }
 
 .doc-desc {
@@ -417,7 +675,124 @@ const handleOpenMockGuide = () => {
   font-size: 13px;
   color: var(--gray-600);
   line-height: 1.6;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.scanned-desc-tag {
+  display: inline-block;
+  padding: 0 6px;
+  line-height: 18px;
+  border-radius: 3px;
+  font-size: 11px;
+  color: var(--gray-600);
+  background: var(--gray-100);
+  border: 1px solid var(--gray-200);
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.scanned-desc-text {
   white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.manual-desc-section {
+  margin-top: 14px;
+}
+
+.manual-desc-card {
+  padding: 10px 14px;
+  border-radius: 6px;
+  background: var(--el-color-primary-light-9, #f4f8ff);
+  border: 1px solid var(--el-color-primary-light-7, #c6e2ff);
+  border-left: 3px solid var(--el-color-primary, #409eff);
+
+  &.is-editing {
+    background: var(--white);
+  }
+}
+
+.manual-desc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+
+.manual-desc-head-left {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.manual-desc-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--el-color-primary-dark-2, #1d4ed8);
+}
+
+.manual-desc-meta,
+.manual-desc-hint {
+  font-size: 11px;
+  color: var(--gray-500);
+}
+
+.manual-desc-body {
+  font-size: 13px;
+  color: var(--gray-800);
+  line-height: 1.65;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.manual-desc-actions {
+  margin-top: 8px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.manual-desc-empty {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.field-note-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.dialog-meta-item {
+  font-size: 12px;
+  line-height: 1.5;
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.dialog-meta-label {
+  color: var(--gray-500);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.dialog-footer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.dialog-footer-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .doc-meta-row {
@@ -491,19 +866,30 @@ const handleOpenMockGuide = () => {
   color: var(--gray-500);
 }
 
-.body-split {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 14px;
-  align-items: start;
+.body-stack,
+.response-block-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
 
-  &.single-col {
-    grid-template-columns: minmax(0, 1fr);
-  }
+.example-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
 
-  @media (max-width: 1120px) {
-    grid-template-columns: minmax(0, 1fr);
-  }
+.sub-block-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sub-block-title {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--gray-600);
 }
 
 .code-panel {
@@ -513,14 +899,10 @@ const handleOpenMockGuide = () => {
   background: var(--white);
 }
 
-.readonly-table {
-  width: 100%;
-}
-
 .response-list {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 18px;
 }
 
 .response-block-head {
