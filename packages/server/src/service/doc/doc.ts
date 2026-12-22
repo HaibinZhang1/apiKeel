@@ -96,192 +96,192 @@ export class DocService {
     };
     
     // 根据类型初始化不同的数据结构
-    let doc: Record<string, any> = { ...baseDoc };
+    const doc: Record<string, any> = { ...baseDoc };
     
     switch (type) {
-      case 'folder':
-        // 文件夹不需要额外的请求数据
-        break;
+    case 'folder':
+      // 文件夹不需要额外的请求数据
+      break;
         
-      case 'http':
-        // HTTP节点初始化
-        doc.item = {
-          method: 'GET',
-          url: {
-            host: '',
-            path: ''
+    case 'http':
+      // HTTP节点初始化
+      doc.item = {
+        method: 'GET',
+        url: {
+          host: '',
+          path: ''
+        },
+        paths: [],
+        queryParams: [],
+        requestBody: {
+          mode: 'json',
+          rawJson: '',
+          formdata: [],
+          urlencoded: [],
+          raw: {
+            data: '',
+            dataType: 'text/plain'
           },
-          paths: [],
-          queryParams: [],
-          requestBody: {
-            mode: 'json',
-            rawJson: '',
-            formdata: [],
-            urlencoded: [],
-            raw: {
-              data: '',
-              dataType: 'text/plain'
-            },
-            binary: {
-              mode: 'file',
-              varValue: '',
-              binaryValue: {
-                path: '',
-                id: '',
-                raw: ''
-              }
-            }
-          },
-          headers: [],
-          contentType: '',
-          responseParams: [
-            {
-              _id: new Types.ObjectId().toString(),
-              title: '成功返回',
-              statusCode: 200,
-              value: {
-                dataType: 'application/json',
-                strJson: '',
-                file: {
-                  url: '',
-                  raw: ''
-                },
-                text: ''
-              }
-            }
-          ]
-        };
-        doc.preRequest = { raw: '' };
-        doc.afterRequest = { raw: '' };
-        break;
-        
-      case 'websocket':
-        // WebSocket节点初始化
-        doc.websocketItem = {
-          item: {
-            protocol: 'ws',
-            url: {
+          binary: {
+            mode: 'file',
+            varValue: '',
+            binaryValue: {
               path: '',
-              prefix: ''
-            },
-            queryParams: [],
-            headers: [],
-            messageBlocks: [
-              {
-                id: new Types.ObjectId().toString(),
-                name: '',
-                content: '',
-                messageType: 'json',
-                order: 0
-              }
-            ]
-          },
-          config: {
-            autoSend: false,
-            autoSendInterval: 30000,
-            autoSendContent: 'ping',
-            autoSendMessageType: 'json',
-            autoReconnect: false
-          },
-          preRequest: { raw: '' },
-          afterRequest: { raw: '' }
-        };
-        break;
+              id: '',
+              raw: ''
+            }
+          }
+        },
+        headers: [],
+        contentType: '',
+        responseParams: [
+          {
+            _id: new Types.ObjectId().toString(),
+            title: '成功返回',
+            statusCode: 200,
+            value: {
+              dataType: 'application/json',
+              strJson: '',
+              file: {
+                url: '',
+                raw: ''
+              },
+              text: ''
+            }
+          }
+        ]
+      };
+      doc.preRequest = { raw: '' };
+      doc.afterRequest = { raw: '' };
+      break;
         
-      case 'httpMock':
-        // HttpMock节点初始化
-        doc.httpMockItem = {
-          requestCondition: {
-            method: ['ALL'],
-            url: '/mock/v1',
-            port: 4000
+    case 'websocket':
+      // WebSocket节点初始化
+      doc.websocketItem = {
+        item: {
+          protocol: 'ws',
+          url: {
+            path: '',
+            prefix: ''
           },
-          config: {
-            delay: 0
-          },
-          response: [
+          queryParams: [],
+          headers: [],
+          messageBlocks: [
             {
-              name: '默认返回',
-              isDefault: true,
-              conditions: {
-                name: '',
-                scriptCode: '',
-                enabled: false
-              },
-              statusCode: 200,
-              headers: {
-                enabled: false,
-                defaultHeaders: [
-                  { _id: new Types.ObjectId().toString(), key: 'Content-Type', value: 'application/json; charset=utf-8', type: 'string', description: '响应内容类型', required: true, select: true }
-                ],
-                customHeaders: []
-              },
-              dataType: 'json',
-              sseConfig: {
-                event: {
-                  id: { enable: false, valueMode: 'increment' },
-                  event: { enable: true, value: 'message' },
-                  data: { mode: 'json', value: '' },
-                  retry: { enable: false, value: 3000 }
-                },
-                interval: 100,
-                maxNum: 10
-              },
-              jsonConfig: {
-                mode: 'fixed',
-                fixedData: '',
-                randomSize: 0,
-                prompt: ''
-              },
-              textConfig: {
-                mode: 'fixed',
-                textType: 'text/plain',
-                fixedData: '',
-                randomSize: 0,
-                prompt: ''
-              },
-              imageConfig: {
-                mode: 'fixed',
-                imageConfig: 'png',
-                randomSize: 10,
-                randomWidth: 100,
-                randomHeight: 100,
-                fixedFilePath: ''
-              },
-              fileConfig: {
-                fileType: 'doc'
-              },
-              binaryConfig: {
-                filePath: ''
-              },
-              redirectConfig: {
-                statusCode: 302,
-                location: ''
-              }
+              id: new Types.ObjectId().toString(),
+              name: '',
+              content: '',
+              messageType: 'json',
+              order: 0
             }
           ]
-        };
-        break;
+        },
+        config: {
+          autoSend: false,
+          autoSendInterval: 30000,
+          autoSendContent: 'ping',
+          autoSendMessageType: 'json',
+          autoReconnect: false
+        },
+        preRequest: { raw: '' },
+        afterRequest: { raw: '' }
+      };
+      break;
+        
+    case 'httpMock':
+      // HttpMock节点初始化
+      doc.httpMockItem = {
+        requestCondition: {
+          method: ['ALL'],
+          url: '/mock/v1',
+          port: 4000
+        },
+        config: {
+          delay: 0
+        },
+        response: [
+          {
+            name: '默认返回',
+            isDefault: true,
+            conditions: {
+              name: '',
+              scriptCode: '',
+              enabled: false
+            },
+            statusCode: 200,
+            headers: {
+              enabled: false,
+              defaultHeaders: [
+                { _id: new Types.ObjectId().toString(), key: 'Content-Type', value: 'application/json; charset=utf-8', type: 'string', description: '响应内容类型', required: true, select: true }
+              ],
+              customHeaders: []
+            },
+            dataType: 'json',
+            sseConfig: {
+              event: {
+                id: { enable: false, valueMode: 'increment' },
+                event: { enable: true, value: 'message' },
+                data: { mode: 'json', value: '' },
+                retry: { enable: false, value: 3000 }
+              },
+              interval: 100,
+              maxNum: 10
+            },
+            jsonConfig: {
+              mode: 'fixed',
+              fixedData: '',
+              randomSize: 0,
+              prompt: ''
+            },
+            textConfig: {
+              mode: 'fixed',
+              textType: 'text/plain',
+              fixedData: '',
+              randomSize: 0,
+              prompt: ''
+            },
+            imageConfig: {
+              mode: 'fixed',
+              imageConfig: 'png',
+              randomSize: 10,
+              randomWidth: 100,
+              randomHeight: 100,
+              fixedFilePath: ''
+            },
+            fileConfig: {
+              fileType: 'doc'
+            },
+            binaryConfig: {
+              filePath: ''
+            },
+            redirectConfig: {
+              statusCode: 302,
+              location: ''
+            }
+          }
+        ]
+      };
+      break;
 
-      case 'websocketMock':
-        doc.websocketMockItem = {
-          requestCondition: {
-            port: 4001,
-            path: '/ws',
-          },
-          config: {
-            delay: 0,
-            echoMode: false,
-          },
-          response: {
-            content: '',
-          },
-        };
-        break;
+    case 'websocketMock':
+      doc.websocketMockItem = {
+        requestCondition: {
+          port: 4001,
+          path: '/ws',
+        },
+        config: {
+          delay: 0,
+          echoMode: false,
+        },
+        response: {
+          content: '',
+        },
+      };
+      break;
 
-      default:
-        // 默认情况（包括 markdown 等其他类型），只保留基础信息
-        break;
+    default:
+      // 默认情况（包括 markdown 等其他类型），只保留基础信息
+      break;
     }
     
     const result = await this.docModel.create(doc);
@@ -306,46 +306,46 @@ export class DocService {
     };
     
     switch (type) {
-      case 'folder':
-        return baseReturn;
+    case 'folder':
+      return baseReturn;
         
-      case 'http':
-        return {
-          ...baseReturn,
-          method: result.item?.method || 'GET',
-          url: result.item?.url?.path || '',
-          customMockUrl: result.mockInfo?.path || '',
-        };
+    case 'http':
+      return {
+        ...baseReturn,
+        method: result.item?.method || 'GET',
+        url: result.item?.url?.path || '',
+        customMockUrl: result.mockInfo?.path || '',
+      };
         
-      case 'websocket':
-        return {
-          ...baseReturn,
-          protocol: result.websocketItem?.item?.protocol || 'ws',
-          url: {
-            path: result.websocketItem?.item?.url?.path || '',
-            prefix: result.websocketItem?.item?.url?.prefix || '',
-          },
-        };
+    case 'websocket':
+      return {
+        ...baseReturn,
+        protocol: result.websocketItem?.item?.protocol || 'ws',
+        url: {
+          path: result.websocketItem?.item?.url?.path || '',
+          prefix: result.websocketItem?.item?.url?.prefix || '',
+        },
+      };
         
-      case 'httpMock':
-        return {
-          ...baseReturn,
-          method: result.httpMockItem?.requestCondition?.method?.[0] || 'ALL',  
-          url: result.httpMockItem?.requestCondition?.url || '',
-          port: result.httpMockItem?.requestCondition?.port || 4000,
-          state: 'stopped',
-        };
+    case 'httpMock':
+      return {
+        ...baseReturn,
+        method: result.httpMockItem?.requestCondition?.method?.[0] || 'ALL',  
+        url: result.httpMockItem?.requestCondition?.url || '',
+        port: result.httpMockItem?.requestCondition?.port || 4000,
+        state: 'stopped',
+      };
 
-      case 'websocketMock':
-        return {
-          ...baseReturn,
-          path: result.websocketMockItem?.requestCondition?.path || '',
-          port: result.websocketMockItem?.requestCondition?.port || 4001,
-          state: 'stopped',
-        };
+    case 'websocketMock':
+      return {
+        ...baseReturn,
+        path: result.websocketMockItem?.requestCondition?.path || '',
+        port: result.websocketMockItem?.requestCondition?.port || 4001,
+        state: 'stopped',
+      };
 
-      default:
-        return baseReturn;
+    default:
+      return baseReturn;
     }
   }
   /**
@@ -914,6 +914,7 @@ export class DocService {
         ...baseData,
         method: val.item.method,
         url: val.item.url ? val.item.url.path : '',
+        description: (val.info.description || '').slice(0, 120),
         customMockUrl: val.mockInfo?.path || '',
         isManaged: Boolean(val.syncMeta?.managed),
         isArchived: Boolean(val.syncMeta?.archived),
@@ -1044,17 +1045,17 @@ export class DocService {
     }
     const [rows, total] = await Promise.all([
       this.docModel.find(filter, {
-        "item.url": 1,
-        "item.method": 1,
-        "websocketItem.item.url": 1,
-        "websocketItem.item.protocol": 1,
-        "httpMockItem.requestCondition.url": 1,
-        "httpMockItem.requestCondition.method": 1,
-        "websocketMockItem.requestCondition.path": 1,
-        "info.name": 1,
-        "info.type": 1,
-        "info.deletePerson": 1,
-        "updatedAt": 1,
+        'item.url': 1,
+        'item.method': 1,
+        'websocketItem.item.url': 1,
+        'websocketItem.item.protocol': 1,
+        'httpMockItem.requestCondition.url': 1,
+        'httpMockItem.requestCondition.method': 1,
+        'websocketMockItem.requestCondition.path': 1,
+        'info.name': 1,
+        'info.type': 1,
+        'info.deletePerson': 1,
+        'updatedAt': 1,
         pid: 1,
         isFolder: 1,
       })

@@ -8,8 +8,19 @@
           <span v-if="doc.syncMeta?.deprecated" class="deprecated-pill">{{ t('已废弃') }}</span>
         </div>
         <div v-if="doc.info.description" class="doc-desc">
-          <span class="scanned-desc-tag">{{ t('扫描描述') }}</span>
-          <span class="scanned-desc-text">{{ doc.info.description }}</span>
+          <span class="scanned-desc-tag">{{ isEnglishCodeDescription ? t('英文名称') : t('扫描描述') }}</span>
+          <span class="scanned-desc-text" :class="{ mono: isEnglishCodeDescription }">{{ doc.info.description }}</span>
+          <el-button
+            v-if="isEnglishCodeDescription"
+            link
+            type="primary"
+            size="small"
+            class="copy-mock-btn"
+            @click="handleCopyText(doc.info.description)"
+          >
+            <Copy :size="12" class="mr-1" />
+            {{ t('复制') }}
+          </el-button>
         </div>
         <div class="doc-meta-row">
           <span v-if="doc.syncMeta?.tagName" class="meta-item">
@@ -392,6 +403,13 @@ const projectWorkbenchStore = useProjectWorkbench();
 
 const effectiveBaseUrl = computed(() => {
   return environmentStore.activeEnvironment?.baseUrl?.trim() || props.doc.item.url.prefix || '';
+});
+
+// 判断扫描副标题是否为纯英文接口名/场景码（如 EBANK_ACCOUNT_BALANCE）
+const isEnglishCodeDescription = computed(() => {
+  const desc = (props.doc.info.description || '').trim();
+  if (!desc || desc.includes('\n')) return false;
+  return /^[A-Za-z0-9_./:-]+$/.test(desc);
 });
 
 const serverMockUrl = computed(() => {

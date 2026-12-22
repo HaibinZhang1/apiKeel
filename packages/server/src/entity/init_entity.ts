@@ -7,6 +7,7 @@ import { ClientMenu } from './security/client_menu.js';
 import { Attachment } from './attachment/attachment.js';
 import { Group } from './security/group.js';
 import { Project } from './project/project.js';
+import { Doc } from './doc/doc.js';
 
 export const DEFAULT_GROUP_NAME = '默认团队';
 
@@ -1604,6 +1605,51 @@ export async function initDefaultGroupAndMigrateProjects(
     await groupModel.updateOne(
       { _id: defaultGroupId },
       { $set: { members: Array.from(defaultGroupMemberMap.values()) } }
+    );
+  }
+}
+
+const HAS_CHINESE_TITLE_REGEX = /[\u4e00-\u9fff]/;
+
+/**
+ * 幂等迁移存量自动同步接口：若标题为英文场景码且扫描描述为中文名称，自动互换为主显示中文名称
+ */
+export async function migrateSyncedDocChineseTitles(
+  docModel: ReturnModelType<typeof Doc>
+) {
+  const managedDocs = await docModel.find(
+    {
+      isEnabled: true,
+      isFolder: false,
+      'syncMeta.managed': true,
+    },
+    {
+      'info.name': 1,
+      'info.description': 1,
+    }
+  ).lean();
+
+  for (const doc of managedDocs) {
+    const rawName = (doc.info?.name || '').trim();
+    const rawDesc = (doc.info?.description || '').trim();
+    if (!rawName || !rawDesc) continue;
+    if (HAS_CHINESE_TITLE_REGEX.test(rawName) || !HAS_CHINESE_TITLE_REGEX.test(rawDesc)) {
+      continue;
+    }
+    const descLines = rawDesc.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+    if (descLines.length === 0) continue;
+    const nextName = descLines[0].length > 100 ? descLines[0].slice(0, 100) : descLines[0];
+    const nextDesc = [rawName, ...descLines.slice(1)].filter(Boolean).join('\n');
+    await docModel.updateOne(
+      { _id: doc._id },
+      {
+        $set: {
+          'info.name': nextName,
+          'info.description': nextDesc,
+          'syncMeta.lastSyncedSummary': nextName,
+          'syncMeta.lastSyncedDescription': nextDesc,
+        },
+      }
     );
   }
 }

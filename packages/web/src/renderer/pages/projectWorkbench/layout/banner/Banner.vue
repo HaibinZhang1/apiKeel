@@ -44,7 +44,12 @@
                   class="file-icon" :style="{ color: req.iconColor }">{{ req.name }}</span>
               </template>
               <div v-if="editNode?._id !== scope.data._id" class="node-label-wrap">
-                <SEmphasize class="node-top" :title="scope.data.name" :value="scope.data.name" :keyword="filterString">
+                <SEmphasize
+                  class="node-top"
+                  :title="scope.data.description ? `${scope.data.name} (${scope.data.description})` : scope.data.name"
+                  :value="scope.data.name"
+                  :keyword="filterString"
+                >
                 </SEmphasize>
                 <SEmphasize v-show="showMoreNodeInfo" class="node-bottom" :title="scope.data.url"
                   :value="scope.data.url" :keyword="filterString"></SEmphasize>
@@ -84,7 +89,12 @@
                 <!-- <span>ck</span> -->
               </span>
               <div v-if="editNode?._id !== scope.data._id" class="node-label-wrap">
-                <SEmphasize class="node-top" :title="scope.data.name" :value="scope.data.name" :keyword="filterString">
+                <SEmphasize
+                  class="node-top"
+                  :title="scope.data.description ? `${scope.data.name} (${scope.data.description})` : scope.data.name"
+                  :value="scope.data.name"
+                  :keyword="filterString"
+                >
                 </SEmphasize>
                 <SEmphasize v-show="showMoreNodeInfo" class="node-bottom" :title="scope.data.url"
                   :value="scope.data.url" :keyword="filterString"></SEmphasize>
@@ -835,17 +845,21 @@ const filterNode = (filterInfo: SearchData, data: Record<string, unknown>): bool
     return true;
   }
   const bannerData = data as ApidocBanner;
-  const matchedUrl = filterInfo.iptValue ? (
-    bannerData.type === 'http' 
-      ? bannerData.url?.match(filterInfo.iptValue)
+  const keyword = (filterInfo.iptValue || '').trim().toLowerCase();
+  const matchedUrl = keyword ? (
+    bannerData.type === 'http'
+      ? (bannerData.url || '').toLowerCase().includes(keyword)
       : bannerData.type === 'websocket'
-        ? bannerData.url.path?.match(filterInfo.iptValue)
+        ? (bannerData.url.path || '').toLowerCase().includes(keyword)
         : false
   ) : false;
-  const matchedDocName = filterInfo.iptValue ? bannerData.name.match(filterInfo.iptValue) : false;
+  const matchedDocName = keyword ? (bannerData.name || '').toLowerCase().includes(keyword) : false;
+  const matchedDescription = keyword && bannerData.type === 'http'
+    ? (bannerData.description || '').toLowerCase().includes(keyword)
+    : false;
   const matchedOthers = filterInfo.recentNumIds ? filterInfo.recentNumIds.find(v => v === bannerData._id) : false;
   showMoreNodeInfo.value = true;
-  return (!!matchedUrl || !!matchedDocName) || !!matchedOthers;
+  return (!!matchedUrl || !!matchedDocName || !!matchedDescription) || !!matchedOthers;
 }
 /*
 |--------------------------------------------------------------------------

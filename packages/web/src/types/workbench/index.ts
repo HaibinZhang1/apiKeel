@@ -19,6 +19,7 @@ export type ApidocBannerOfHttpNode = {
   maintainer: string;
   method: Method;
   url: string;
+  description?: string;
   readonly: boolean;
   isManaged?: boolean;
   isArchived?: boolean;

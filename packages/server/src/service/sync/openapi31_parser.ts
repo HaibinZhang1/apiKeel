@@ -1350,6 +1350,42 @@ export const fetchAndValidateOpenApi = async (options: {
 };
 
 // 解析 OpenAPI 3.1.0 文档并计算文档级 / 接口级去重哈希
+const HAS_CHINESE_REGEX = /[\u4e00-\u9fff]/;
+
+// 若 OpenAPI summary 为英文场景码而 description 为中文名称，自动互换使中文作为主标题
+export const resolveOperationTitleAndDescription = (
+  rawSummary: string,
+  rawDescription: string,
+  operationId: string,
+  operationKey: string
+): { summary: string; description: string } => {
+  const trimmedSummary = (rawSummary || '').trim();
+  const trimmedDesc = (rawDescription || '').trim();
+  const descLines = trimmedDesc
+    ? trimmedDesc.split(/\r?\n/).map(line => line.trim()).filter(Boolean)
+    : [];
+
+  if (!trimmedSummary && descLines.length > 0) {
+    return {
+      summary: descLines[0],
+      description: descLines.slice(1).join('\n'),
+    };
+  }
+
+  if (trimmedSummary && !HAS_CHINESE_REGEX.test(trimmedSummary) && HAS_CHINESE_REGEX.test(trimmedDesc) && descLines.length > 0) {
+    const restLines = descLines.slice(1);
+    return {
+      summary: descLines[0],
+      description: [trimmedSummary, ...restLines].filter(Boolean).join('\n'),
+    };
+  }
+
+  return {
+    summary: trimmedSummary || operationId || operationKey,
+    description: trimmedDesc,
+  };
+};
+
 export const parseOpenApi31Document = (
   rawDocument: PlainObject,
   options: {
@@ -1369,7 +1405,7 @@ export const parseOpenApi31Document = (
   const specWithoutServers: PlainObject = { ...rawDocument };
   delete specWithoutServers.servers;
   const docHashPayload = stableStringify({
-    parserVersion: 3,
+    parserVersion: 4,
     spec: specWithoutServers,
     effectiveBaseUrl: options.effectiveBaseUrl,
     excludePathPrefixes: normalizedPrefixes,
@@ -1407,12 +1443,14 @@ export const parseOpenApi31Document = (
       const tag = typeof firstTag === 'string' ? firstTag.trim() : defaultFolderName;
       tagSet.add(tag);
 
-      const summary = typeof op.summary === 'string' && op.summary.trim()
-        ? op.summary.trim()
-        : operationId
-          ? operationId
-          : operationKey;
-      const description = typeof op.description === 'string' ? op.description : '';
+      const rawSummary = typeof op.summary === 'string' ? op.summary : '';
+      const rawDescription = typeof op.description === 'string' ? op.description : '';
+      const { summary, description } = resolveOperationTitleAndDescription(
+        rawSummary,
+        rawDescription,
+        operationId,
+        operationKey
+      );
 
       // 解析 parameters（path / query / header），接口级参数覆盖同名路径级参数
       const paths: ParsedParamItem[] = [];
