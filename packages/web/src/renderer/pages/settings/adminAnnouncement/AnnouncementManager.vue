@@ -2,12 +2,18 @@
   <div class="admin-announcement">
     <div class="page-header">
       <div class="header-info">
-        <h3 class="page-title">{{ t('系统公告管理') }}</h3>
-        <p class="page-desc">{{ t('支持向全员或指定团队发布 Markdown 系统公告，支持定时发布、顶部横幅与强制弹窗确认') }}</p>
+        <h3 class="page-title">{{ isTeamScoped ? t('团队公告管理') : t('系统公告管理') }}</h3>
+        <p class="page-desc">
+          {{
+            isTeamScoped
+              ? t('仅向「{name}」成员发布 Markdown 团队公告，支持定时发布、顶部横幅与强制弹窗确认', { name: scopedGroupName || '' })
+              : t('支持向全员或指定团队发布 Markdown 系统公告，支持定时发布、顶部横幅与强制弹窗确认')
+          }}
+        </p>
       </div>
       <el-button type="primary" @click="handleOpenCreate">
         <Plus :size="15" class="mr-1" />
-        <span>{{ t('新建公告') }}</span>
+        <span>{{ isTeamScoped ? t('新建团队公告') : t('新建公告') }}</span>
       </el-button>
     </div>
 
@@ -26,6 +32,7 @@
       </el-select>
 
       <el-select
+        v-if="!isTeamScoped"
         v-model="filters.targetType"
         clearable
         :placeholder="t('全部范围')"
@@ -74,12 +81,18 @@
             <div v-if="row.summary" class="summary-line" :title="row.summary">
               {{ row.summary }}
             </div>
-            <div v-if="row.showBanner || row.forcePopup" class="strategy-tags">
+            <div v-if="row.showBanner || row.forcePopup || (row.attachments && row.attachments.length > 0)" class="strategy-tags">
               <el-tag v-if="row.showBanner" size="small" type="info" effect="plain">
                 {{ t('顶部横幅') }}
               </el-tag>
               <el-tag v-if="row.forcePopup" size="small" type="danger" effect="plain">
                 {{ t('强制弹窗确认') }}
+              </el-tag>
+              <el-tag v-if="row.attachments && row.attachments.length > 0" size="small" type="primary" effect="plain">
+                <span class="attachment-tag-inner">
+                  <Paperclip :size="11" />
+                  <span>{{ t('{count} 个附件', { count: row.attachments.length }) }}</span>
+                </span>
               </el-tag>
             </div>
           </div>
@@ -152,11 +165,11 @@
             <el-button link type="primary" size="small" @click="handlePreview(row)">
               {{ t('预览') }}
             </el-button>
-            <el-button link type="primary" size="small" @click="handleEdit(row)">
+            <el-button v-if="canOperateRow(row)" link type="primary" size="small" @click="handleEdit(row)">
               {{ t('编辑') }}
             </el-button>
             <el-button
-              v-if="row.status === 'draft' || row.status === 'scheduled'"
+              v-if="canOperateRow(row) && (row.status === 'draft' || row.status === 'scheduled')"
               link
               type="success"
               size="small"
@@ -165,7 +178,7 @@
               {{ t('立即发布') }}
             </el-button>
             <el-button
-              v-if="row.status === 'published' || row.status === 'scheduled'"
+              v-if="canOperateRow(row) && (row.status === 'published' || row.status === 'scheduled')"
               link
               type="warning"
               size="small"
@@ -176,7 +189,7 @@
             <el-button link type="primary" size="small" @click="handleCopy(row)">
               {{ t('复制') }}
             </el-button>
-            <el-button link type="danger" size="small" @click="handleDelete(row)">
+            <el-button v-if="canOperateRow(row)" link type="danger" size="small" @click="handleDelete(row)">
               {{ t('删除') }}
             </el-button>
           </div>
@@ -201,6 +214,8 @@
       :mode="editorMode"
       :announcement-id="editorAnnouncementId"
       :group-options="groupOptions"
+      :scoped-group-id="scopedGroupId"
+      :scoped-group-name="scopedGroupName"
       @saved="handleEditorSaved"
     />
 
@@ -214,7 +229,12 @@
     >
       <div class="preview-dialog-body">
         <el-skeleton v-if="previewLoading" :rows="6" animated />
-        <AnnouncementArticle v-else-if="previewDetail" :announcement="previewDetail" />
+        <AnnouncementArticle
+          v-else-if="previewDetail"
+          :announcement="previewDetail"
+          :download-scope="isTeamScoped ? 'team' : 'admin'"
+          :scoped-group-id="scopedGroupId"
+        />
       </div>
       <template #footer>
         <el-button @click="previewVisible = false">{{ t('关闭') }}</el-button>
@@ -224,19 +244,24 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import dayjs from 'dayjs';
 import { ElMessage } from 'element-plus';
-import { Plus, RefreshCw, Search } from 'lucide-vue-next';
+import { Paperclip, Plus, RefreshCw, Search } from 'lucide-vue-next';
 import { ClConfirm } from '@/components/ui/cleanDesign/clConfirm/ClConfirm2';
 import {
   deleteAdminAnnouncement,
+  deleteTeamAnnouncement,
   fetchAdminAnnouncementDetail,
   fetchAdminAnnouncementGroups,
   fetchAdminAnnouncementList,
+  fetchTeamAnnouncementDetail,
+  fetchTeamAnnouncementList,
   publishAdminAnnouncement,
+  publishTeamAnnouncement,
   revokeAdminAnnouncement,
+  revokeTeamAnnouncement,
 } from '@/api/announcement';
 import { useNotificationStore } from '@/store/notification/notificationStore';
 import AnnouncementArticle, {
@@ -249,6 +274,20 @@ import type {
   AnnouncementLevel,
   AnnouncementStatus,
 } from '@src/types/announcement/announcement';
+
+const props = withDefaults(defineProps<{
+  scopedGroupId?: string;
+  scopedGroupName?: string;
+}>(), {
+  scopedGroupId: '',
+  scopedGroupName: '',
+});
+
+const isTeamScoped = computed(() => Boolean(props.scopedGroupId));
+const canOperateRow = (row: AdminAnnouncementItem) => {
+  if (!isTeamScoped.value) return true;
+  return row.canManage !== false;
+};
 
 const { t } = useI18n();
 const notificationStore = useNotificationStore();
@@ -313,6 +352,12 @@ const getStatusLabel = (status: AnnouncementStatus) => {
 };
 
 const loadGroups = async () => {
+  if (isTeamScoped.value) {
+    groupOptions.value = props.scopedGroupId
+      ? [{ _id: props.scopedGroupId, groupName: props.scopedGroupName || props.scopedGroupId, description: '', memberCount: 0 }]
+      : [];
+    return;
+  }
   try {
     const res = await fetchAdminAnnouncementGroups();
     groupOptions.value = res.data || [];
@@ -324,13 +369,21 @@ const loadGroups = async () => {
 const loadList = async () => {
   loading.value = true;
   try {
-    const res = await fetchAdminAnnouncementList({
-      pageNum: pagination.pageNum,
-      pageSize: pagination.pageSize,
-      status: filters.status || undefined,
-      targetType: filters.targetType || undefined,
-      keyword: filters.keyword.trim() || undefined,
-    });
+    const res = isTeamScoped.value
+      ? await fetchTeamAnnouncementList({
+        groupId: props.scopedGroupId,
+        pageNum: pagination.pageNum,
+        pageSize: pagination.pageSize,
+        status: filters.status || undefined,
+        keyword: filters.keyword.trim() || undefined,
+      })
+      : await fetchAdminAnnouncementList({
+        pageNum: pagination.pageNum,
+        pageSize: pagination.pageSize,
+        status: filters.status || undefined,
+        targetType: filters.targetType || undefined,
+        keyword: filters.keyword.trim() || undefined,
+      });
     rows.value = res.data?.rows || [];
     pagination.total = res.data?.total || 0;
   } finally {
@@ -374,12 +427,16 @@ const handlePreview = async (row: AdminAnnouncementItem) => {
   previewLoading.value = true;
   previewDetail.value = null;
   try {
-    const res = await fetchAdminAnnouncementDetail(row._id);
+    const res = isTeamScoped.value
+      ? await fetchTeamAnnouncementDetail(row._id, props.scopedGroupId)
+      : await fetchAdminAnnouncementDetail(row._id);
     const data = res.data;
     previewDetail.value = {
+      _id: data._id,
       title: data.title,
       summary: data.summary,
       contentMd: data.contentMd || '',
+      attachments: data.attachments || [],
       level: data.level,
       targetType: data.targetType,
       targetGroupSnapshots: data.targetGroupSnapshots || [],
@@ -403,7 +460,11 @@ const handlePublishNow = async (row: AdminAnnouncementItem) => {
       cancelButtonText: t('取消'),
       type: 'warning',
     });
-    await publishAdminAnnouncement({ _id: row._id });
+    if (isTeamScoped.value) {
+      await publishTeamAnnouncement({ _id: row._id });
+    } else {
+      await publishAdminAnnouncement({ _id: row._id });
+    }
     ElMessage.success(t('公告已发布推送'));
     await Promise.all([loadList(), notificationStore.fetchSummary()]);
   } catch {
@@ -422,7 +483,11 @@ const handleRevoke = async (row: AdminAnnouncementItem) => {
       cancelButtonText: t('取消'),
       type: 'warning',
     });
-    await revokeAdminAnnouncement(row._id);
+    if (isTeamScoped.value) {
+      await revokeTeamAnnouncement(row._id);
+    } else {
+      await revokeAdminAnnouncement(row._id);
+    }
     ElMessage.success(t('公告已撤回'));
     await Promise.all([loadList(), notificationStore.fetchSummary()]);
   } catch {
@@ -439,7 +504,11 @@ const handleDelete = async (row: AdminAnnouncementItem) => {
       cancelButtonText: t('取消'),
       type: 'warning',
     });
-    await deleteAdminAnnouncement(row._id);
+    if (isTeamScoped.value) {
+      await deleteTeamAnnouncement(row._id);
+    } else {
+      await deleteAdminAnnouncement(row._id);
+    }
     ElMessage.success(t('公告已删除'));
     await Promise.all([loadList(), notificationStore.fetchSummary()]);
   } catch {
@@ -450,6 +519,16 @@ const handleDelete = async (row: AdminAnnouncementItem) => {
 const handleEditorSaved = () => {
   void Promise.all([loadList(), notificationStore.fetchSummary()]);
 };
+
+watch(
+  () => props.scopedGroupId,
+  (nextId, prevId) => {
+    if (nextId && nextId !== prevId) {
+      pagination.pageNum = 1;
+      void Promise.all([loadGroups(), loadList()]);
+    }
+  }
+);
 
 onMounted(() => {
   void Promise.all([loadGroups(), loadList()]);
@@ -532,8 +611,15 @@ onMounted(() => {
       .strategy-tags {
         display: flex;
         align-items: center;
+        flex-wrap: wrap;
         gap: 6px;
         margin-top: 2px;
+
+        .attachment-tag-inner {
+          display: inline-flex;
+          align-items: center;
+          gap: 3px;
+        }
       }
     }
 

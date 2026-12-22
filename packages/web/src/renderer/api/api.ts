@@ -126,20 +126,31 @@ axiosInstance.interceptors.response.use(
     if (clientKey) {
       sessionStorage.setItem('apikeel/x-client-key', clientKey)
     }
-    const contentType = headers['content-type'];
+    const contentType = String(headers['content-type'] || '');
     const contentDisposition = headers['content-disposition'];
-    let fileName = contentDisposition ? contentDisposition.match(/filename=(.*)/) : '';
-    if (fileName) {
-      fileName = decodeURIComponent(fileName[1]);
+    let fileName = '';
+    if (contentDisposition) {
+      const utf8Match = contentDisposition.match(/filename\*=UTF-8''([^;]+)/i);
+      const plainMatch = contentDisposition.match(/filename="?([^";]+)"?/i);
+      const rawFileName = utf8Match?.[1] || plainMatch?.[1] || '';
+      if (rawFileName) {
+        try {
+          fileName = decodeURIComponent(rawFileName.trim());
+        } catch {
+          fileName = rawFileName.trim();
+        }
+      }
     }
     if (contentType.includes('application/json')) { //常规格式数据
       let code = null;
-      if (res.data.constructor.name === 'Blob') {
-        let jsonData = await res.data.text();
-        jsonData = JSON.parse(jsonData);
+      let errorMsg = '';
+      if (res.data instanceof Blob) {
+        const jsonData = JSON.parse(await res.data.text());
         code = jsonData.code;
+        errorMsg = jsonData.msg || '';
       } else {
         code = res.data.code; //自定义请求状态码
+        errorMsg = res.data.msg || '';
       }
       // 如果没有 code 字段（如外部 API），直接返回数据
       if (code === undefined || code === null) {
@@ -207,20 +218,20 @@ axiosInstance.interceptors.response.use(
           }
           return Promise.reject(new Error(i18n.global.t('登录已过期')));
         case 4200: //代理错误
-          return Promise.reject(new Error(res.data.msg));
+          return Promise.reject(new Error(errorMsg));
         case 4002: //暂无权限（项目无权限或签名异常，不清除当前登录态）
-          message.warning(i18n.global.t(res.data.msg || '暂无权限'));
-          return Promise.reject(new Error(i18n.global.t(res.data.msg || '暂无权限')));
+          message.warning(i18n.global.t(errorMsg || '暂无权限'));
+          return Promise.reject(new Error(i18n.global.t(errorMsg || '暂无权限')));
         case 4004: //暂无当前接口权限
-          message.warning(i18n.global.t(res.data.msg || '暂无当前接口权限'));
-          return Promise.reject(new Error(i18n.global.t(res.data.msg || '暂无当前接口权限')));
+          message.warning(i18n.global.t(errorMsg || '暂无当前接口权限'));
+          return Promise.reject(new Error(i18n.global.t(errorMsg || '暂无当前接口权限')));
         default:
-          ElMessageBox.confirm(i18n.global.t(res.data.msg ? res.data.msg : '操作失败'), i18n.global.t('提示'), {
+          ElMessageBox.confirm(i18n.global.t(errorMsg ? errorMsg : '操作失败'), i18n.global.t('提示'), {
             confirmButtonText: i18n.global.t('确定/ApiErrorDialog'),
             showCancelButton: false,
             type: 'warning',
           });
-          return Promise.reject(new Error(i18n.global.t(res.data.msg)));
+          return Promise.reject(new Error(i18n.global.t(errorMsg || '操作失败')));
       }
       return result;
     }

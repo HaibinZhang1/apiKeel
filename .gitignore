@@ -29,6 +29,7 @@ test-results/
 
 # Local runtime files
 run/
+packages/server/uploads/
 .tsbuildinfo
 .tsbuildinfo.*
 

@@ -44,6 +44,7 @@
               v-if="group.myPermission"
               class="role-badge"
               :class="`role-badge--${group.myPermission}`"
+              :title="group.myPermission === 'admin' ? t('团队管理员') : (group.myPermission === 'readAndWrite' ? t('可编辑') : t('只读'))"
             >{{ formatRoleShort(group.myPermission) }}</span>
             <span class="count-pill">{{ group.totalModuleCount }}</span>
           </span>
@@ -96,8 +97,8 @@
             <el-tag v-else-if="currentSelectedGroup && !isViewingMyGroup && !isSystemAdmin" size="small" type="success" effect="plain">
               {{ t('跨团队只读浏览') }}
             </el-tag>
-            <el-tag v-else-if="currentSelectedGroup && !isViewingMyGroup && isSystemAdmin" size="small" type="warning" effect="plain">
-              {{ t('管理员全局视角') }}
+            <el-tag v-else-if="currentSelectedGroup && !isViewingMyGroup && isSystemAdmin" size="small" type="danger" effect="plain">
+              {{ t('系统管理员全局视角') }}
             </el-tag>
           </div>
           <div v-if="currentContextSubtitle" class="team-context-bar__desc">

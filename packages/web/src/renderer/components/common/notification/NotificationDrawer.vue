@@ -113,10 +113,20 @@
             <p v-if="item.summary" class="card-summary">{{ item.summary }}</p>
 
             <div class="card-footer">
-              <span class="scope-text">
-                <Users :size="12" />
-                <span>{{ formatTargetScope(item) }}</span>
-              </span>
+              <div class="footer-meta-left">
+                <span class="scope-text">
+                  <Users :size="12" />
+                  <span>{{ formatTargetScope(item) }}</span>
+                </span>
+                <span
+                  v-if="item.attachments && item.attachments.length > 0"
+                  class="attachment-pill"
+                  :title="t('{count} 个附件', { count: item.attachments.length })"
+                >
+                  <Paperclip :size="11" />
+                  <span>{{ item.attachments.length }}</span>
+                </span>
+              </div>
               <span class="time-text">{{ formatTime(item.publishedAt) }}</span>
             </div>
           </div>
@@ -134,19 +144,47 @@
           </div>
         </div>
       </div>
+
+      <div class="panel-footer">
+        <button
+          type="button"
+          class="history-entry-btn"
+          data-testid="notification-view-history-btn"
+          @click="handleOpenHistory"
+        >
+          <span class="history-entry-left">
+            <History :size="14" />
+            <span>{{ t('查看公告历史') }}</span>
+          </span>
+          <ArrowRight :size="14" class="history-entry-arrow" />
+        </button>
+      </div>
     </div>
   </el-drawer>
 </template>
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
+import { useRouter } from 'vue-router';
 import dayjs from 'dayjs';
 import { ElMessage } from 'element-plus';
-import { Bell, BellOff, CheckCheck, Megaphone, RefreshCw, Users, X } from 'lucide-vue-next';
+import {
+  ArrowRight,
+  Bell,
+  BellOff,
+  CheckCheck,
+  History,
+  Megaphone,
+  Paperclip,
+  RefreshCw,
+  Users,
+  X,
+} from 'lucide-vue-next';
 import { useNotificationStore } from '@/store/notification/notificationStore';
 import type { AnnouncementLevel, UserAnnouncementItem } from '@src/types/announcement/announcement';
 
 const { t } = useI18n();
+const router = useRouter();
 const notificationStore = useNotificationStore();
 
 const getLevelTagType = (level: AnnouncementLevel) => {
@@ -200,6 +238,11 @@ const handleOpenDetail = (item: UserAnnouncementItem) => {
 
 const handleLoadMore = () => {
   void notificationStore.fetchAnnouncements({ reset: false });
+};
+
+const handleOpenHistory = () => {
+  notificationStore.closePanel();
+  void router.push('/announcements');
 };
 </script>
 
@@ -447,6 +490,14 @@ const handleLoadMore = () => {
     color: var(--text-tertiary);
     gap: 8px;
 
+    .footer-meta-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      flex: 1;
+    }
+
     .scope-text {
       display: inline-flex;
       align-items: center;
@@ -455,6 +506,19 @@ const handleLoadMore = () => {
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
+    }
+
+    .attachment-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 1px 6px;
+      border-radius: 10px;
+      font-size: 11px;
+      color: var(--el-color-primary);
+      background: var(--el-color-primary-light-9);
+      border: 1px solid var(--el-color-primary-light-7);
+      flex-shrink: 0;
     }
 
     .time-text {
@@ -467,6 +531,50 @@ const handleLoadMore = () => {
   display: flex;
   justify-content: center;
   padding: 6px 0 12px;
+}
+
+.panel-footer {
+  padding: 12px 16px;
+  border-top: 1px solid var(--el-border-color-lighter);
+  background: var(--el-fill-color-blank);
+  flex-shrink: 0;
+
+  .history-entry-btn {
+    width: 100%;
+    height: 36px;
+    padding: 0 14px;
+    border-radius: 8px;
+    border: 1px solid var(--el-border-color);
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    transition: border-color 0.15s, color 0.15s, background-color 0.15s;
+
+    &:hover {
+      border-color: var(--el-color-primary);
+      color: var(--el-color-primary);
+      background: var(--el-color-primary-light-9);
+
+      .history-entry-arrow {
+        transform: translateX(2px);
+      }
+    }
+
+    .history-entry-left {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .history-entry-arrow {
+      transition: transform 0.15s ease;
+    }
+  }
 }
 
 .flex-shrink-0 {

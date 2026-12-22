@@ -28,7 +28,7 @@ const INITIAL_USER = [
       ADMIN_ROLE_ID,
       '5ede0ba06f76185204584700',
     ],
-    roleNames: ['管理员'],
+    roleNames: ['系统管理员'],
     salt: '3219317',
     serverRoutes: [] as User['serverRoutes'],
     starProjects: [] as User['starProjects'],
@@ -243,6 +243,91 @@ const INITIAL_SERVER_ROUTES = [
     name: '获取团队归属模块列表',
     path: '/api/group/projects',
   },
+  {
+    _id: '6f1e85a991093c38a013ca03',
+    groupName: '团队管理',
+    method: 'post',
+    name: '团队管理员新建成员账号',
+    path: '/api/group/member/create_user',
+  },
+  {
+    _id: '6f1e85a991093c38a013ca04',
+    groupName: '团队管理',
+    method: 'post',
+    name: '团队管理员批量导入成员',
+    path: '/api/group/member/import_users',
+  },
+  {
+    _id: '6f1e85a991093c38a013ca05',
+    groupName: '团队管理',
+    method: 'put',
+    name: '团队管理员受限重置成员密码',
+    path: '/api/group/member/reset_password',
+  },
+  // 团队管理员公告管理
+  {
+    _id: '6f1e85a991093c38a013ca06',
+    groupName: '团队管理-公告',
+    method: 'get',
+    name: '获取团队公告列表',
+    path: '/api/group/announcement/list',
+  },
+  {
+    _id: '6f1e85a991093c38a013ca07',
+    groupName: '团队管理-公告',
+    method: 'get',
+    name: '获取团队公告详情',
+    path: '/api/group/announcement/detail',
+  },
+  {
+    _id: '6f1e85a991093c38a013ca08',
+    groupName: '团队管理-公告',
+    method: 'post',
+    name: '团队管理员新建团队公告',
+    path: '/api/group/announcement/create',
+  },
+  {
+    _id: '6f1e85a991093c38a013ca09',
+    groupName: '团队管理-公告',
+    method: 'put',
+    name: '团队管理员更新团队公告',
+    path: '/api/group/announcement/update',
+  },
+  {
+    _id: '6f1e85a991093c38a013ca10',
+    groupName: '团队管理-公告',
+    method: 'post',
+    name: '团队管理员发布团队公告',
+    path: '/api/group/announcement/publish',
+  },
+  {
+    _id: '6f1e85a991093c38a013ca11',
+    groupName: '团队管理-公告',
+    method: 'post',
+    name: '团队管理员撤回团队公告',
+    path: '/api/group/announcement/revoke',
+  },
+  {
+    _id: '6f1e85a991093c38a013ca12',
+    groupName: '团队管理-公告',
+    method: 'delete',
+    name: '团队管理员删除团队公告',
+    path: '/api/group/announcement/delete',
+  },
+  {
+    _id: '6f1e85a991093c38a013ca13',
+    groupName: '团队管理-公告',
+    method: 'post',
+    name: '团队管理员上传团队公告附件',
+    path: '/api/group/announcement/attachment/upload',
+  },
+  {
+    _id: '6f1e85a991093c38a013ca14',
+    groupName: '团队管理-公告',
+    method: 'get',
+    name: '团队管理员下载团队公告附件',
+    path: '/api/group/announcement/attachment/download',
+  },
   // 系统公告管理（仅管理员）
   {
     _id: '6f1e85a991093c38a013c901',
@@ -300,6 +385,20 @@ const INITIAL_SERVER_ROUTES = [
     name: '管理员删除公告',
     path: '/api/admin/announcement/delete',
   },
+  {
+    _id: '6f1e85a991093c38a013c909',
+    groupName: '系统公告-管理',
+    method: 'post',
+    name: '管理员上传公告附件',
+    path: '/api/admin/announcement/attachment/upload',
+  },
+  {
+    _id: '6f1e85a991093c38a013c90a',
+    groupName: '系统公告-管理',
+    method: 'get',
+    name: '管理员下载公告附件',
+    path: '/api/admin/announcement/attachment/download',
+  },
   // 消息通知与公告接收（所有登录用户）
   {
     _id: '6f1e85a991093c38a013c911',
@@ -349,6 +448,13 @@ const INITIAL_SERVER_ROUTES = [
     method: 'post',
     name: '确认强制公告弹窗',
     path: '/api/notification/announcement/confirm_popup',
+  },
+  {
+    _id: '6f1e85a991093c38a013c918',
+    groupName: '消息通知中心',
+    method: 'get',
+    name: '下载可见公告附件',
+    path: '/api/notification/announcement/attachment/download',
   },
   //组相关
   {
@@ -1177,8 +1283,8 @@ const INITIAL_ROLE = [
     _id: ADMIN_ROLE_ID,
     clientBanner: ['5eddf6a821a5aa26cc316d28'],
     clientRoutes: ['5edd91c05fcdf3111671cbfa'],
-    remark: '拥有完整权限',
-    roleName: '管理员',
+    remark: '拥有整个 ApiKeel 系统的全局管理权限',
+    roleName: '系统管理员',
     serverRoutes: [
       '5edd91b15fcdf3111671cb76',
       '67bd4893d9884f97a42863fe',
@@ -1349,6 +1455,13 @@ export async function initUser(userModel: ReturnModelType<typeof User>) {
   const userInfo = await userModel.findOne();
   if (!userInfo) {
     await userModel.insertMany(INITIAL_USER);
+  } else {
+    // 幂等将存量系统管理员用户的 roleNames 标签「管理员」升级为「系统管理员」
+    await userModel.updateMany(
+      { roleIds: ADMIN_ROLE_ID, roleNames: '管理员' },
+      { $set: { 'roleNames.$[elem]': '系统管理员' } },
+      { arrayFilters: [{ elem: '管理员' }] }
+    );
   }
   return;
 }
@@ -1427,6 +1540,18 @@ export async function initRoles(roleModel: ReturnModelType<typeof Role>) {
     '6f1e85a991093c38a013c802',
     '6f1e85a991093c38a013ca01',
     '6f1e85a991093c38a013ca02',
+    '6f1e85a991093c38a013ca03',
+    '6f1e85a991093c38a013ca04',
+    '6f1e85a991093c38a013ca05',
+    '6f1e85a991093c38a013ca06',
+    '6f1e85a991093c38a013ca07',
+    '6f1e85a991093c38a013ca08',
+    '6f1e85a991093c38a013ca09',
+    '6f1e85a991093c38a013ca10',
+    '6f1e85a991093c38a013ca11',
+    '6f1e85a991093c38a013ca12',
+    '6f1e85a991093c38a013ca13',
+    '6f1e85a991093c38a013ca14',
     '6f1e85a991093c38a013c911',
     '6f1e85a991093c38a013c912',
     '6f1e85a991093c38a013c913',
@@ -1434,6 +1559,7 @@ export async function initRoles(roleModel: ReturnModelType<typeof Role>) {
     '6f1e85a991093c38a013c915',
     '6f1e85a991093c38a013c916',
     '6f1e85a991093c38a013c917',
+    '6f1e85a991093c38a013c918',
   ];
   const adminIncrementalRouteIds = [
     '6f1e85a991093c38a013c901',
@@ -1444,6 +1570,8 @@ export async function initRoles(roleModel: ReturnModelType<typeof Role>) {
     '6f1e85a991093c38a013c906',
     '6f1e85a991093c38a013c907',
     '6f1e85a991093c38a013c908',
+    '6f1e85a991093c38a013c909',
+    '6f1e85a991093c38a013c90a',
   ];
   await Promise.all([
     ...roleIds.map(roleId => roleModel.updateOne(
@@ -1453,6 +1581,11 @@ export async function initRoles(roleModel: ReturnModelType<typeof Role>) {
     roleModel.updateOne(
       { _id: ADMIN_ROLE_ID },
       { $addToSet: { serverRoutes: { $each: adminIncrementalRouteIds } } }
+    ),
+    // 平滑把内置系统管理员角色名从「管理员」升级为「系统管理员」，便于与团队管理员区分
+    roleModel.updateOne(
+      { _id: ADMIN_ROLE_ID, roleName: '管理员' },
+      { $set: { roleName: '系统管理员', remark: '拥有整个 ApiKeel 系统的全局管理权限' } }
     ),
   ]);
   return;

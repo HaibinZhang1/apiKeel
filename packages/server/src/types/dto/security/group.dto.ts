@@ -124,3 +124,60 @@ export class GetGroupProjectsDTO {
   @Rule(RuleType.string().required().error(new Error('团队ID不能为空')))
     groupId: string;
 }
+
+// 团队管理员新建普通账号并加入本团队 DTO
+export class CreateGroupMemberUserDTO {
+  @Rule(RuleType.string().required().error(new Error('团队ID不能为空')))
+    groupId: string;
+
+  @Rule(RuleType.string().trim().min(1).max(60).required().error(new Error('登录名称不能为空')))
+    loginName: string;
+
+  @Rule(
+    RuleType.string()
+      .valid('readOnly', 'readAndWrite', 'admin')
+      .default('readAndWrite')
+      .error(new Error('权限类型不合法，只允许readOnly、readAndWrite、admin'))
+  )
+    permission?: 'readOnly' | 'readAndWrite' | 'admin';
+}
+
+// 团队管理员批量导入本团队成员 DTO
+export class ImportGroupMemberUsersDTO {
+  @Rule(RuleType.string().required().error(new Error('团队ID不能为空')))
+    groupId: string;
+
+  @Rule(
+    RuleType.string()
+      .valid('readOnly', 'readAndWrite', 'admin')
+      .default('readAndWrite')
+      .error(new Error('默认权限不合法'))
+  )
+    defaultPermission?: 'readOnly' | 'readAndWrite' | 'admin';
+
+  @Rule(
+    RuleType.array()
+      .items(
+        RuleType.object().keys({
+          loginName: RuleType.string().required(),
+          permission: RuleType.string().allow('').optional(),
+        })
+      )
+      .min(1)
+      .required()
+      .error(new Error('导入列表不能为空'))
+  )
+    users: { loginName: string; permission?: string }[];
+}
+
+// 团队管理员受限重置本团队成员密码 DTO
+export class ResetGroupMemberPasswordDTO {
+  @Rule(RuleType.string().required().error(new Error('团队ID不能为空')))
+    groupId: string;
+
+  @Rule(RuleType.string().required().error(new Error('用户ID不能为空')))
+    userId: string;
+
+  @Rule(RuleType.string().min(6).max(100).required().error(new Error('新密码长度需在 6~100 位之间')))
+    password: string;
+}

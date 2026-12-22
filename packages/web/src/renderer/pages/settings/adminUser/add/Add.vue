@@ -28,7 +28,7 @@
         <el-select v-model="groupPermission" class="w-100">
           <el-option :label="t('只读（仅查看模块文档与临时调试）')" value="readOnly" />
           <el-option :label="t('可编辑（新建模块、维护调试用例与Mock）')" value="readAndWrite" />
-          <el-option :label="t('管理员（管理团队成员与模块配置）')" value="admin" />
+          <el-option :label="t('团队管理员（管理本团队成员、模块与团队公告）')" value="admin" />
         </el-select>
       </el-form-item>
     </el-form>
@@ -72,10 +72,19 @@ const rules = {
   loginName: [{ required: true, message: t('请输入') + t('登录名称'), trigger: 'blur' }]
 }
 
-const getRoleIdByName = (roleName: '普通用户' | '管理员') => roleEnum.value.find(role => role.roleName === roleName)?._id
+const ADMIN_ROLE_ID = '5edf71f2193c7d5fa0ec9b98'
+const USER_ROLE_ID = '5ede0ba06f76185204584700'
+
+const getSystemAdminRoleId = () =>
+  roleEnum.value.find(role => role._id === ADMIN_ROLE_ID)?.['_id']
+  || roleEnum.value.find(role => role.roleName === '系统管理员' || role.roleName === '管理员')?._id
+
+const getNormalUserRoleId = () =>
+  roleEnum.value.find(role => role._id === USER_ROLE_ID)?.['_id']
+  || roleEnum.value.find(role => role.roleName === '普通用户')?._id
 
 const initDefaultRoleIds = () => {
-  const userRoleId = getRoleIdByName('普通用户')
+  const userRoleId = getNormalUserRoleId()
   if (!userRoleId || roleIds.value.length > 0) {
     return
   }
@@ -83,8 +92,8 @@ const initDefaultRoleIds = () => {
 }
 
 const updateRoleIdsByAdmin = (checked: boolean) => {
-  const userRoleId = getRoleIdByName('普通用户')
-  const adminRoleId = getRoleIdByName('管理员')
+  const userRoleId = getNormalUserRoleId()
+  const adminRoleId = getSystemAdminRoleId()
   if (!userRoleId) return
   const roleIdSet = new Set(roleIds.value)
   roleIdSet.add(userRoleId)
@@ -98,7 +107,7 @@ const updateRoleIdsByAdmin = (checked: boolean) => {
 
 const isAdmin = computed({
   get: () => {
-    const adminRoleId = getRoleIdByName('管理员')
+    const adminRoleId = getSystemAdminRoleId()
     if (!adminRoleId) return false
     return roleIds.value.includes(adminRoleId)
   },

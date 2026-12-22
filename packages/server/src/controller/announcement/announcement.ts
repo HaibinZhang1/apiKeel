@@ -2,6 +2,8 @@ import {
   Body,
   Controller,
   Del,
+  Fields,
+  Files,
   Get,
   Inject,
   Post,
@@ -9,13 +11,20 @@ import {
   Query,
   UseGuard,
 } from '@midwayjs/core';
+import type { UploadFileInfo } from '@midwayjs/upload';
 import { AdminGuard } from '../../guard/admin.guard.js';
 import { AnnouncementService } from '../../service/announcement/announcement.service.js';
 import {
   AdminAnnouncementListDTO,
   AnnouncementIdDTO,
   CreateAnnouncementDTO,
+  DownloadAdminAttachmentDTO,
+  DownloadTeamAttachmentDTO,
+  DownloadTicketStreamDTO,
+  DownloadUserAttachmentDTO,
   PublishAnnouncementDTO,
+  TeamAnnouncementDetailDTO,
+  TeamAnnouncementListDTO,
   UpdateAnnouncementDTO,
   UserAnnouncementListDTO,
 } from '../../types/dto/announcement/announcement.dto.js';
@@ -23,7 +32,7 @@ import {
 @Controller('/api')
 export class AnnouncementController {
   @Inject()
-  announcementService: AnnouncementService;
+    announcementService: AnnouncementService;
 
   // ==================== 管理员接口 ====================
 
@@ -75,6 +84,84 @@ export class AnnouncementController {
     return this.announcementService.deleteAnnouncement(params._id);
   }
 
+  @Post('/admin/announcement/attachment/upload')
+  @UseGuard(AdminGuard)
+  async uploadAdminAttachment(
+    @Files() files?: UploadFileInfo<string>[],
+    @Fields() fields?: Record<string, string>,
+    @Query('fileName') queryFileName?: string
+  ) {
+    return this.announcementService.uploadAdminAttachment(files, fields, queryFileName);
+  }
+
+  @Get('/admin/announcement/attachment/download')
+  @UseGuard(AdminGuard)
+  async downloadAdminAttachment(@Query() params: DownloadAdminAttachmentDTO) {
+    return this.announcementService.downloadAdminAttachment(params.fileId, params.mode);
+  }
+
+  // ==================== 团队管理员公告接口（按所管团队严格隔离） ====================
+
+  @Get('/group/announcement/list')
+  async getTeamAnnouncementList(@Query() params: TeamAnnouncementListDTO) {
+    return this.announcementService.getTeamAnnouncementList(params);
+  }
+
+  @Get('/group/announcement/detail')
+  async getTeamAnnouncementDetail(@Query() params: TeamAnnouncementDetailDTO) {
+    return this.announcementService.getTeamAnnouncementDetail(params._id, params.groupId);
+  }
+
+  @Post('/group/announcement/create')
+  async createTeamAnnouncement(@Body() params: CreateAnnouncementDTO) {
+    return this.announcementService.createTeamAnnouncement(params);
+  }
+
+  @Put('/group/announcement/update')
+  async updateTeamAnnouncement(@Body() params: UpdateAnnouncementDTO) {
+    return this.announcementService.updateTeamAnnouncement(params);
+  }
+
+  @Post('/group/announcement/publish')
+  async publishTeamAnnouncement(@Body() params: PublishAnnouncementDTO) {
+    return this.announcementService.publishTeamAnnouncement(params);
+  }
+
+  @Post('/group/announcement/revoke')
+  async revokeTeamAnnouncement(@Body() params: AnnouncementIdDTO) {
+    return this.announcementService.revokeTeamAnnouncement(params._id);
+  }
+
+  @Del('/group/announcement/delete')
+  async deleteTeamAnnouncement(@Body() params: AnnouncementIdDTO) {
+    return this.announcementService.deleteTeamAnnouncement(params._id);
+  }
+
+  @Post('/group/announcement/attachment/upload')
+  async uploadTeamAttachment(
+    @Files() files?: UploadFileInfo<string>[],
+    @Fields() fields?: Record<string, string>,
+    @Query('groupId') queryGroupId?: string,
+    @Query('fileName') queryFileName?: string
+  ) {
+    return this.announcementService.uploadTeamAttachment(
+      files,
+      fields,
+      queryGroupId,
+      queryFileName
+    );
+  }
+
+  @Get('/group/announcement/attachment/download')
+  async downloadTeamAttachment(@Query() params: DownloadTeamAttachmentDTO) {
+    return this.announcementService.downloadTeamAttachment(
+      params.fileId,
+      params.announcementId,
+      params.groupId,
+      params.mode
+    );
+  }
+
   // ==================== 用户通知/公告接收接口 ====================
 
   @Get('/notification/summary')
@@ -110,5 +197,20 @@ export class AnnouncementController {
   @Post('/notification/announcement/confirm_popup')
   async confirmForcePopup(@Body() params: AnnouncementIdDTO) {
     return this.announcementService.confirmForcePopup(params._id);
+  }
+
+  @Get('/notification/announcement/attachment/download')
+  async downloadUserAttachment(@Query() params: DownloadUserAttachmentDTO) {
+    return this.announcementService.downloadUserAttachment(
+      params.announcementId,
+      params.fileId,
+      params.mode
+    );
+  }
+
+  // 通过单次短期凭证原生流式下载大文件（已在鉴权接口校验权限并签发 60s 凭证）
+  @Get('/announcement/attachment/stream')
+  async downloadAttachmentByTicket(@Query() params: DownloadTicketStreamDTO) {
+    await this.announcementService.downloadAttachmentByTicket(params.ticket);
   }
 }

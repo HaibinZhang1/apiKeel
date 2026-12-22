@@ -31,7 +31,7 @@
         <el-select v-model="defaultGroupPermission" class="w-100">
           <el-option :label="t('只读')" value="readOnly" />
           <el-option :label="t('可编辑')" value="readAndWrite" />
-          <el-option :label="t('管理员')" value="admin" />
+          <el-option :label="t('团队管理员')" value="admin" />
         </el-select>
       </el-form-item>
     </el-form>

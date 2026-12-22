@@ -44,6 +44,13 @@ export const useNotificationStore = defineStore('notification', () => {
   const loadingDetail = ref(false);
   const currentDetail = ref<UserAnnouncementDetail | null>(null);
   const confirmingPopup = ref(false);
+  const lastStateChange = ref<{
+    type: 'read' | 'read_all' | 'confirm';
+    id?: string;
+    readAt?: string;
+    popupConfirmedAt?: string;
+    ts: number;
+  } | null>(null);
 
   let pollTimer: ReturnType<typeof setInterval> | null = null;
   let listenersBound = false;
@@ -143,6 +150,7 @@ export const useNotificationStore = defineStore('notification', () => {
       if (banner) {
         banner.isRead = true;
       }
+      lastStateChange.value = { type: 'read', id, readAt, ts: Date.now() };
       if (wasUnread) {
         await fetchSummary();
       }
@@ -190,6 +198,7 @@ export const useNotificationStore = defineStore('notification', () => {
       ...item,
       isRead: true,
     }));
+    lastStateChange.value = { type: 'read_all', readAt: now, ts: Date.now() };
     await fetchSummary();
   };
 
@@ -227,6 +236,13 @@ export const useNotificationStore = defineStore('notification', () => {
           popupConfirmedAt,
         };
       }
+      lastStateChange.value = {
+        type: 'confirm',
+        id,
+        readAt,
+        popupConfirmedAt,
+        ts: Date.now(),
+      };
       await fetchSummary();
     } finally {
       confirmingPopup.value = false;
@@ -305,6 +321,7 @@ export const useNotificationStore = defineStore('notification', () => {
     announcementsPageNum.value = 1;
     detailDialogVisible.value = false;
     currentDetail.value = null;
+    lastStateChange.value = null;
     syncUnreadToTopBar();
   };
 
@@ -325,6 +342,7 @@ export const useNotificationStore = defineStore('notification', () => {
     loadingDetail,
     currentDetail,
     confirmingPopup,
+    lastStateChange,
     isOnlineLoggedIn,
     syncUnreadToTopBar,
     fetchSummary,

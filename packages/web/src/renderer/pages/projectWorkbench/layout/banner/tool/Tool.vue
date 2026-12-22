@@ -825,14 +825,14 @@ const getUserPermission = (project: ApidocProjectInfo): string => {
   const permissionMap: Record<string, string> = {
     'readAndWrite': t('读写'),
     'readOnly': t('只读'),
-    'admin': t('管理员'),
+    'admin': t('模块管理员'),
   };
   if (project.permission) {
     return permissionMap[project.permission] || '';
   }
   const userInfo = runtimeStore.userInfo;
   if (!userInfo?.id) return '';
-  if (project.owner?.id === userInfo.id) return t('管理员');
+  if (project.owner?.id === userInfo.id) return t('模块管理员');
   const member = (project.members || []).find(m => m.name === userInfo.loginName);
   if (!member?.permission) return '';
   return permissionMap[member.permission] || '';

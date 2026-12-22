@@ -188,6 +188,7 @@ export type UploadConfig = {
   dir: string;
   shareRange: ('project' | 'group' | 'user')[],// 项目分享范围
   fileSize: number,// 针对单个项目上传文件大小限制
+  announcementMaxFileSize?: number,// 公告单附件最大字节数
 }
 
 export type ReqLimit = {

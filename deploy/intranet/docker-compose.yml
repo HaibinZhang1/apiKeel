@@ -37,6 +37,9 @@ services:
       NODE_ENV: production
       TZ: ${TZ:-Asia/Shanghai}
       LOG_DIR: /app/logs
+      UPLOAD_DIR: /data/apikeel_upload
+      # 公告单附件大小上限（MB，磁盘存储位于容器 /data/apikeel_upload 持久化卷）
+      ANNOUNCEMENT_ATTACHMENT_MAX_SIZE_MB: ${ANNOUNCEMENT_ATTACHMENT_MAX_SIZE_MB:-200}
       # 独立传递账号密码，避免密码包含特殊字符导致连接串解析失败
       MONGODB_URI: "mongodb://mongo:27017/${MONGO_DATABASE:-apikeel}?authSource=admin"
       MONGODB_USER: ${MONGO_ROOT_USERNAME}

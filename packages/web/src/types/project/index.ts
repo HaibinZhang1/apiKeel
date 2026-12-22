@@ -596,6 +596,18 @@ export type ApidocGroupUser = {
    * 过期时间
    */
   expireAt?: string;
+  /**
+   * 是否系统管理员（由后端团队列表附带，用于前端明显区分身份）
+   */
+  isSystemAdmin?: boolean;
+  /**
+   * 当前操作者是否允许重置该成员密码
+   */
+  canResetPassword?: boolean;
+  /**
+   * 不可重置密码时的说明
+   */
+  resetPasswordDisabledReason?: string;
 }
 
 // 组信息

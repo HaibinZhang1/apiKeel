@@ -16,6 +16,7 @@ import { webSocketHistoryCache } from '@/cache/websocketNode/websocketHistoryCac
 import HomePage from "@/pages/home/Home.vue";
 import ProjectWorkbenchPage from "@/pages/projectWorkbench/ProjectWorkbench.vue";
 import SettingsPage from "@/pages/settings/Settings.vue";
+import AnnouncementHistoryPage from "@/pages/announcement/AnnouncementHistory.vue";
 import NotFoundPage from "@/pages/appWorkbench/404/404.vue";
 import LoginPage from "@/pages/login/Login.vue";
 
@@ -78,6 +79,11 @@ const routes: Array<RouteRecordRaw> = [
     component: SettingsPage,
   },
   {
+    path: "/announcements",
+    name: "AnnouncementHistory",
+    component: AnnouncementHistoryPage,
+  },
+  {
     path: "/:pathMatch(.*)*",
     name: "NotFound",
     component: NotFoundPage,
@@ -135,6 +141,11 @@ const routerConfig = {
       path: "/settings",
       name: "Settings",
       component: SettingsPage,
+    },
+    {
+      path: "/announcements",
+      name: "AnnouncementHistory",
+      component: AnnouncementHistoryPage,
     },
     {
       path: "/:pathMatch(.*)*",

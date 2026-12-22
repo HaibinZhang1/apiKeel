@@ -2,7 +2,7 @@ import { Catch, MidwayHttpError } from '@midwayjs/core';
 import { Context } from '@midwayjs/koa';
 import { ResponseWrapper } from '../types/response/common/common.js';
 import { MidwayValidationError } from '@midwayjs/validate';
-import { MultipartInvalidFilenameError } from '@midwayjs/upload';
+import { MultipartInvalidFileTypeError, MultipartInvalidFilenameError } from '@midwayjs/upload';
 import jwt from 'jsonwebtoken';
 
 @Catch(MidwayValidationError)
@@ -24,10 +24,16 @@ export class AllServerErrorFilter {
     if (err?.isCustomError) {
       return err;
     }
-    if (err instanceof MultipartInvalidFilenameError) {
+    if (err instanceof MultipartInvalidFilenameError || err instanceof MultipartInvalidFileTypeError) {
       return {
         code: 5000,
-        msg: '附件格式错误',
+        msg: '不支持的附件格式',
+      };
+    }
+    if ((err as { status?: number; type?: string })?.status === 413 || (err as { type?: string })?.type === 'entity.too.large') {
+      return {
+        code: 5000,
+        msg: '附件大小超出限制',
       };
     }
     if (err instanceof jwt.JsonWebTokenError) {

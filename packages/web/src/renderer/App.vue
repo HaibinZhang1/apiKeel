@@ -399,7 +399,7 @@ const initAppHeaderTabs = async () => {
     }
   );
   // 如果没有 activeTabId，跳转到主页
-  if (!activeTabId && router.currentRoute.value.path !== '/share') {
+  if (!activeTabId && !['/share', '/announcements'].includes(router.currentRoute.value.path)) {
     await router.push('/home');
   }
 };
@@ -473,7 +473,7 @@ const initBrowserEnv = async () => {
   }
   // 从缓存读取上次的路由状态
   const cachedActiveTabId = appWorkbenchCache.getAppWorkbenchHeaderActiveTab()
-  if (!cachedActiveTabId && !['/admin', '/share', '/login'].includes(currentPath)) {
+  if (!cachedActiveTabId && !['/admin', '/share', '/login', '/announcements'].includes(currentPath)) {
     await router.push('/home')
   }
   // 监听网络模式变化
@@ -525,6 +525,11 @@ const initAppHeader = () => {
           window.desktopAPI?.ipcManager.sendToMain(
             IPC_EVENTS.apikeel.contentToTopBar.activeTabUpdated,
             `settings-${runtimeStore.networkMode}`
+          )
+        } else if (newRoute.path === '/announcements') {
+          window.desktopAPI?.ipcManager.sendToMain(
+            IPC_EVENTS.apikeel.contentToTopBar.activeTabUpdated,
+            'announcements'
           )
         }
       },

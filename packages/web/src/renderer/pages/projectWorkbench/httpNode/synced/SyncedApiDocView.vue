@@ -73,7 +73,7 @@
       <div v-if="editingDescription" class="manual-desc-card is-editing">
         <div class="manual-desc-head">
           <span class="manual-desc-title">{{ t('接口补充说明') }}</span>
-          <span class="manual-desc-hint">{{ t('仅管理员可编辑') }}</span>
+          <span class="manual-desc-hint">{{ t('仅团队/模块管理员可编辑') }}</span>
         </div>
         <el-input
           v-model="descriptionDraft"
@@ -112,7 +112,7 @@
           <Pencil :size="12" class="mr-1" />
           {{ t('添加接口补充说明') }}
         </el-button>
-        <span class="manual-desc-hint">{{ t('仅管理员可编辑') }}</span>
+        <span class="manual-desc-hint">{{ t('仅团队/模块管理员可编辑') }}</span>
       </div>
     </div>
 

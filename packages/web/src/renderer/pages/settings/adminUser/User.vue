@@ -23,21 +23,27 @@
         </template>
       </el-table-column>
       <el-table-column :label="t('登录次数')" align="center" prop="loginTimes"></el-table-column>
-      <el-table-column :label="t('角色信息')" align="center" width="160px">
+      <el-table-column :label="t('系统角色')" align="center" width="170px">
         <template #default="scope">
-          <el-tag v-for="(item, index) in scope.row.roleNames" :key="index" class="mr-1 mb-1">{{ item }}</el-tag>
+          <el-tag
+            v-for="(item, index) in scope.row.roleNames"
+            :key="index"
+            :type="item === '管理员' || item === '系统管理员' ? 'danger' : 'info'"
+            effect="light"
+            class="mr-1 mb-1"
+          >{{ item === '管理员' ? t('系统管理员') : item }}</el-tag>
         </template>
       </el-table-column>
-      <el-table-column :label="t('所属团队')" align="center" min-width="200px">
+      <el-table-column :label="t('所属团队')" align="center" min-width="220px">
         <template #default="scope">
           <div v-if="scope.row.groups && scope.row.groups.length > 0" class="d-flex a-center j-center flex-wrap" style="gap: 4px;">
             <el-tag
               v-for="g in scope.row.groups"
               :key="g.groupId"
               size="small"
-              type="info"
+              :type="g.permission === 'admin' ? 'primary' : 'info'"
               effect="plain"
-            >{{ g.groupName }}</el-tag>
+            >{{ g.permission === 'admin' ? `${g.groupName} (${t('团队管理员')})` : g.groupName }}</el-tag>
           </div>
           <span v-else class="gray-400">-</span>
         </template>

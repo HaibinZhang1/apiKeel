@@ -21,6 +21,23 @@ export class AnnouncementGroupSnapshot {
   public groupName: string;
 }
 
+export class AnnouncementAttachmentRef {
+  @prop({ required: true })
+  public fileId: string;
+
+  @prop({ required: true, maxlength: 255 })
+  public fileName: string;
+
+  @prop({ required: true })
+  public size: number;
+
+  @prop({ default: 'application/octet-stream' })
+  public mimeType: string;
+
+  @prop()
+  public uploadedAt?: Date;
+}
+
 @index({ isEnabled: 1, status: 1, publishedAt: -1 })
 @index({ isEnabled: 1, status: 1, scheduledAt: 1 })
 @modelOptions({
@@ -44,6 +61,12 @@ export class Announcement extends Timestamps {
    */
   @prop({ required: true, default: '' })
   public contentMd: string;
+
+  /**
+   * 公告附件列表
+   */
+  @prop({ type: () => [AnnouncementAttachmentRef], _id: false, default: [] })
+  public attachments: AnnouncementAttachmentRef[];
 
   /**
    * 推送范围：all 全员 / groups 指定团队

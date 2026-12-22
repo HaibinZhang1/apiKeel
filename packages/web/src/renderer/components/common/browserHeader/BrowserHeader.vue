@@ -3,7 +3,7 @@
     <div class="logo">
       <img :src="appSettingsStore.appLogo" :alt="appSettingsStore.appTitle" class="logo-img" width="24" height="24" draggable="false" @click="jumpToHome"/>
     </div>
-    <div class="home" :class="{ active: activeTabId === ''}" data-testid="header-home-btn" @click="jumpToHome">
+    <div class="home" :class="{ active: isHomeActive }" data-testid="header-home-btn" @click="jumpToHome">
       <Home class="menu-icon" :size="14" />
       <span>{{ t('主页面') }}</span>
     </div>
@@ -136,6 +136,9 @@ const language = ref<Language>('zh-cn')
 
  const filteredTabs = computed(() => {
    return tabs.value.filter(tab => tab.network === networkMode.value)      
+ })
+ const isHomeActive = computed(() => {
+   return activeTabId.value === '' && router.currentRoute.value.path === '/home'
  })
 const draggableTabs = computed({
   get: () => tabs.value.filter(tab => tab.network === networkMode.value),
@@ -395,7 +398,7 @@ watch(
       if (projectId && projectName) {
         switchToProject(projectId, projectName)
       }
-    } else if (newRoute.path === '/home') {
+    } else if (newRoute.path === '/home' || newRoute.path === '/announcements') {
       activeTabId.value = ''
       syncActiveTabToCache()
     } else if (newRoute.path === '/login') {
@@ -434,6 +437,9 @@ onMounted(() => {
   initTabs()
   if (runtimeStore.networkMode === 'online' && router.currentRoute.value.path === '/login') {
     activeTabId.value = 'login'
+    syncActiveTabToCache()
+  } else if (router.currentRoute.value.path === '/announcements') {
+    activeTabId.value = ''
     syncActiveTabToCache()
   }
   window.addEventListener('click', handleDocumentClick)

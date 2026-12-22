@@ -50,9 +50,9 @@
                 <span>{{ t("读写") }}</span>
                 <span class="gray-500">({{ t("新增和编辑文档") }})</span>
               </el-option>
-              <el-option :label="t('管理员')" value="admin">
-                <span>{{ t("管理员") }}</span>
-                <span class="gray-500">({{ t("添加新成员") }})</span>
+              <el-option :label="t('模块管理员')" value="admin">
+                <span>{{ t('模块管理员') }}</span>
+                <span class="gray-500">({{ t('管理模块配置与协作者') }})</span>
               </el-option>
             </el-select>
             <span v-else>/</span>

@@ -240,15 +240,30 @@
 - [POST] `/api/admin/announcement/publish` — 立即发布或定时发布指定公告 — body: `PublishAnnouncementDTO` (`_id, scheduledAt?`)
 - [POST] `/api/admin/announcement/revoke` — 撤回已发布或定时待发公告 — body: `AnnouncementIdDTO` (`_id`)
 - [DEL] `/api/admin/announcement/delete` — 软删除公告 — body: `AnnouncementIdDTO` (`_id`)
+- [POST] `/api/admin/announcement/attachment/upload` — 上传公告附件到磁盘目录 `UPLOAD_DIR/announcements/YYYY/MM/`（支持 `application/octet-stream` 流式直传 `?fileName=...` 或 multipart `file`，默认单文件最大 200MB，可通过 `ANNOUNCEMENT_ATTACHMENT_MAX_SIZE_MB` 配置）
+- [GET] `/api/admin/announcement/attachment/download` — 管理员下载公告附件（支持 `?mode=ticket` 签发 60s 原生流式下载凭证） — query: `DownloadAdminAttachmentDTO` (`fileId, mode?`)
+
+### 团队管理员公告管理（按所管团队隔离）
+- [GET] `/api/group/announcement/list` — 分页查询所属团队公告列表
+- [GET] `/api/group/announcement/detail` — 获取团队公告详情
+- [POST] `/api/group/announcement/create` — 新建团队公告（支持附件）
+- [PUT] `/api/group/announcement/update` — 更新团队公告
+- [POST] `/api/group/announcement/publish` — 发布/定时发布团队公告
+- [POST] `/api/group/announcement/revoke` — 撤回团队公告
+- [DEL] `/api/group/announcement/delete` — 软删除团队公告
+- [POST] `/api/group/announcement/attachment/upload` — 上传团队公告附件到磁盘（支持 `application/octet-stream` 流式直传 `?groupId=...&fileName=...` 或 multipart `file` + `groupId`）
+- [GET] `/api/group/announcement/attachment/download` — 下载团队公告附件（支持 `?mode=ticket`） — query: `DownloadTeamAttachmentDTO` (`fileId, announcementId?, groupId?, mode?`)
 
 ### 用户端消息中心与公告接收（需登录态）
 - [GET] `/api/notification/summary` — 获取未读聚合摘要、当前有效顶部横幅列表与待强制确认公告队列
-- [GET] `/api/notification/announcements` — 分页获取当前用户可见的已发布公告列表 — query: `UserAnnouncementListDTO` (`pageNum?, pageSize?, unreadOnly?`)
-- [GET] `/api/notification/announcement/detail` — 获取单条可见公告完整 Markdown 详情 — query: `AnnouncementIdDTO` (`_id`)
+- [GET] `/api/notification/announcements` — 分页获取当前用户可见的已发布公告历史列表 — query: `UserAnnouncementListDTO` (`pageNum?, pageSize?, unreadOnly?, readStatus?, level?, targetType?, hasAttachment?, keyword?`)
+- [GET] `/api/notification/announcement/detail` — 获取单条可见公告完整 Markdown 详情与附件列表 — query: `AnnouncementIdDTO` (`_id`)
 - [POST] `/api/notification/announcement/read` — 标记单条公告已读 — body: `AnnouncementIdDTO` (`_id`)
 - [POST] `/api/notification/announcement/read_all` — 一键标记全部可见公告已读（不跳过强制弹窗确认）
 - [POST] `/api/notification/announcement/dismiss_banner` — 关闭单条公告的顶部横幅展示 — body: `AnnouncementIdDTO` (`_id`)
 - [POST] `/api/notification/announcement/confirm_popup` — 确认强制公告弹窗（同步记为已读与已确认） — body: `AnnouncementIdDTO` (`_id`)
+- [GET] `/api/notification/announcement/attachment/download` — 下载当前用户可见历史/最新公告中的附件（支持 `?mode=ticket`） — query: `DownloadUserAttachmentDTO` (`announcementId, fileId, mode?`)
+- [GET] `/api/announcement/attachment/stream` — 凭 60s 短期下载凭证直出磁盘文件流（供浏览器原生下载大文件，不占页面内存） — query: `DownloadTicketStreamDTO` (`ticket`)
 
 > 注：
 > - 所有 `@ReqSign()` 的接口需要签名，`@ReqLimit()` 的接口有速率限制，文档中已在备注中标注。  

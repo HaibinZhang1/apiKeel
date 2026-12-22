@@ -13,6 +13,14 @@ export interface AnnouncementGroupSnapshot {
   groupName: string;
 }
 
+export interface AnnouncementAttachmentItem {
+  fileId: string;
+  fileName: string;
+  size: number;
+  mimeType: string;
+  uploadedAt?: string;
+}
+
 export interface AdminGroupOption {
   _id: string;
   groupName: string;
@@ -25,6 +33,7 @@ export interface AdminAnnouncementItem {
   title: string;
   summary: string;
   contentMd?: string;
+  attachments?: AnnouncementAttachmentItem[];
   targetType: AnnouncementTargetType;
   targetGroupIds: string[];
   targetGroupSnapshots: AnnouncementGroupSnapshot[];
@@ -43,6 +52,7 @@ export interface AdminAnnouncementItem {
   updatedAt?: string;
   readCount: number;
   confirmedCount: number;
+  canManage?: boolean;
 }
 
 export interface AdminAnnouncementListResponse {
@@ -56,6 +66,7 @@ export interface UserAnnouncementItem {
   _id: string;
   title: string;
   summary: string;
+  attachments?: AnnouncementAttachmentItem[];
   level: AnnouncementLevel;
   targetType: AnnouncementTargetType;
   targetGroupSnapshots: AnnouncementGroupSnapshot[];
@@ -84,6 +95,18 @@ export interface BannerAnnouncementItem {
   forcePopup: boolean;
   publishedAt?: string | null;
   isRead: boolean;
+  attachmentCount?: number;
+}
+
+export interface UserAnnouncementQueryParams {
+  pageNum?: number;
+  pageSize?: number;
+  unreadOnly?: boolean;
+  readStatus?: '' | 'all' | 'read' | 'unread';
+  level?: '' | AnnouncementLevel;
+  targetType?: '' | AnnouncementTargetType;
+  hasAttachment?: boolean;
+  keyword?: string;
 }
 
 export interface UserAnnouncementListResponse {
@@ -119,4 +142,5 @@ export interface SaveAnnouncementPayload {
   forcePopup: boolean;
   publishMode: AnnouncementPublishMode;
   scheduledAt?: string | null;
+  attachmentIds?: string[];
 }

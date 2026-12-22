@@ -42,9 +42,9 @@
               <span>{{ t("读写") }}</span>
               <span class="gray-500">({{ t("新增和编辑文档") }})</span>
             </el-option>
-            <el-option :label="t('管理员')" value="admin">
-              <span>{{ t("管理员") }}</span>
-              <span class="gray-500">({{ t("添加新成员") }})</span>
+            <el-option :label="t('团队管理员')" value="admin">
+              <span>{{ t('团队管理员') }}</span>
+              <span class="gray-500">({{ t('管理团队成员、模块与公告') }})</span>
             </el-option>
           </el-select>
         </template>

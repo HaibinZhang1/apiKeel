@@ -1,14 +1,42 @@
 import { request } from '@/api/api';
+import { isDesktop } from '@/helper';
 import type { CommonResponse } from '@src/types';
 import type {
   AdminAnnouncementItem,
   AdminAnnouncementListResponse,
   AdminGroupOption,
+  AnnouncementAttachmentItem,
   NotificationSummaryResponse,
   SaveAnnouncementPayload,
   UserAnnouncementDetail,
   UserAnnouncementListResponse,
+  UserAnnouncementQueryParams,
 } from '@src/types/announcement/announcement';
+
+export const ANNOUNCEMENT_ATTACHMENT_MAX_SIZE_BYTES = 200 * 1024 * 1024;
+export const ANNOUNCEMENT_ATTACHMENT_MAX_COUNT = 10;
+export const ANNOUNCEMENT_ATTACHMENT_ALLOWED_EXTENSIONS = [
+  '.pdf', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx',
+  '.wps', '.et', '.dps', '.odt', '.ods', '.odp', '.rtf',
+  '.txt', '.md', '.markdown', '.csv', '.json', '.yaml', '.yml',
+  '.xml', '.sql', '.log', '.properties', '.conf', '.ini', '.toml',
+  '.har', '.proto', '.graphql', '.wsdl',
+  '.zip', '.rar', '.7z', '.tar', '.gz', '.tgz', '.bz2', '.xz',
+  '.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp', '.ico',
+  '.mp4', '.mov', '.webm', '.mkv', '.mp3', '.wav',
+] as const;
+
+export const formatAttachmentFileSize = (bytes?: number): string => {
+  if (!bytes || bytes <= 0) return '0 B';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+};
+
+export const isAllowedAttachmentFileName = (fileName: string): boolean => {
+  const lower = fileName.trim().toLowerCase();
+  return ANNOUNCEMENT_ATTACHMENT_ALLOWED_EXTENSIONS.some(ext => lower.endsWith(ext));
+};
 
 // ==================== 用户端通知与公告接口 ====================
 
@@ -19,11 +47,7 @@ export const fetchNotificationSummary = () => {
   >('/api/notification/summary');
 };
 
-export const fetchUserAnnouncements = (params: {
-  pageNum?: number;
-  pageSize?: number;
-  unreadOnly?: boolean;
-}) => {
+export const fetchUserAnnouncements = (params: UserAnnouncementQueryParams) => {
   return request.get<
     CommonResponse<UserAnnouncementListResponse>,
     CommonResponse<UserAnnouncementListResponse>
@@ -127,4 +151,184 @@ export const deleteAdminAnnouncement = (_id: string) => {
     '/api/admin/announcement/delete',
     { data: { _id } }
   );
+};
+
+// ==================== 团队管理员公告接口（按所管团队隔离） ====================
+
+export const fetchTeamAnnouncementList = (params: {
+  groupId: string;
+  pageNum?: number;
+  pageSize?: number;
+  status?: string;
+  keyword?: string;
+}) => {
+  return request.get<
+    CommonResponse<AdminAnnouncementListResponse>,
+    CommonResponse<AdminAnnouncementListResponse>
+  >('/api/group/announcement/list', { params });
+};
+
+export const fetchTeamAnnouncementDetail = (_id: string, groupId?: string) => {
+  return request.get<
+    CommonResponse<AdminAnnouncementItem>,
+    CommonResponse<AdminAnnouncementItem>
+  >('/api/group/announcement/detail', { params: { _id, groupId } });
+};
+
+export const createTeamAnnouncement = (payload: SaveAnnouncementPayload) => {
+  return request.post<
+    CommonResponse<AdminAnnouncementItem>,
+    CommonResponse<AdminAnnouncementItem>
+  >('/api/group/announcement/create', payload);
+};
+
+export const updateTeamAnnouncement = (payload: SaveAnnouncementPayload & { _id: string }) => {
+  return request.put<
+    CommonResponse<AdminAnnouncementItem>,
+    CommonResponse<AdminAnnouncementItem>
+  >('/api/group/announcement/update', payload);
+};
+
+export const publishTeamAnnouncement = (payload: { _id: string; scheduledAt?: string | null }) => {
+  return request.post<
+    CommonResponse<AdminAnnouncementItem>,
+    CommonResponse<AdminAnnouncementItem>
+  >('/api/group/announcement/publish', payload);
+};
+
+export const revokeTeamAnnouncement = (_id: string) => {
+  return request.post<
+    CommonResponse<AdminAnnouncementItem>,
+    CommonResponse<AdminAnnouncementItem>
+  >('/api/group/announcement/revoke', { _id });
+};
+
+export const deleteTeamAnnouncement = (_id: string) => {
+  return request.delete<CommonResponse<null>, CommonResponse<null>>(
+    '/api/group/announcement/delete',
+    { data: { _id } }
+  );
+};
+
+// ==================== 公告附件上传与下载接口 ====================
+
+export const uploadAdminAnnouncementAttachment = (
+  file: File,
+  onProgress?: (percent: number) => void
+) => {
+  return request.post<
+    CommonResponse<AnnouncementAttachmentItem>,
+    CommonResponse<AnnouncementAttachmentItem>
+  >('/api/admin/announcement/attachment/upload', file, {
+    params: { fileName: file.name },
+    headers: { 'Content-Type': 'application/octet-stream' },
+    timeout: 0,
+    onUploadProgress: (progressEvent) => {
+      if (!onProgress) return;
+      const total = progressEvent.total || file.size || 0;
+      if (total > 0) {
+        onProgress(Math.min(100, Math.round((progressEvent.loaded / total) * 100)));
+      }
+    },
+  });
+};
+
+export const uploadTeamAnnouncementAttachment = (
+  file: File,
+  groupId: string,
+  onProgress?: (percent: number) => void
+) => {
+  return request.post<
+    CommonResponse<AnnouncementAttachmentItem>,
+    CommonResponse<AnnouncementAttachmentItem>
+  >('/api/group/announcement/attachment/upload', file, {
+    params: { groupId, fileName: file.name },
+    headers: { 'Content-Type': 'application/octet-stream' },
+    timeout: 0,
+    onUploadProgress: (progressEvent) => {
+      if (!onProgress) return;
+      const total = progressEvent.total || file.size || 0;
+      if (total > 0) {
+        onProgress(Math.min(100, Math.round((progressEvent.loaded / total) * 100)));
+      }
+    },
+  });
+};
+
+type DownloadAttachmentResponse = {
+  fileName?: string;
+  contentType?: string;
+  data: Blob;
+};
+
+type DownloadTicketResponse = {
+  ticket: string;
+  fileName: string;
+  size: number;
+};
+
+export const downloadAnnouncementAttachment = async (options: {
+  scope: 'user' | 'admin' | 'team';
+  fileId: string;
+  fileName: string;
+  announcementId?: string;
+  groupId?: string;
+}) => {
+  let url = '/api/notification/announcement/attachment/download';
+  const params: Record<string, string> = { fileId: options.fileId };
+
+  if (options.scope === 'admin') {
+    url = '/api/admin/announcement/attachment/download';
+  } else if (options.scope === 'team') {
+    url = '/api/group/announcement/attachment/download';
+    if (options.announcementId) {
+      params.announcementId = options.announcementId;
+    }
+    if (options.groupId) {
+      params.groupId = options.groupId;
+    }
+  } else if (options.announcementId) {
+    params.announcementId = options.announcementId;
+  }
+
+  // 浏览器环境通过鉴权换取 60s 短期凭证，交由浏览器原生流式下载，避免 >50MB 大文件占用页面内存
+  if (!isDesktop()) {
+    const ticketRes = await request.get<
+      CommonResponse<DownloadTicketResponse>,
+      CommonResponse<DownloadTicketResponse>
+    >(url, {
+      params: { ...params, mode: 'ticket' },
+    });
+    const ticket = ticketRes.data?.ticket;
+    if (!ticket) {
+      throw new Error('Failed to issue download ticket');
+    }
+    const baseUrl = String(request.defaults.baseURL || '').replace(/\/+$/, '');
+    const streamUrl = `${baseUrl}/api/announcement/attachment/stream?ticket=${encodeURIComponent(ticket)}`;
+    const downloadElement = document.createElement('a');
+    downloadElement.href = streamUrl;
+    downloadElement.download = options.fileName || ticketRes.data.fileName || 'attachment';
+    downloadElement.style.display = 'none';
+    document.body.appendChild(downloadElement);
+    downloadElement.click();
+    document.body.removeChild(downloadElement);
+    return;
+  }
+
+  const res = await request.get<DownloadAttachmentResponse, DownloadAttachmentResponse>(url, {
+    params,
+    responseType: 'blob',
+    timeout: 0,
+  });
+  const blob = res.data instanceof Blob ? res.data : new Blob([res.data]);
+  const blobUrl = URL.createObjectURL(blob);
+  const downloadElement = document.createElement('a');
+  downloadElement.href = blobUrl;
+  downloadElement.download = options.fileName || res.fileName || 'attachment';
+  document.body.appendChild(downloadElement);
+  downloadElement.click();
+  document.body.removeChild(downloadElement);
+  setTimeout(() => {
+    URL.revokeObjectURL(blobUrl);
+  }, 1000);
 };

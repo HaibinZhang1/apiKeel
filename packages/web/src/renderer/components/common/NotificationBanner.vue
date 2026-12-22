@@ -100,6 +100,13 @@ const announcementBannerNotification = computed<BannerNotification | null>(() =>
   const banner = banners[index];
   if (!banner) return null;
   const variant = banner.level === 'urgent' ? 'error' : banner.level === 'important' ? 'warning' : 'info';
+  const attachmentHint = banner.attachmentCount && banner.attachmentCount > 0
+    ? t('[{count} 个附件]', { count: banner.attachmentCount })
+    : '';
+  const extraParts = [
+    banner.summary ? `— ${banner.summary}` : '',
+    attachmentHint,
+  ].filter(Boolean);
   return {
     id: banner._id,
     type: 'announcement',
@@ -111,8 +118,8 @@ const announcementBannerNotification = computed<BannerNotification | null>(() =>
     },
     closeable: true,
     variant,
-    data: banner.summary ? {
-      extraMessage: `— ${banner.summary}`,
+    data: extraParts.length > 0 ? {
+      extraMessage: extraParts.join(' '),
     } : undefined,
   };
 });

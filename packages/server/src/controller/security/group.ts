@@ -9,6 +9,9 @@ import {
   UpdatePermissionDTO,
   RemoveGroupDTO,
   GetGroupProjectsDTO,
+  CreateGroupMemberUserDTO,
+  ImportGroupMemberUsersDTO,
+  ResetGroupMemberPasswordDTO,
 } from '../../types/dto/security/group.dto.js';
 import { GroupService } from '../../service/security/group.js';
 import { LoginTokenInfo } from '../../types/types.js';
@@ -80,5 +83,23 @@ export class GroupController {
       params.userId,
       params.permission
     );
+  }
+
+  // 团队管理员新建普通账号并加入当前团队
+  @Post('/group/member/create_user')
+  async createMemberUser(@Body() params: CreateGroupMemberUserDTO) {
+    return this.groupService.createMemberUser(params);
+  }
+
+  // 团队管理员 CSV 批量导入本团队成员（新建普通账号或关联已有账号）
+  @Post('/group/member/import_users')
+  async importMemberUsers(@Body() params: ImportGroupMemberUsersDTO) {
+    return this.groupService.importMemberUsers(params);
+  }
+
+  // 团队管理员重置仅归属本团队的普通成员密码
+  @Put('/group/member/reset_password')
+  async resetMemberPassword(@Body() params: ResetGroupMemberPasswordDTO) {
+    return this.groupService.resetMemberPassword(params);
   }
 }

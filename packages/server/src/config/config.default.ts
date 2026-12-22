@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import { MidwayConfig } from '@midwayjs/core';
 import { User } from '../entity/security/user.js';
 import { JwtSigningKey } from '../entity/security/jwt_signing_key.js';
@@ -29,6 +30,7 @@ import { ProjectSyncLog } from '../entity/project/project_sync_log.js';
 import { ServerMockLog } from '../entity/mock/server_mock_log.js';
 import { SystemConfig } from '../entity/security/system_config.js';
 import { Announcement } from '../entity/announcement/announcement.js';
+import { AnnouncementAttachment } from '../entity/announcement/announcement_attachment.js';
 import { AnnouncementRead } from '../entity/announcement/announcement_read.js';
 
 export default (): MidwayConfig => {
@@ -46,6 +48,22 @@ export default (): MidwayConfig => {
   const parsedSignTtl = rawSignTtl !== undefined && rawSignTtl.trim() !== '' ? Number(rawSignTtl) : NaN;
   // 配置为 0 或负数时取消签名时间差校验（适合内网客户端时钟不同步场景）
   const signTtlMs = Number.isFinite(parsedSignTtl) ? Math.max(0, parsedSignTtl) : 1000 * 60;
+
+  const rawAnnouncementMaxMb = process.env.ANNOUNCEMENT_ATTACHMENT_MAX_SIZE_MB;
+  const parsedAnnouncementMaxMb =
+    rawAnnouncementMaxMb !== undefined && rawAnnouncementMaxMb.trim() !== ''
+      ? Number(rawAnnouncementMaxMb)
+      : NaN;
+  const announcementMaxSizeMb =
+    Number.isFinite(parsedAnnouncementMaxMb) && parsedAnnouncementMaxMb > 0
+      ? Math.min(2048, Math.floor(parsedAnnouncementMaxMb))
+      : 200;
+  const defaultUploadDir =
+    process.env.UPLOAD_DIR && process.env.UPLOAD_DIR.trim()
+      ? resolve(process.env.UPLOAD_DIR.trim())
+      : process.env.NODE_ENV === 'production'
+        ? '/data/apikeel_upload'
+        : resolve(process.cwd(), 'uploads');
 
   return {
     keys: 'apikeel',
@@ -121,6 +139,7 @@ export default (): MidwayConfig => {
             ServerMockLog,
             SystemConfig,
             Announcement,
+            AnnouncementAttachment,
             AnnouncementRead,
           ],
         },
@@ -140,8 +159,9 @@ export default (): MidwayConfig => {
     },
     uploadConfig: {
       storageService: 'local',
-      dir: '/data/apikeel_upload',// 实际存储目录
+      dir: defaultUploadDir, // 实际磁盘存储根目录（生产默认 /data/apikeel_upload，本地开发默认 packages/server/uploads）
       fileSize: 1024 * 1024 * 5,
+      announcementMaxFileSize: announcementMaxSizeMb * 1024 * 1024, // 公告单附件最大字节数（默认 200MB）
       shareRange: ['project'], //用户自行部署时候，项目内上传附件，只要用户拥有项目访问权限，均可共享
     },
     apikeel: {
@@ -173,6 +193,7 @@ export default (): MidwayConfig => {
         '/api/project/verify_share_password',
         '/api/proxy/http',
         '/api/system/config',
+        '/api/announcement/attachment/stream',
       ],
     },
     security: {
@@ -194,9 +215,17 @@ export default (): MidwayConfig => {
       max: 100,
     },
     upload: {
-      fileSize: '20mb',
-      whitelist: ['.xlsx', '.jpg', '.png', '.jpeg', '.txt'],
-
+      fileSize: `${announcementMaxSizeMb + 10}mb`,
+      whitelist: [
+        '.pdf', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx',
+        '.wps', '.et', '.dps', '.odt', '.ods', '.odp', '.rtf',
+        '.txt', '.md', '.markdown', '.csv', '.json', '.yaml', '.yml',
+        '.xml', '.sql', '.log', '.properties', '.conf', '.ini', '.toml',
+        '.har', '.proto', '.graphql', '.wsdl',
+        '.zip', '.rar', '.7z', '.tar', '.gz', '.tgz', '.bz2', '.xz',
+        '.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp', '.ico',
+        '.mp4', '.mov', '.webm', '.mkv', '.mp3', '.wav',
+      ],
     },
     cors: {
       origin(app: koa.Context) {

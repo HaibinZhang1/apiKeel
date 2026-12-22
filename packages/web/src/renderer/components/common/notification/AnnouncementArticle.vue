@@ -35,16 +35,62 @@
     <div class="article-content">
       <MarkdownPreview :source="announcement.contentMd || ''" :empty-text="t('暂无公告正文')" />
     </div>
+
+    <div v-if="attachments.length > 0" class="article-attachments">
+      <div class="attachments-header">
+        <Paperclip :size="14" class="attachments-icon" />
+        <span class="attachments-title">{{ t('公告附件') }}</span>
+        <span class="attachments-count">({{ attachments.length }})</span>
+      </div>
+      <div class="attachments-list">
+        <div
+          v-for="file in attachments"
+          :key="file.fileId"
+          class="attachment-row"
+        >
+          <div class="attachment-info">
+            <component :is="getFileIcon(file.fileName)" :size="16" class="file-icon" />
+            <span class="file-name" :title="file.fileName">{{ file.fileName }}</span>
+            <span class="file-size">{{ formatAttachmentFileSize(file.size) }}</span>
+          </div>
+          <el-button
+            link
+            type="primary"
+            size="small"
+            :loading="downloadingFileIds.includes(file.fileId)"
+            @click="handleDownload(file)"
+          >
+            <Download :size="13" class="mr-1" />
+            <span>{{ t('下载') }}</span>
+          </el-button>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import dayjs from 'dayjs';
-import { Clock, User, Users } from 'lucide-vue-next';
+import {
+  Clock,
+  Download,
+  FileArchive,
+  FileImage,
+  FileSpreadsheet,
+  FileText,
+  Paperclip,
+  User,
+  Users,
+} from 'lucide-vue-next';
 import MarkdownPreview from '@/components/common/markdown/MarkdownPreview.vue';
+import {
+  downloadAnnouncementAttachment,
+  formatAttachmentFileSize,
+} from '@/api/announcement';
 import type {
+  AnnouncementAttachmentItem,
   AnnouncementGroupSnapshot,
   AnnouncementLevel,
   AnnouncementOperator,
@@ -52,9 +98,11 @@ import type {
 } from '@src/types/announcement/announcement';
 
 export interface AnnouncementArticleData {
+  _id?: string;
   title: string;
   summary?: string;
   contentMd?: string;
+  attachments?: AnnouncementAttachmentItem[];
   level: AnnouncementLevel;
   targetType: AnnouncementTargetType;
   targetGroupSnapshots?: AnnouncementGroupSnapshot[];
@@ -63,11 +111,45 @@ export interface AnnouncementArticleData {
   publisher?: AnnouncementOperator;
 }
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   announcement: AnnouncementArticleData;
-}>();
+  downloadScope?: 'user' | 'admin' | 'team';
+  scopedGroupId?: string;
+}>(), {
+  downloadScope: 'user',
+  scopedGroupId: '',
+});
 
 const { t } = useI18n();
+const downloadingFileIds = ref<string[]>([]);
+
+const attachments = computed(() => props.announcement.attachments || []);
+
+const getFileIcon = (fileName: string) => {
+  const lower = fileName.toLowerCase();
+  if (/\.(png|jpe?g|gif|webp|bmp|ico)$/.test(lower)) return FileImage;
+  if (/\.(xlsx?|csv|ods|et)$/.test(lower)) return FileSpreadsheet;
+  if (/\.(zip|rar|7z|tar|gz|tgz|bz2|xz)$/.test(lower)) return FileArchive;
+  return FileText;
+};
+
+const handleDownload = async (file: AnnouncementAttachmentItem) => {
+  if (downloadingFileIds.value.includes(file.fileId)) return;
+  downloadingFileIds.value = [...downloadingFileIds.value, file.fileId];
+  try {
+    await downloadAnnouncementAttachment({
+      scope: props.downloadScope,
+      fileId: file.fileId,
+      fileName: file.fileName,
+      announcementId: props.announcement._id,
+      groupId: props.scopedGroupId || undefined,
+    });
+  } catch {
+    // 交由全局拦截器提示
+  } finally {
+    downloadingFileIds.value = downloadingFileIds.value.filter(id => id !== file.fileId);
+  }
+};
 
 const levelTagType = computed(() => {
   if (props.announcement.level === 'urgent') return 'danger';
@@ -166,6 +248,84 @@ const groupNamesText = computed(() => {
 
   .article-content {
     padding: 4px 2px;
+  }
+
+  .article-attachments {
+    margin-top: 4px;
+    padding: 12px 14px;
+    border-radius: 8px;
+    border: 1px solid var(--el-border-color-lighter);
+    background: var(--el-fill-color-lighter);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+
+    .attachments-header {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-primary);
+
+      .attachments-icon {
+        color: var(--el-color-primary);
+      }
+
+      .attachments-count {
+        font-weight: 400;
+        color: var(--text-secondary);
+      }
+    }
+
+    .attachments-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .attachment-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 8px 10px;
+      border-radius: 6px;
+      background: var(--bg-primary);
+      border: 1px solid var(--el-border-color-extra-light);
+      transition: border-color 0.15s;
+
+      &:hover {
+        border-color: var(--el-color-primary-light-5);
+      }
+
+      .attachment-info {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+        flex: 1;
+
+        .file-icon {
+          color: var(--el-color-primary);
+          flex-shrink: 0;
+        }
+
+        .file-name {
+          font-size: 13px;
+          color: var(--text-primary);
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
+
+        .file-size {
+          font-size: 12px;
+          color: var(--text-tertiary);
+          flex-shrink: 0;
+        }
+      }
+    }
   }
 }
 </style>

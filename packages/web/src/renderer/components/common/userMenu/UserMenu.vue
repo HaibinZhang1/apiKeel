@@ -7,6 +7,15 @@
     @click.stop
     role="menu"
   >
+    <div v-if="runtimeStore.userInfo.loginName" class="user-menu-header">
+      <div class="user-menu-name">{{ runtimeStore.userInfo.loginName }}</div>
+      <span
+        class="user-role-pill"
+        :class="runtimeStore.userInfo.role === 'admin' ? 'is-system-admin' : 'is-normal-user'"
+      >
+        {{ runtimeStore.userInfo.role === 'admin' ? t('系统管理员') : t('普通用户') }}
+      </span>
+    </div>
     <div
       class="user-menu-item"
       data-test-id="user-menu-change-password-btn"
@@ -46,6 +55,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { LogOut, KeyRound } from 'lucide-vue-next'
 import type { AnchorRect } from '@src/types/common'
+import { useRuntime } from '@/store/runtime/runtimeStore'
 
 const props = withDefaults(defineProps<{
   visible: boolean
@@ -62,6 +72,7 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+const runtimeStore = useRuntime()
 
 const menuStyle = computed(() => {
   const rightDistance = window.innerWidth - props.position.x - props.position.width
@@ -100,6 +111,44 @@ const handleClose = () => {
   font-size: 13px;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
   backdrop-filter: blur(10px);
+}
+
+.user-menu-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 14px 10px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--border-gray-200, #ebeef5);
+}
+
+.user-menu-name {
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--text-primary);
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.user-role-pill {
+  font-size: 11px;
+  line-height: 18px;
+  padding: 0 6px;
+  border-radius: 10px;
+  flex-shrink: 0;
+}
+
+.user-role-pill.is-system-admin {
+  background: #fef0f0;
+  color: #f56c6c;
+}
+
+.user-role-pill.is-normal-user {
+  background: #f4f4f5;
+  color: #606266;
 }
 
 .user-menu-icon {
