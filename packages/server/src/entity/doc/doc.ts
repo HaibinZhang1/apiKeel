@@ -903,7 +903,39 @@ export class DocSyncMeta {
   public lastSyncedAt?: Date;
 }
 
+export type MockFolderRole = '' | 'root' | 'local';
+
+export class DocMockMeta {
+  /**
+   * 系统 Mock 容器角色：
+   * - 'root'：最外层置顶的公共 Mock 根目录
+   * - 'local'：挂在业务文件夹下的局部 Mock 子目录
+   */
+  @prop({ enum: ['', 'root', 'local'], default: '' })
+  public folderRole?: MockFolderRole;
+
+  /**
+   * 由接口文档直接创建的 Mock 关联的源接口 ID
+   */
+  @prop({ default: '' })
+  public sourceDocId?: string;
+
+  /**
+   * 关联源接口的 OpenAPI operationKey（供定时同步联动识别）
+   */
+  @prop({ default: '' })
+  public sourceOperationKey?: string;
+
+  /**
+   * 源接口原始业务文件夹层级快照（用于同步归档或回收站恢复兜底）
+   */
+  @prop({ type: () => [String], default: [] })
+  public sourceFolderPath?: string[];
+}
+
 @index({ projectId: 1, isEnabled: 1, 'syncMeta.managed': 1, 'syncMeta.operationKey': 1 })
+@index({ projectId: 1, isEnabled: 1, 'mockMeta.folderRole': 1 })
+@index({ projectId: 1, isEnabled: 1, 'mockMeta.sourceDocId': 1 })
 @modelOptions({
   schemaOptions: { timestamps: true, collection: 'doc' },
 })
@@ -978,6 +1010,11 @@ export class Doc extends Timestamps {
    */
   @prop({ type: () => DocSyncMeta, _id: false })
   public syncMeta?: DocSyncMeta;
+  /**
+   * Mock 容器与来源接口关联元数据
+   */
+  @prop({ type: () => DocMockMeta, _id: false })
+  public mockMeta?: DocMockMeta;
   /**
    * 三层报文加壳模式
    */

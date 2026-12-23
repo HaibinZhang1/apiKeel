@@ -50,7 +50,12 @@
             </template>
             <!-- 文件夹渲染 -->
             <template v-if="scope.data.type === 'folder'">
-              <i class="iconfont folder-icon iconweibiaoti-_huabanfuben"></i>
+              <FolderCode
+                v-if="scope.data.mockFolderRole === 'root' || scope.data.mockFolderRole === 'local'"
+                class="mock-folder-icon"
+                :size="15"
+              />
+              <i v-else class="iconfont folder-icon iconweibiaoti-_huabanfuben"></i>
               <div class="node-label-wrap">
                 <SEmphasize class="node-top" :title="scope.data.name" :value="scope.data.name" :keyword="searchValue" :background="true">
                 </SEmphasize>
@@ -92,7 +97,7 @@ import type { ApidocTab } from '@src/types/apidoc/tabs'
 import SResizeX from '@/components/common/resize/ClResizeX.vue'
 import SEmphasize from '@/components/common/emphasize/ClEmphasize.vue'
 import { TreeNodeOptions } from 'element-plus/es/components/tree/src/tree.type.mjs'
-import { Radio } from 'lucide-vue-next'
+import { FolderCode, Radio } from 'lucide-vue-next'
 import { useShareStore } from '../store/index'
 import { defaultRequestMethods } from '../common'
 import { useI18n } from 'vue-i18n'
@@ -270,6 +275,12 @@ watch(searchValue, (newValue) => {
       flex: 0 0 auto;
       width: 16px;
       height: 16px;
+      margin-right: 5px;
+    }
+
+    .mock-folder-icon {
+      color: var(--purple);
+      flex: 0 0 auto;
       margin-right: 5px;
     }
 

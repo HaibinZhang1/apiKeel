@@ -3,7 +3,7 @@
     :model-value="modelValue" 
     top="10vh" 
     width="650px" 
-    :title="t('新建接口')" 
+    :title="mockOnly ? t('新建 Mock') : t('新建接口')" 
     footer-class="add-file-dialog__footer"
     content-class="add-file-dialog__content"
     body-class="add-file-dialog__body"
@@ -11,13 +11,13 @@
     data-testid="add-file-dialog"
    >
     <el-form ref="form" :model="formData" :rules="formRules" @submit.prevent="handleAddFile">
-      <el-form-item :label="t('接口名称')" prop="name">
-        <el-input ref="nameInput" v-model="formData.name" :placeholder="t('请输入接口名称')" />
+      <el-form-item :label="mockOnly ? t('Mock 名称') : t('接口名称')" prop="name">
+        <el-input ref="nameInput" v-model="formData.name" :placeholder="mockOnly ? t('请输入 Mock 名称') : t('请输入接口名称')" />
       </el-form-item>
-      <el-form-item :label="t('接口类型')" prop="type">
+      <el-form-item :label="mockOnly ? t('Mock 类型') : t('接口类型')" prop="type">
         <el-radio-group v-model="formData.type">
-          <el-radio value="http">HTTP</el-radio>
-          <el-radio value="websocket">WebSocket</el-radio>
+          <el-radio v-if="!mockOnly" value="http">HTTP</el-radio>
+          <el-radio v-if="!mockOnly" value="websocket">WebSocket</el-radio>
           <el-radio value="httpMock">HTTP Mock</el-radio>
           <el-radio value="websocketMock">WebSocket Mock</el-radio>
         </el-radio-group>
@@ -90,6 +90,11 @@ const props = defineProps({
     type: String,
     default: '',
   },
+  // 仅允许新建 Mock 类型（在 Mock 目录树内触发时使用）
+  mockOnly: {
+    type: Boolean,
+    default: false,
+  },
 })
 const emits = defineEmits(['success']);
 const { t } = useI18n()
@@ -102,7 +107,7 @@ const form = ref<FormInstance>();
 const nameInput = ref<InstanceType<typeof ElInput>>();
 const route = useRoute()
 const formData = ref({
-  type: 'http',
+  type: props.mockOnly ? 'httpMock' : 'http',
   name: '',
   aiPrompt: ''
 })
@@ -135,6 +140,7 @@ const editorConfig = {
 let keydownHandler: ((e: KeyboardEvent) => void) | null = null;
 watch(modelValue, (newVal) => {
   if (newVal) {
+    formData.value.type = props.mockOnly ? 'httpMock' : 'http';
     keydownHandler = (e: KeyboardEvent) => {
       if (e.key === 'Enter' && !loading.value) {
         const target = e.target as HTMLElement;
@@ -443,10 +449,12 @@ const handleAddFile = () => {
       loading.value = false;
       return;
     } else if (isStandalone.value && formData.value.type === 'httpMock') {
+      const currentProjectId = route.query.id as string
+      const resolvedPid = await apiNodesCache.resolveTargetPidForNewMock(currentProjectId, props.pid)
       const mockNode = generateEmptyHttpMockNode(nanoid())
       mockNode.info.name = formData.value.name
-      mockNode.projectId = route.query.id as string
-      mockNode.pid = props.pid
+      mockNode.projectId = currentProjectId
+      mockNode.pid = resolvedPid
       mockNode.sort = Date.now()
       mockNode.isDeleted = false;
       mockNode.createdAt = new Date().toISOString()
@@ -468,7 +476,7 @@ const handleAddFile = () => {
         sort: mockNode.sort,
         name: mockNode.info.name,
         type: formData.value.type,
-        method: mockNode.requestCondition.method,
+        method: mockNode.requestCondition.method[0] || 'ALL',
         url: mockNode.requestCondition.url,
         port: mockNode.requestCondition.port,
         maintainer: mockNode.info.maintainer,
@@ -478,10 +486,12 @@ const handleAddFile = () => {
       loading.value = false;
       return;
     } else if (isStandalone.value && formData.value.type === 'websocketMock') {
+      const currentProjectId = route.query.id as string
+      const resolvedPid = await apiNodesCache.resolveTargetPidForNewMock(currentProjectId, props.pid)
       const wsMockNode = generateEmptyWebSocketMockNode(nanoid())
       wsMockNode.info.name = formData.value.name
-      wsMockNode.projectId = route.query.id as string
-      wsMockNode.pid = props.pid
+      wsMockNode.projectId = currentProjectId
+      wsMockNode.pid = resolvedPid
       wsMockNode.sort = Date.now()
       wsMockNode.isDeleted = false
       wsMockNode.createdAt = new Date().toISOString()
@@ -565,7 +575,7 @@ const handleOpenAiSettings = () => {
   router.push('/settings')
 }
 const handleClose = () => {
-  formData.value.type = 'http';
+  formData.value.type = props.mockOnly ? 'httpMock' : 'http';
   formData.value.name = '';
   formData.value.aiPrompt = '';
   form.value?.resetFields();

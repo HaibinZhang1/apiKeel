@@ -26,6 +26,18 @@ import { Project } from '../../entity/project/project.js';
 import { Types } from 'mongoose';
 import lodash from 'lodash';
 import { User } from '../../entity/security/user.js';
+import {
+  cleanupEmptyLocalMockFolders,
+  ensureRootMockFolder,
+  ensureSubfolderPath,
+  getFolderMockScope,
+  isDescendantOrSelf,
+  isMockContainerRole,
+  isMockDocType,
+  loadActiveProjectDocMap,
+  MOCK_FOLDER_NAME,
+  resolveTargetPidForNewMock,
+} from '../mock/mock_folder.helper.js';
 
 @Provide()
 export class DocService {
@@ -56,7 +68,10 @@ export class DocService {
     if (!docId || !Types.ObjectId.isValid(docId)) {
       return null;
     }
-    const targetDoc = await this.docModel.findOne({ _id: docId, projectId }, { info: 1, isFolder: 1, 'syncMeta.managed': 1 }).lean();
+    const targetDoc = await this.docModel.findOne(
+      { _id: docId, projectId },
+      { info: 1, isFolder: 1, 'syncMeta.managed': 1, 'mockMeta.folderRole': 1 }
+    ).lean();
     if (targetDoc?.syncMeta?.managed) {
       const targetKind = targetDoc.isFolder ? '目录' : '接口文档';
       throwError(4003, `自动同步${targetKind}为只读，不允许${actionLabel}`);
@@ -68,22 +83,31 @@ export class DocService {
    * 新增空白文档
    */
   async addEmptyDoc(params: AddEmptyDocDto) {
-    const { name, type, pid, projectId} = params;
+    const { name, type, pid, projectId } = params;
     const userInfo = this.ctx.tokenInfo;
     await this.commonControl.checkDocOperationPermissions(projectId);
-    if (pid) { //不允许在非folder类型文档下面插入文档
-      const parentDoc = await this.docModel.findOne({ _id: pid, projectId, isEnabled: true });
-      if (!parentDoc || parentDoc.info.type !== 'folder') {
+    const docMap = await loadActiveProjectDocMap(this.docModel, projectId);
+    if (pid) { // 不允许在非 folder 类型文档下面插入文档
+      const parentDoc = docMap.get(pid);
+      if (!parentDoc || parentDoc.info?.type !== 'folder') {
         throwError(4001, '操作不被允许，文件下面不允许嵌套文件夹')
       }
       if (parentDoc.syncMeta?.managed) {
         throwError(4003, '自动同步目录为只读，不允许在其中新建文档或子目录');
       }
     }
-    
+    const parentScope = getFolderMockScope(pid, docMap);
+    const isMockNode = isMockDocType(type);
+    if (!isMockNode && type !== 'folder' && parentScope.inMockScope) {
+      throwError(4001, 'Mock 目录内仅允许创建 Mock 规则或子文件夹');
+    }
+    const effectivePid = isMockNode
+      ? await resolveTargetPidForNewMock(this.docModel, projectId, pid, userInfo.loginName, docMap)
+      : (pid || '');
+
     // 基础文档信息
     const baseDoc = {
-      pid,
+      pid: effectivePid,
       projectId,
       isFolder: type === 'folder',
       sort: Date.now(),
@@ -307,7 +331,11 @@ export class DocService {
     
     switch (type) {
     case 'folder':
-      return baseReturn;
+      return {
+        ...baseReturn,
+        mockFolderRole: '',
+        isMockScope: parentScope.inMockScope,
+      };
         
     case 'http':
       return {
@@ -361,14 +389,34 @@ export class DocService {
     if (doc.isFolder && doc.syncMeta?.managed) {
       throwError(4003, '自动同步目录为只读，不允许复制');
     }
+    if (doc.isFolder && isMockContainerRole(doc.mockMeta?.folderRole)) {
+      throwError(4003, '系统 Mock 容器目录不允许复制');
+    }
+    const docMap = await loadActiveProjectDocMap(this.docModel, projectId);
+    const isMockNode = isMockDocType(doc.info?.type);
     let targetPid = doc.pid || '';
     if (doc.syncMeta?.managed) {
       targetPid = '';
     } else if (targetPid && Types.ObjectId.isValid(targetPid)) {
-      const parent = await this.docModel.findOne({ _id: targetPid, projectId, isEnabled: true }, { 'syncMeta.managed': 1 }).lean();
+      const parent = docMap.get(targetPid);
       if (parent?.syncMeta?.managed) {
         targetPid = '';
       }
+    }
+    let keepSourceBinding = true;
+    if (isMockNode) {
+      const targetScope = getFolderMockScope(targetPid, docMap);
+      if (!targetScope.inMockScope) {
+        const rootMock = await ensureRootMockFolder(
+          this.docModel,
+          projectId,
+          this.ctx.tokenInfo?.loginName || 'user'
+        );
+        targetPid = String(rootMock._id);
+        keepSourceBinding = false;
+      }
+    } else if (!doc.isFolder && getFolderMockScope(targetPid, docMap).inMockScope) {
+      targetPid = '';
     }
     const rawCopyName = `副本-${doc.info.name}`;
     const copyName = rawCopyName.length > 100 ? rawCopyName.slice(0, 100) : rawCopyName;
@@ -383,6 +431,16 @@ export class DocService {
       },
     };
     delete copyDoc.syncMeta;
+    if (copyDoc.mockMeta) {
+      if (isMockNode && keepSourceBinding) {
+        copyDoc.mockMeta = {
+          ...copyDoc.mockMeta,
+          folderRole: '',
+        };
+      } else {
+        delete copyDoc.mockMeta;
+      }
+    }
     if (copyDoc.info.type === 'http' && copyDoc.item?.method) {
       copyDoc.item.method = copyDoc.item.method.toUpperCase() as RequestMethod;
     }
@@ -434,7 +492,7 @@ export class DocService {
     };
   }
   /**
-   * 粘贴文档（禁止粘贴至自动同步目录；粘贴副本自动剥离同步元数据，变为手工接口）
+   * 粘贴文档（禁止粘贴至自动同步目录；遵循 Mock 目录与普通接口目录的严格隔离）
    */
   async pasteDocs(params: PasteDocsDto) {
     const { projectId, docs, mountedId = '', fromProjectId } = params;
@@ -443,12 +501,59 @@ export class DocService {
     await this.assertParentNotManagedFolder(projectId, mountedId);
     const docIds = docs.map(v => v._id);
     const matchedDocs = await this.docModel.find({ projectId: fromProjectId, _id: { $in: docIds } }).lean();
+    if (matchedDocs.length === 0) {
+      return [];
+    }
+
+    const [targetDocMap, sourceDocMap] = await Promise.all([
+      loadActiveProjectDocMap(this.docModel, projectId),
+      fromProjectId === projectId
+        ? Promise.resolve(null)
+        : loadActiveProjectDocMap(this.docModel, fromProjectId),
+    ]);
+    const fromDocMap = sourceDocMap || targetDocMap;
+    const matchedIdSet = new Set(matchedDocs.map(d => d._id.toString()));
+    const topLevelDocs = matchedDocs.filter(d => !matchedIdSet.has(d.pid || ''));
+
+    if (topLevelDocs.some(d => d.isFolder && isMockContainerRole(d.mockMeta?.folderRole))) {
+      throwError(4003, '系统 Mock 容器目录不允许复制粘贴');
+    }
+
+    const targetScope = getFolderMockScope(mountedId, targetDocMap);
+    const hasRegularFile = matchedDocs.some(d => !d.isFolder && !isMockDocType(d.info?.type));
+    const isTopLevelMockItem = (d: typeof matchedDocs[number]): boolean => {
+      if (!d.isFolder) {
+        return isMockDocType(d.info?.type);
+      }
+      return getFolderMockScope(d._id.toString(), fromDocMap).inMockScope;
+    };
+    const allTopLevelMockItems = topLevelDocs.every(isTopLevelMockItem);
+    const anyTopLevelMockItem = topLevelDocs.some(isTopLevelMockItem);
+
+    let effectiveMountedId = mountedId || '';
+    if (targetScope.inMockScope) {
+      if (hasRegularFile || !allTopLevelMockItems) {
+        throwError(4001, 'Mock 目录内仅允许粘贴 Mock 规则或 Mock 子目录');
+      }
+    } else if (anyTopLevelMockItem) {
+      if (!allTopLevelMockItems) {
+        throwError(4001, '不支持同时粘贴普通接口与 Mock 规则到同一目录');
+      }
+      effectiveMountedId = await resolveTargetPidForNewMock(
+        this.docModel,
+        projectId,
+        mountedId,
+        this.ctx.tokenInfo?.loginName || 'user',
+        targetDocMap
+      );
+    }
+
     const idMap: {
       newId: string;
       oldId: string;
       newPid: string;
     }[] = [];
-    //先重新绑定pid
+    // 先重新绑定 pid
     matchedDocs.forEach((docInfo) => {
       const newId = new Types.ObjectId().toString();
       const oldId = docInfo._id.toString();
@@ -462,23 +567,36 @@ export class DocService {
       };
       matchedDocs.forEach((docInfo2) => {
         const pid2 = docInfo2.pid;
-        if (pid2 === oldId) { //说明这个是子元素
+        if (pid2 === oldId) { // 说明这个是子元素
           docInfo2.pid = newId;
           mapInfo.newPid = newId;
         }
-      })
+      });
       const hasParent = matchedDocs.find((v) => v._id.toString() === docInfo.pid);
       if (!hasParent) {
-        docInfo.pid = mountedId;
-        mapInfo.newPid = mountedId;
+        docInfo.pid = effectiveMountedId;
+        mapInfo.newPid = effectiveMountedId;
       }
       idMap.push(mapInfo);
       docInfo._id = new Types.ObjectId(newId);
       docInfo.projectId = projectId;
       docInfo.sort = Date.now();
       delete docInfo.syncMeta;
-    })
+      // 若随普通业务文件夹整棵复制，保留其内部局部 Mock 容器标识；否则清理来源绑定
+      if (docInfo.isFolder && docInfo.mockMeta?.folderRole === 'local' && !targetScope.inMockScope && !allTopLevelMockItems) {
+        docInfo.mockMeta = {
+          folderRole: 'local',
+          sourceDocId: '',
+          sourceOperationKey: '',
+          sourceFolderPath: [],
+        };
+      } else {
+        delete docInfo.mockMeta;
+      }
+    });
     await this.docModel.insertMany(matchedDocs);
+    const docLen = await this.docModel.countDocuments({ projectId, isFolder: false, isEnabled: true });
+    await this.projectModel.findByIdAndUpdate({ _id: projectId }, { $set: { docNum: docLen } });
     return idMap;
   }
   /**
@@ -487,26 +605,75 @@ export class DocService {
   async changeDocPosition(params: ChangeDocPositionDto) {
     const { _id, pid, sort, projectId } = params;
     await this.commonControl.checkDocOperationPermissions(projectId);
-    await this.assertNotManagedNode(projectId, _id, '调整目录位置');
-    const updateDoc = { $set: {
-      pid: '',
-      sort: 0
-    }};
-    let parentDoc = null;
-    let isFolder = null;
-    updateDoc.$set.pid = pid;
-    updateDoc.$set.sort = sort;
-    if (pid) {
-      parentDoc = await this.docModel.findOne({ _id: pid, projectId, isEnabled: true });
-      isFolder = parentDoc?.isFolder;
-      if (parentDoc?.syncMeta?.managed) {
+    const targetDoc = await this.assertNotManagedNode(projectId, _id, '调整目录位置');
+    if (targetDoc?.isFolder && isMockContainerRole(targetDoc.mockMeta?.folderRole)) {
+      throwError(4003, '系统 Mock 容器目录不支持拖拽移动');
+    }
+
+    const docMap = await loadActiveProjectDocMap(this.docModel, projectId);
+    const activeTarget = docMap.get(_id);
+    const normalizedPid = pid || '';
+    if (normalizedPid) {
+      const parentDoc = docMap.get(normalizedPid);
+      if (!parentDoc || !parentDoc.isFolder) {
+        throwError(4001, '操作不被允许，pid对应的父元素不是文件夹');
+      }
+      if (parentDoc.syncMeta?.managed) {
         throwError(4003, '自动同步目录为只读，不允许向其中拖入节点');
       }
+      if (activeTarget?.isFolder && isDescendantOrSelf(normalizedPid, _id, docMap)) {
+        throwError(4001, '不能将目录移动到其自身或子目录下');
+      }
     }
-    if (parentDoc && !isFolder) {
-      throwError(4001, '操作不被允许，pid对应的父元素不是文件夹')
+
+    const sourceScope = getFolderMockScope(activeTarget?.pid, docMap);
+    const targetScope = getFolderMockScope(normalizedPid, docMap);
+
+    if (activeTarget) {
+      if (!activeTarget.isFolder && isMockDocType(activeTarget.info?.type)) {
+        if (!targetScope.inMockScope) {
+          throwError(4001, 'Mock 规则只能位于 Mock 目录内，不可移出到普通接口列表');
+        }
+      } else if (!activeTarget.isFolder) {
+        if (targetScope.inMockScope) {
+          throwError(4001, 'Mock 目录内不允许移入普通接口');
+        }
+      } else if (activeTarget.isFolder) {
+        if (sourceScope.inMockScope && !targetScope.inMockScope) {
+          throwError(4001, 'Mock 子目录不可移出到普通接口列表');
+        }
+        if (!sourceScope.inMockScope && targetScope.inMockScope) {
+          throwError(4001, '普通业务目录不可移入 Mock 目录');
+        }
+      }
     }
-    await this.docModel.findOneAndUpdate({ _id, projectId }, updateDoc);
+
+    const setFields: Record<string, unknown> = {
+      pid: normalizedPid,
+      sort,
+    };
+
+    const sourceContainerId = sourceScope.containerFolder ? String(sourceScope.containerFolder._id) : '';
+    const targetContainerId = targetScope.containerFolder ? String(targetScope.containerFolder._id) : '';
+
+    // 用户手动把 Mock 拖离其原局部 Mock 容器后，解除自动同步来源绑定，尊重手工整理
+    if (
+      activeTarget &&
+      !activeTarget.isFolder &&
+      isMockDocType(activeTarget.info?.type) &&
+      sourceContainerId &&
+      sourceContainerId !== targetContainerId
+    ) {
+      setFields['mockMeta.sourceDocId'] = '';
+      setFields['mockMeta.sourceOperationKey'] = '';
+    }
+
+    await this.docModel.findOneAndUpdate({ _id, projectId }, { $set: setFields });
+
+    // 若节点从局部 Mock 目录移出导致原局部 Mock 目录为空，自动清理空局部 Mock 目录
+    if (sourceScope.role === 'local' && sourceContainerId && sourceContainerId !== targetContainerId) {
+      await cleanupEmptyLocalMockFolders(this.docModel, projectId, [sourceContainerId]);
+    }
     return;
   }
   /**
@@ -515,7 +682,10 @@ export class DocService {
   async changeDocBaseInfo(params: ChangeDocBaseInfoDto) {
     const { _id, name, projectId } = params;
     await this.commonControl.checkDocOperationPermissions(projectId);
-    await this.assertNotManagedNode(projectId, _id, '重命名');
+    const targetDoc = await this.assertNotManagedNode(projectId, _id, '重命名');
+    if (targetDoc?.isFolder && isMockContainerRole(targetDoc.mockMeta?.folderRole)) {
+      throwError(4003, '系统 Mock 容器目录不支持重命名');
+    }
     await this.docModel.findOneAndUpdate({ _id, projectId }, { $set: { 'info.name': name }});
     return { _id };
   }
@@ -590,6 +760,22 @@ export class DocService {
     const { docInfo } = params;
     await this.commonControl.checkDocOperationPermissions(docInfo.projectId);
     await this.assertParentNotManagedFolder(docInfo.projectId, docInfo.pid);
+    const docMap = await loadActiveProjectDocMap(this.docModel, docInfo.projectId);
+    const docType = docInfo.info?.type;
+    const isMockNode = isMockDocType(docType);
+    const parentScope = getFolderMockScope(docInfo.pid, docMap);
+    if (!isMockNode && !docInfo.isFolder && parentScope.inMockScope) {
+      throwError(4001, 'Mock 目录内不允许保存普通接口');
+    }
+    if (isMockNode) {
+      docInfo.pid = await resolveTargetPidForNewMock(
+        this.docModel,
+        docInfo.projectId,
+        docInfo.pid,
+        this.ctx.tokenInfo?.loginName || 'user',
+        docMap
+      );
+    }
     const _id = new Types.ObjectId().toString();
     docInfo._id = _id;
     delete (docInfo as Record<string, any>).syncMeta;
@@ -758,6 +944,7 @@ export class DocService {
 
     const idList = Array.isArray(ids) ? ids : (typeof ids === 'string' ? [ids] : []);
     const validIds = idList.filter((id): id is string => typeof id === 'string' && Types.ObjectId.isValid(id));
+    const candidateLocalMockIds = new Set<string>();
     if (validIds.length > 0) {
       const directManaged = await this.docModel.exists({
         projectId,
@@ -768,16 +955,37 @@ export class DocService {
         throwError(4003, '包含自动同步只读节点，不允许删除');
       }
 
+      const directRootMock = await this.docModel.exists({
+        projectId,
+        _id: { $in: validIds },
+        isFolder: true,
+        'mockMeta.folderRole': 'root',
+      });
+      if (directRootMock) {
+        throwError(4003, '公共 Mock 根目录不允许删除');
+      }
+
+      const docMap = await loadActiveProjectDocMap(this.docModel, projectId);
+      const validIdSet = new Set(validIds);
+      for (const vid of validIds) {
+        const target = docMap.get(vid);
+        if (!target) continue;
+        const scope = getFolderMockScope(target.pid, docMap);
+        if (scope.role === 'local' && scope.containerFolder) {
+          const cid = String(scope.containerFolder._id);
+          if (!validIdSet.has(cid)) {
+            candidateLocalMockIds.add(cid);
+          }
+        }
+      }
+
       // 若待删除列表中含目录，检查其子孙节点是否包含托管节点
       const folderTargets = await this.docModel.find(
         { projectId, _id: { $in: validIds }, isFolder: true, isEnabled: true },
         { _id: 1 }
       ).lean();
       if (folderTargets.length > 0) {
-        const allProjectDocs = await this.docModel.find(
-          { projectId, isEnabled: true },
-          { _id: 1, pid: 1, 'syncMeta.managed': 1 }
-        ).lean();
+        const allProjectDocs = Array.from(docMap.values());
         const childrenByPid = new Map<string, typeof allProjectDocs>();
         for (const item of allProjectDocs) {
           const list = childrenByPid.get(item.pid || '') || [];
@@ -811,7 +1019,13 @@ export class DocService {
         'info.deletePerson': tokenInfo.loginName,
         'info.deletePersonId': tokenInfo.id
       }
-    }); //文档祖先包含删除元素，那么该文档也需要被删除
+    }); // 文档祖先包含删除元素，那么该文档也需要被删除
+
+    // 局部 Mock 容器内子项被删空后自动清理空局部 Mock 目录（公共根 Mock 永不自动清理）
+    if (candidateLocalMockIds.size > 0) {
+      await cleanupEmptyLocalMockFolders(this.docModel, projectId, Array.from(candidateLocalMockIds));
+    }
+
     const docLen = await this.docModel.find({ projectId, isFolder: false, isEnabled: true }).countDocuments();
     await this.projectModel.findByIdAndUpdate({ _id: projectId }, { $set: { docNum: docLen }});
     return result;
@@ -850,6 +1064,7 @@ export class DocService {
       'syncMeta.managed': 1,
       'syncMeta.archived': 1,
       'syncMeta.folderRole': 1,
+      'mockMeta.folderRole': 1,
       isFolder: 1,
       sort: 1,
       updatedAt: 1,
@@ -857,8 +1072,9 @@ export class DocService {
       isFolder: -1,
       sort: 1
     }).lean();
-    const pickedData =  docsInfo.map(val => {
+    const pickedData = docsInfo.map(val => {
       const isManaged = Boolean(val.syncMeta?.managed);
+      const mockFolderRole = val.isFolder ? (val.mockMeta?.folderRole || '') : '';
       const baseData = {
         _id: val._id,
         pid: val.pid,
@@ -870,13 +1086,15 @@ export class DocService {
         isFolder: val.isFolder,
         readonly: isManaged,
         isManaged,
-        children: [],
+        children: [] as Record<string, any>[],
       };
       // 文件夹
       if (val.isFolder) {
         return {
           ...baseData,
           isArchiveFolder: val.syncMeta?.folderRole === 'archive',
+          mockFolderRole,
+          isMockScope: isMockContainerRole(mockFolderRole),
         };
       }
       // WebSocket 节点
@@ -919,27 +1137,50 @@ export class DocService {
         isManaged: Boolean(val.syncMeta?.managed),
         isArchived: Boolean(val.syncMeta?.archived),
       };
-    })
-    for (let i = 0; i < pickedData.length; i++) {
-      const docInfo = pickedData[i];
-      if (!docInfo.pid) { //根元素
-        docInfo.children = [];
-        result.push(docInfo);
-      }
-      const id = docInfo._id.toString();
-      for (let j = 0; j < pickedData.length; j++) {
-        if (id === pickedData[j].pid) { //项目中新增的数据使用标准id
-          if (docInfo.children == null) {
-            docInfo.children = [];
-          }
-          docInfo.children.push(pickedData[j]);
+    });
+    const nodeById = new Map<string, Record<string, any>>();
+    for (const docInfo of pickedData) {
+      nodeById.set(docInfo._id.toString(), docInfo);
+    }
+    for (const docInfo of pickedData) {
+      if (!docInfo.pid) {
+        result.push(docInfo as unknown as Partial<Doc>);
+      } else {
+        const parent = nodeById.get(docInfo.pid);
+        if (parent) {
+          parent.children.push(docInfo);
         }
       }
     }
+    // 递归传递 isMockScope 标识，并保证公共根 Mock 与局部 Mock 目录置顶于同级目录最前方
+    const finalizeTree = (nodes: Record<string, any>[], parentInMockScope: boolean, isRootLevel: boolean) => {
+      nodes.sort((a, b) => {
+        if (a.isFolder && !b.isFolder) return -1;
+        if (!a.isFolder && b.isFolder) return 1;
+        if (a.isFolder && b.isFolder) {
+          const pinRole = isRootLevel ? 'root' : 'local';
+          const aPinned = a.mockFolderRole === pinRole;
+          const bPinned = b.mockFolderRole === pinRole;
+          if (aPinned && !bPinned) return -1;
+          if (!aPinned && bPinned) return 1;
+        }
+        return (a.sort || 0) - (b.sort || 0);
+      });
+      for (const node of nodes) {
+        const currentInMockScope = parentInMockScope || isMockContainerRole(node.mockFolderRole);
+        if (node.isFolder) {
+          node.isMockScope = currentInMockScope;
+        }
+        if (Array.isArray(node.children) && node.children.length > 0) {
+          finalizeTree(node.children, currentInMockScope, false);
+        }
+      }
+    };
+    finalizeTree(result as unknown as Record<string, any>[], false, true);
     return result;
   }
   /**
-   * 以树形结构获取文件夹信息
+   * 以树形结构获取文件夹信息（排除 Mock 容器及其子目录，供保存/导入普通接口选择目录）
    */
   async getFoldersAsTree(params: GetDocsAsTreeDto) {
     const { projectId } = params;
@@ -953,45 +1194,41 @@ export class DocService {
       isFolder: -1,
       sort: 1
     }).lean();
-    const pickedData =  docsInfo.map(val => {
-      if (val.isFolder) {
-        return {
-          _id: val._id,
-          pid: val.pid,
-          sort: val.sort,
-          name: val.info.name,
-          type: val.info.type,
-          maintainer: val.info.maintainer,
-          isFolder: val.isFolder,
-          children: [],
-        };
+    const folderMap = new Map(docsInfo.map(val => [val._id.toString(), val]));
+    const isInMockScope = (folderId: string): boolean => {
+      const visited = new Set<string>();
+      let curId = folderId;
+      while (curId && !visited.has(curId)) {
+        visited.add(curId);
+        const f = folderMap.get(curId);
+        if (!f) break;
+        if (isMockContainerRole(f.mockMeta?.folderRole)) {
+          return true;
+        }
+        curId = f.pid || '';
+      }
+      return false;
+    };
+    const pickedData = docsInfo
+      .filter(val => !isInMockScope(val._id.toString()))
+      .map(val => ({
+        _id: val._id,
+        pid: val.pid,
+        sort: val.sort,
+        name: val.info.name,
+        type: val.info.type,
+        maintainer: val.info.maintainer,
+        isFolder: val.isFolder,
+        children: [] as Record<string, any>[],
+      }));
+    const pickedMap = new Map(pickedData.map(item => [item._id.toString(), item]));
+    for (const docInfo of pickedData) {
+      if (!docInfo.pid) {
+        result.push(docInfo as unknown as Partial<Doc>);
       } else {
-        return {
-          _id: val._id,
-          pid: val.pid,
-          sort: val.sort,
-          name: val.info.name,
-          type: val.info.type,
-          method: val.item.method,
-          maintainer: val.info.maintainer,
-          isFolder: val.isFolder,
-          children: [],
-        };
-      }
-    })
-    for (let i = 0; i < pickedData.length; i++) {
-      const docInfo = pickedData[i];
-      if (!docInfo.pid) { //根元素
-        docInfo.children = [];
-        result.push(docInfo);
-      }
-      const id = docInfo._id.toString();
-      for (let j = 0; j < pickedData.length; j++) {
-        if (id === pickedData[j].pid) { //项目中新增的数据使用标准id
-          if (docInfo.children == null) {
-            docInfo.children = [];
-          }
-          docInfo.children.push(pickedData[j]);
+        const parent = pickedMap.get(docInfo.pid);
+        if (parent) {
+          parent.children.push(docInfo);
         }
       }
     }
@@ -1135,13 +1372,16 @@ export class DocService {
     return result;
   }
   /**
-   * 恢复文档
+   * 恢复文档（含 Mock 容器去重与已失效只读同步 Tag 兜底恢复至公共 Mock 目录）
    */
   async restoreDoc(params: RestoreDocDto): Promise<string[]> {
     const { _id, projectId } = params;
     await this.commonControl.checkDocOperationPermissions(projectId);
 
-    const targetDoc = await this.docModel.findOne({ _id, projectId }, { isFolder: 1 }).lean();
+    const targetDoc = await this.docModel.findOne(
+      { _id, projectId },
+      { _id: 1, pid: 1, isFolder: 1, isEnabled: 1, 'info.name': 1, 'info.type': 1, 'syncMeta.managed': 1, mockMeta: 1 }
+    ).lean();
     if (!targetDoc) return [];
 
     const restoredSet = new Set<string>();
@@ -1154,30 +1394,52 @@ export class DocService {
       }
     };
 
-    // 1) 恢复父链（确保节点挂载路径存在）
-    let currentId = _id;
-    while (currentId) {
-      const doc = await this.docModel.findById(currentId, { pid: 1, isEnabled: 1 }).lean();
-      if (!doc) break;
-      if (doc.isEnabled) break; // 已经恢复，无需再处理
-      await this.docModel.findByIdAndUpdate(currentId, { $set: { isEnabled: true } });
-      addRestoredId(currentId);
-      currentId = doc.pid;
+    // 加载祖先链（包含已软删节点），用于判断 Mock 恢复兜底与容器去重
+    const ancestors: Array<{
+      _id: Types.ObjectId;
+      pid: string;
+      isEnabled: boolean;
+      isFolder: boolean;
+      info?: { name?: string; type?: string };
+      syncMeta?: { managed?: boolean };
+      mockMeta?: { folderRole?: '' | 'root' | 'local' };
+    }> = [];
+    const seenAnc = new Set<string>([String(targetDoc._id)]);
+    let walkPid = targetDoc.pid || '';
+    while (walkPid && !seenAnc.has(walkPid) && Types.ObjectId.isValid(walkPid)) {
+      seenAnc.add(walkPid);
+      const anc = await this.docModel.findOne(
+        { _id: walkPid, projectId },
+        { _id: 1, pid: 1, isEnabled: 1, isFolder: 1, 'info.name': 1, 'info.type': 1, 'syncMeta.managed': 1, 'mockMeta.folderRole': 1 }
+      ).lean();
+      if (!anc) break;
+      ancestors.push(anc as typeof ancestors[number]);
+      walkPid = anc.pid || '';
     }
 
-    // 2) 如果恢复的是文件夹，则同时恢复其下所有被删除的子孙节点
-    if (targetDoc.isFolder) {
-      const queue: string[] = [String(targetDoc._id)];
+    const isMockNode = !targetDoc.isFolder && isMockDocType(targetDoc.info?.type);
+    const isTargetLocalMockFolder = targetDoc.isFolder && targetDoc.mockMeta?.folderRole === 'local';
+    const localMockAncestorIndex = ancestors.findIndex(a => a.mockMeta?.folderRole === 'local');
+    const rootMockAncestorIndex = ancestors.findIndex(a => a.mockMeta?.folderRole === 'root');
+    const isInMockHistory =
+      isMockNode ||
+      isTargetLocalMockFolder ||
+      localMockAncestorIndex !== -1 ||
+      rootMockAncestorIndex !== -1;
+
+    const hasDeletedManagedAncestor = ancestors.some(a => !a.isEnabled && a.syncMeta?.managed);
+    const hasMissingParent = Boolean(targetDoc.pid && ancestors.length === 0);
+
+    const restoreDescendants = async (folderId: string) => {
+      const queue: string[] = [folderId];
       const visitedFolders = new Set<string>(queue);
       while (queue.length > 0) {
-        const pid = queue.shift();
-        if (!pid) continue;
-
+        const curPid = queue.shift();
+        if (!curPid) continue;
         const children = await this.docModel.find(
-          { projectId, pid },
+          { projectId, pid: curPid },
           { _id: 1, isEnabled: 1, isFolder: 1 }
         ).lean();
-
         for (const child of children) {
           const childId = String(child._id);
           if (!child.isEnabled) {
@@ -1190,6 +1452,165 @@ export class DocService {
           }
         }
       }
+    };
+
+    let handledCustomRestore = false;
+
+    if (isInMockHistory) {
+      // 场景 1：祖先链中存在已软删的自动同步只读 Tag 目录，或 Mock 节点原本位于根目录/断链 -> 兜底恢复至公共 Mock 对应层级（绝不复活已回收的只读 Tag 目录）
+      if (hasDeletedManagedAncestor || (isMockNode && (!targetDoc.pid || hasMissingParent))) {
+        const rootMock = await ensureRootMockFolder(this.docModel, projectId, 'system');
+        let businessPath: string[] = [];
+        let relativeMockSubPath: string[] = [];
+
+        if (isTargetLocalMockFolder) {
+          businessPath = ancestors
+            .map(a => (a.info?.name || '').trim())
+            .filter(Boolean)
+            .reverse();
+        } else if (localMockAncestorIndex !== -1) {
+          businessPath = ancestors
+            .slice(localMockAncestorIndex + 1)
+            .map(a => (a.info?.name || '').trim())
+            .filter(Boolean)
+            .reverse();
+          relativeMockSubPath = ancestors
+            .slice(0, localMockAncestorIndex)
+            .map(a => (a.info?.name || '').trim())
+            .filter(Boolean)
+            .reverse();
+        } else if (Array.isArray(targetDoc.mockMeta?.sourceFolderPath) && targetDoc.mockMeta!.sourceFolderPath!.length > 0) {
+          businessPath = targetDoc.mockMeta!.sourceFolderPath!;
+        }
+
+        const fullPath = [...businessPath, ...relativeMockSubPath];
+        const destPid =
+          fullPath.length > 0
+            ? await ensureSubfolderPath(this.docModel, projectId, String(rootMock._id), fullPath, 'system')
+            : String(rootMock._id);
+
+        if (isTargetLocalMockFolder) {
+          // 恢复整个局部 Mock 目录的内容到公共 Mock 对应层级，避免把局部容器本身变成嵌套的 Mock 目录
+          await restoreDescendants(String(targetDoc._id));
+          await this.docModel.updateMany(
+            { projectId, pid: String(targetDoc._id), isEnabled: true },
+            { $set: { pid: destPid } }
+          );
+          addRestoredId(targetDoc._id);
+        } else {
+          await this.docModel.updateOne(
+            { _id: targetDoc._id, projectId },
+            {
+              $set: {
+                isEnabled: true,
+                pid: destPid,
+                'mockMeta.sourceDocId': '',
+                'mockMeta.sourceOperationKey': '',
+              },
+            }
+          );
+          addRestoredId(targetDoc._id);
+          if (targetDoc.isFolder) {
+            await restoreDescendants(String(targetDoc._id));
+          }
+        }
+        handledCustomRestore = true;
+      } else if (isTargetLocalMockFolder) {
+        // 场景 2：直接恢复一个被删的局部 Mock 目录，检查其父业务目录下是否已存在新的同名活动局部 Mock 容器
+        const parentBusinessPid = targetDoc.pid || '';
+        const activeSiblingLocalMock = parentBusinessPid
+          ? await this.docModel.findOne(
+            {
+              projectId,
+              pid: parentBusinessPid,
+              isEnabled: true,
+              isFolder: true,
+              'mockMeta.folderRole': 'local',
+              _id: { $ne: targetDoc._id },
+            },
+            { _id: 1 }
+          ).lean()
+          : null;
+
+        if (activeSiblingLocalMock) {
+          await restoreDescendants(String(targetDoc._id));
+          await this.docModel.updateMany(
+            { projectId, pid: String(targetDoc._id), isEnabled: true },
+            { $set: { pid: String(activeSiblingLocalMock._id) } }
+          );
+          addRestoredId(targetDoc._id);
+          handledCustomRestore = true;
+        }
+      } else if (localMockAncestorIndex !== -1 && !ancestors[localMockAncestorIndex].isEnabled) {
+        // 场景 3：恢复局部 Mock 内的节点，但原局部 Mock 曾被删空自动清理且同业务目录下后来又建了新局部 Mock -> 挂载到新局部 Mock 下避免重复容器
+        const oldLocalMock = ancestors[localMockAncestorIndex];
+        const parentBusinessPid = oldLocalMock.pid || '';
+        const activeSiblingLocalMock = parentBusinessPid
+          ? await this.docModel.findOne(
+            {
+              projectId,
+              pid: parentBusinessPid,
+              isEnabled: true,
+              isFolder: true,
+              'mockMeta.folderRole': 'local',
+              _id: { $ne: oldLocalMock._id },
+            },
+            { _id: 1 }
+          ).lean()
+          : null;
+
+        if (activeSiblingLocalMock) {
+          const directChildOfOldLocalId =
+            localMockAncestorIndex === 0
+              ? String(targetDoc._id)
+              : String(ancestors[localMockAncestorIndex - 1]._id);
+
+          // 恢复目标节点及至 oldLocalMock 之间的自定义子目录
+          await this.docModel.updateOne({ _id: targetDoc._id, projectId }, { $set: { isEnabled: true } });
+          addRestoredId(targetDoc._id);
+          for (let i = 0; i < localMockAncestorIndex; i++) {
+            const sub = ancestors[i];
+            if (!sub.isEnabled) {
+              await this.docModel.updateOne({ _id: sub._id, projectId }, { $set: { isEnabled: true } });
+              addRestoredId(sub._id);
+            }
+          }
+          await this.docModel.updateOne(
+            { _id: directChildOfOldLocalId, projectId },
+            { $set: { pid: String(activeSiblingLocalMock._id) } }
+          );
+          if (targetDoc.isFolder) {
+            await restoreDescendants(String(targetDoc._id));
+          }
+          handledCustomRestore = true;
+        }
+      }
+    }
+
+    if (!handledCustomRestore) {
+      // 1) 恢复父链（确保节点挂载路径存在）
+      let currentId = _id;
+      while (currentId) {
+        const doc = await this.docModel.findById(currentId, { pid: 1, isEnabled: 1, 'mockMeta.folderRole': 1 }).lean();
+        if (!doc) break;
+        if (doc.isEnabled) break; // 已经恢复，无需再处理
+        await this.docModel.findByIdAndUpdate(currentId, { $set: { isEnabled: true } });
+        addRestoredId(currentId);
+        currentId = doc.pid;
+      }
+
+      // 2) 如果恢复的是文件夹，则同时恢复其下所有被删除的子孙节点
+      if (targetDoc.isFolder) {
+        await restoreDescendants(String(targetDoc._id));
+      }
+    }
+
+    // 兜底：若恢复的是公共根 Mock 目录名称（极罕见），确保名称规范
+    if (targetDoc.isFolder && targetDoc.mockMeta?.folderRole === 'root') {
+      await this.docModel.updateOne(
+        { _id: targetDoc._id, projectId },
+        { $set: { 'info.name': MOCK_FOLDER_NAME } }
+      );
     }
 
     const docLen = await this.docModel.find({ projectId, isFolder: false, isEnabled: true }).countDocuments();

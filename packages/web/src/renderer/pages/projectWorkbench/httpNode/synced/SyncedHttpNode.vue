@@ -90,7 +90,7 @@ import { useI18n } from 'vue-i18n';
 import { Lock, RefreshCw } from 'lucide-vue-next';
 import { ElMessage } from 'element-plus';
 import { request } from '@/api/api';
-import { eventEmitter } from '@/helper';
+import { eventEmitter, getAllAncestorIds } from '@/helper';
 import { useHttpNode } from '@/store/httpNode/httpNodeStore';
 import { useDocDebugCase } from '@/store/httpNode/docDebugCaseStore';
 import { useProjectWorkbench } from '@/store/projectWorkbench/projectWorkbenchStore';
@@ -171,6 +171,10 @@ const handleCreateMockFromDoc = async () => {
     const created = res.data;
     if (created?._id) {
       await bannerStore.getDocBanner({ projectId: props.projectId }).catch(() => {});
+      const ancestors = getAllAncestorIds(bannerStore.banner, created._id, { idKey: '_id' });
+      if (ancestors.length > 0) {
+        bannerStore.changeExpandItems(Array.from(new Set([...bannerStore.defaultExpandedKeys, ...ancestors])));
+      }
       projectNavStore.addNav({
         _id: created._id,
         projectId: props.projectId,

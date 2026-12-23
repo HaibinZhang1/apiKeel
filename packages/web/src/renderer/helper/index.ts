@@ -2614,19 +2614,30 @@ export const convertNodesToBannerNodes = (docs: ApiNode[] = []): ApidocBanner[] 
   const treeData = arrayToTree(docs);
   const copyTreeData = cloneDeep(treeData)
   const banner: ApidocBanner[] = []
-  const foo = (nodes: (ApiNode & { children: ApiNode[] })[], banner: ApidocBanner[]): void => {
-    // 对节点进行排序：目录在前，文档在后
+  const foo = (
+    nodes: (ApiNode & { children: ApiNode[] })[],
+    targetBanner: ApidocBanner[],
+    parentInMockScope: boolean,
+    isRootLevel: boolean
+  ): void => {
+    // 对节点进行排序：目录在前（公共根 Mock / 局部 Mock 置顶于同级目录最前），文档在后
     const sortedNodes = [...nodes].sort((a, b) => {
-      // 如果一个是目录一个是文档，目录排在前面
       if (a.info.type === 'folder' && b.info.type !== 'folder') return -1;
       if (a.info.type !== 'folder' && b.info.type === 'folder') return 1;
-      // 如果都是目录或都是文档，按sort字段排序
+      if (a.info.type === 'folder' && b.info.type === 'folder') {
+        const pinRole = isRootLevel ? 'root' : 'local';
+        const aPinned = (a as FolderNode).mockMeta?.folderRole === pinRole;
+        const bPinned = (b as FolderNode).mockMeta?.folderRole === pinRole;
+        if (aPinned && !bPinned) return -1;
+        if (!aPinned && bPinned) return 1;
+      }
       return (a.sort || 0) - (b.sort || 0);
     });
 
     for (let i = 0; i < sortedNodes.length; i += 1) {
       const node = sortedNodes[i];
       let bannerNode: ApidocBanner;
+      let nextInMockScope = parentInMockScope;
 
       if (node.info.type === 'http') {
         bannerNode = {
@@ -2690,29 +2701,34 @@ export const convertNodesToBannerNodes = (docs: ApiNode[] = []): ApidocBanner[] 
           children: [],
         };
       } else if (node.info.type === 'folder') {
+        const folderNode = node as FolderNode;
+        const mockFolderRole = folderNode.mockMeta?.folderRole || '';
+        nextInMockScope = parentInMockScope || mockFolderRole === 'root' || mockFolderRole === 'local';
         bannerNode = {
-          _id: node._id,
-          updatedAt: node.updatedAt || '',
+          _id: folderNode._id,
+          updatedAt: folderNode.updatedAt || '',
           type: 'folder',
-          sort: node.sort,
-          pid: node.pid,
-          name: node.info.name,
-          maintainer: node.info.maintainer,
-          commonHeaders: (node as FolderNode).commonHeaders || [],
+          sort: folderNode.sort,
+          pid: folderNode.pid,
+          name: folderNode.info.name,
+          maintainer: folderNode.info.maintainer,
+          commonHeaders: folderNode.commonHeaders || [],
           readonly: false,
+          mockFolderRole,
+          isMockScope: nextInMockScope,
           children: [],
         };
       } else {
         continue;
       }
 
-      banner.push(bannerNode);
+      targetBanner.push(bannerNode);
       if (node.children.length > 0) {
-        foo(node.children as (ApiNode & { children: ApiNode[] })[], bannerNode.children)
+        foo(node.children as (ApiNode & { children: ApiNode[] })[], bannerNode.children, nextInMockScope, false)
       }
     }
   }
-  foo(copyTreeData, banner)
+  foo(copyTreeData, banner, false, true)
   return banner
 }
 

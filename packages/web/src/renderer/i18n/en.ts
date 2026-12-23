@@ -2649,6 +2649,19 @@ export default {
   "仅推送当前团队：{name}": "Current team only: {name}",
   "编辑团队公告": "Edit Team Announcement",
   "复制并新建团队公告": "Duplicate Team Announcement",
+  "新建 Mock": "New Mock",
+  "Mock 名称": "Mock Name",
+  "请输入 Mock 名称": "Please enter Mock name",
+  "Mock 类型": "Mock Type",
+  "公共 Mock 目录（独立新建及下线归档的 Mock 均收纳于此）": "Public Mock folder (stores standalone mocks and archived mocks from removed APIs)",
+  "当前目录专属 Mock 文件夹": "Mock folder for this directory",
+  "所选含受保护节点，部分操作不可用": "Selection contains protected nodes; some actions are unavailable",
+  "已基于当前接口创建 WebSocket Mock 规则": "WebSocket Mock rule created from current API",
+  "创建 Mock 规则失败": "Failed to create Mock rule",
+  "公共 Mock 根目录不允许删除": "Public root Mock folder cannot be deleted",
+  "系统 Mock 容器目录不允许复制粘贴": "System Mock container folders cannot be copied or pasted",
+  "Mock 目录内仅允许粘贴 Mock 规则或 Mock 子目录": "Only Mock rules or Mock subfolders can be pasted inside a Mock folder",
+  "不支持同时粘贴普通接口与 Mock 规则到同一目录": "Cannot paste regular APIs and Mock rules into the same folder together",
 }
 
 

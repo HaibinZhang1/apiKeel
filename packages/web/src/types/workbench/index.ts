@@ -4,6 +4,7 @@
 // ============================================================================
 
 import type { Method } from '@src/types/request';
+import type { MockFolderRole } from '@src/types/httpNode/httpNode';
 
 // ============================================================================
 // Banner 类型（API文档树节点显示）
@@ -75,6 +76,8 @@ export type ApidocBannerOfFolderNode = {
   readonly: boolean;
   isManaged?: boolean;
   isArchiveFolder?: boolean;
+  mockFolderRole?: MockFolderRole;
+  isMockScope?: boolean;
   children: ApidocBanner[];
 }
 

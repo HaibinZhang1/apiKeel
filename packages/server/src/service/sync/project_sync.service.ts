@@ -17,6 +17,19 @@ import { validateTargetUrl } from '../../utils/url_security.js';
 import { throwError } from '../../utils/utils.js';
 import { migrateLegacyManagedDocCase } from '../doc/legacy_case_migration.js';
 import {
+  cleanupEmptyLocalMockFolders,
+  ensureLocalMockFolder,
+  ensureRootMockFolder,
+  ensureSubfolderPath,
+  getBusinessFolderPath,
+  isMockContainerRole,
+  isMockDocType,
+  LightDocNode,
+  loadActiveProjectDocMap,
+  mergeFolderSubtree,
+  pruneEmptySubfoldersUpToContainer,
+} from '../mock/mock_folder.helper.js';
+import {
   fetchAndValidateOpenApi,
   normalizePathPrefixes,
   parseOpenApi31Document,
@@ -602,7 +615,7 @@ export class ProjectSyncService {
               managedTagFolderByName.set(key, folder);
             }
           }
-        } else if (folderName && !legacyRootFolderByName.has(folderName)) {
+        } else if (!isMockContainerRole(folder.mockMeta?.folderRole) && folderName && !legacyRootFolderByName.has(folderName)) {
           legacyRootFolderByName.set(folderName, folder);
         }
       }
@@ -850,6 +863,20 @@ export class ProjectSyncService {
 
       const incomingKeys = new Set<string>();
       const allChanges: SyncChangeItem[] = [];
+      const tagChangedDocs: Array<{
+        docId: string;
+        operationKey: string;
+        oldPid: string;
+        newPid: string;
+        oldTagName: string;
+        newTagName: string;
+      }> = [];
+      const archivedDocs: Array<{
+        docId: string;
+        operationKey: string;
+        oldPid: string;
+        oldTagName: string;
+      }> = [];
       let addedCount = 0;
       let updatedCount = 0;
       let archivedCount = 0;
@@ -974,6 +1001,20 @@ export class ProjectSyncService {
             detail: '接口重新上线，已从归档目录恢复',
           });
         } else {
+          if (folderChanged && existingDoc.pid) {
+            const prevFolderName =
+              folderById.get(existingDoc.pid)?.info?.name ||
+              prevMeta.tagName ||
+              '';
+            tagChangedDocs.push({
+              docId: existingDoc._id.toString(),
+              operationKey: op.operationKey,
+              oldPid: existingDoc.pid,
+              newPid: targetTagFolderId,
+              oldTagName: prevFolderName,
+              newTagName: op.tag,
+            });
+          }
           updatedCount += 1;
           const details: string[] = [];
           if (opChanged) details.push('接口定义更新');
@@ -1000,13 +1041,24 @@ export class ProjectSyncService {
       if (missingManagedDocs.length > 0) {
         const resolvedArchiveId = await ensureArchiveFolderId();
         for (const doc of missingManagedDocs) {
+          const oldPid = doc.pid || '';
+          const oldTagName =
+            folderById.get(oldPid)?.info?.name ||
+            doc.syncMeta?.tagName ||
+            '';
+          archivedDocs.push({
+            docId: doc._id.toString(),
+            operationKey: doc.syncMeta?.operationKey || '',
+            oldPid,
+            oldTagName,
+          });
           await this.docModel.updateOne(
             { _id: doc._id, projectId },
             {
               $set: {
                 pid: resolvedArchiveId,
                 'syncMeta.archived': true,
-                'syncMeta.previousPid': doc.pid || '',
+                'syncMeta.previousPid': oldPid,
                 'syncMeta.archivedAt': syncTimestamp,
               },
             }
@@ -1023,6 +1075,14 @@ export class ProjectSyncService {
           });
         }
       }
+
+      // 8.2 同步联动局部 Mock：换分组跟随迁至「新分组 / Mock」，下线接口按原层级迁入公共 Mock，整个 Tag 无接口时整棵局部 Mock 子树一并迁入公共 Mock
+      await this.syncLocalMocksAfterOpenApiUpdate({
+        projectId,
+        operator: options.operator || 'system',
+        tagChangedDocs,
+        archivedDocs,
+      });
 
       // 8.5 自动软删清理已无任何子节点的空同步 Tag 目录（保留归档目录与手工目录）
       const managedTagFolders = await this.docModel.find(
@@ -1130,6 +1190,218 @@ export class ProjectSyncService {
       return failLog.toObject();
     } finally {
       await this.releaseLock(projectId, lockOwner);
+    }
+  }
+
+  private async syncLocalMocksAfterOpenApiUpdate(params: {
+    projectId: string;
+    operator: string;
+    tagChangedDocs: Array<{
+      docId: string;
+      operationKey: string;
+      oldPid: string;
+      newPid: string;
+      oldTagName: string;
+      newTagName: string;
+    }>;
+    archivedDocs: Array<{
+      docId: string;
+      operationKey: string;
+      oldPid: string;
+      oldTagName: string;
+    }>;
+  }) {
+    const { projectId, operator, tagChangedDocs, archivedDocs } = params;
+    const docMap = await loadActiveProjectDocMap(this.docModel, projectId);
+    const activeDocs = Array.from(docMap.values());
+
+    const localMockByParentPid = new Map<string, LightDocNode>();
+    const childrenByPid = new Map<string, LightDocNode[]>();
+    for (const d of activeDocs) {
+      const p = d.pid || '';
+      const arr = childrenByPid.get(p) || [];
+      arr.push(d);
+      childrenByPid.set(p, arr);
+      if (d.isFolder && d.mockMeta?.folderRole === 'local' && d.pid) {
+        localMockByParentPid.set(d.pid, d);
+      }
+    }
+
+    if (localMockByParentPid.size === 0) {
+      return;
+    }
+
+    const collectMatchedMocksInLocalContainer = (
+      localMockId: string,
+      docId: string,
+      operationKey: string
+    ): Array<{ mock: LightDocNode; relativeSubfolders: string[]; directParentId: string }> => {
+      const matched: Array<{ mock: LightDocNode; relativeSubfolders: string[]; directParentId: string }> = [];
+      const visited = new Set<string>([localMockId]);
+      const queue: Array<{ folderId: string; subPath: string[] }> = [{ folderId: localMockId, subPath: [] }];
+
+      while (queue.length > 0) {
+        const { folderId, subPath } = queue.shift()!;
+        for (const child of childrenByPid.get(folderId) || []) {
+          const cid = String(child._id);
+          if (child.isFolder) {
+            if (!visited.has(cid)) {
+              visited.add(cid);
+              const seg = (child.info?.name || '').trim();
+              queue.push({ folderId: cid, subPath: seg ? [...subPath, seg] : subPath });
+            }
+          } else if (isMockDocType(child.info?.type)) {
+            const matchByDocId = Boolean(docId && child.mockMeta?.sourceDocId === docId);
+            const matchByOpKey = Boolean(operationKey && child.mockMeta?.sourceOperationKey === operationKey);
+            if (matchByDocId || matchByOpKey) {
+              matched.push({
+                mock: child,
+                relativeSubfolders: subPath,
+                directParentId: folderId,
+              });
+            }
+          }
+        }
+      }
+      return matched;
+    };
+
+    const touchedSubfoldersByLocalMock = new Map<string, Set<string>>();
+    const markTouched = (localMockId: string, directParentId: string) => {
+      let set = touchedSubfoldersByLocalMock.get(localMockId);
+      if (!set) {
+        set = new Set<string>();
+        touchedSubfoldersByLocalMock.set(localMockId, set);
+      }
+      if (directParentId && directParentId !== localMockId) {
+        set.add(directParentId);
+      }
+    };
+
+    // 1. 接口换分组（Tag 变更）-> 关联 Mock 跟随迁至「新分组 / Mock」（保留相对子目录层级）
+    for (const item of tagChangedDocs) {
+      const oldLocalMock = localMockByParentPid.get(item.oldPid);
+      if (!oldLocalMock) continue;
+      const oldLocalMockId = String(oldLocalMock._id);
+      const matchedMocks = collectMatchedMocksInLocalContainer(oldLocalMockId, item.docId, item.operationKey);
+      if (matchedMocks.length === 0) continue;
+
+      const newLocalMock = await ensureLocalMockFolder(this.docModel, projectId, item.newPid, operator);
+      const newLocalMockId = String(newLocalMock._id);
+      const nextFolderPath = item.newTagName ? [item.newTagName] : getBusinessFolderPath(item.newPid, docMap);
+
+      for (const entry of matchedMocks) {
+        const destPid =
+          entry.relativeSubfolders.length > 0
+            ? await ensureSubfolderPath(this.docModel, projectId, newLocalMockId, entry.relativeSubfolders, operator)
+            : newLocalMockId;
+        await this.docModel.updateOne(
+          { _id: entry.mock._id, projectId },
+          {
+            $set: {
+              pid: destPid,
+              'mockMeta.sourceFolderPath': nextFolderPath,
+            },
+          }
+        );
+        markTouched(oldLocalMockId, entry.directParentId);
+      }
+    }
+
+    // 2. 接口下线归档 -> 关联 Mock 按原文件夹层级移入最外层公共 Mock 目录（保留局部子目录层级）
+    for (const item of archivedDocs) {
+      const oldLocalMock = localMockByParentPid.get(item.oldPid);
+      if (!oldLocalMock) continue;
+      const oldLocalMockId = String(oldLocalMock._id);
+      const matchedMocks = collectMatchedMocksInLocalContainer(oldLocalMockId, item.docId, item.operationKey);
+      if (matchedMocks.length === 0) continue;
+
+      const rootMock = await ensureRootMockFolder(this.docModel, projectId, operator);
+      const rootMockId = String(rootMock._id);
+      const businessPath = item.oldPid ? getBusinessFolderPath(item.oldPid, docMap) : [];
+      const effectiveBusinessPath = businessPath.length > 0 ? businessPath : (item.oldTagName ? [item.oldTagName] : []);
+
+      for (const entry of matchedMocks) {
+        const fullTargetPath = [...effectiveBusinessPath, ...entry.relativeSubfolders];
+        const destPid =
+          fullTargetPath.length > 0
+            ? await ensureSubfolderPath(this.docModel, projectId, rootMockId, fullTargetPath, operator)
+            : rootMockId;
+        await this.docModel.updateOne(
+          { _id: entry.mock._id, projectId },
+          {
+            $set: {
+              pid: destPid,
+              'mockMeta.sourceFolderPath': effectiveBusinessPath,
+            },
+          }
+        );
+        markTouched(oldLocalMockId, entry.directParentId);
+      }
+    }
+
+    // 3. 清理迁移后变空的自定义中间子目录与变空的局部 Mock 容器
+    for (const [localMockId, subfolderIds] of touchedSubfoldersByLocalMock.entries()) {
+      if (subfolderIds.size > 0) {
+        await pruneEmptySubfoldersUpToContainer(this.docModel, projectId, subfolderIds, localMockId);
+      }
+      await cleanupEmptyLocalMockFolders(this.docModel, projectId, [localMockId]);
+    }
+
+    // 4. 若某个自动同步 Tag 目录下已无任何活动接口，将其剩余局部 Mock 整棵子树按原层级迁入公共 Mock 并清理局部容器
+    const managedTagFolders = await this.docModel
+      .find(
+        {
+          projectId,
+          isEnabled: true,
+          isFolder: true,
+          'syncMeta.managed': true,
+          'syncMeta.folderRole': 'tag',
+        },
+        { _id: 1, 'info.name': 1, pid: 1 }
+      )
+      .lean();
+
+    for (const tagFolder of managedTagFolders) {
+      const tagId = String(tagFolder._id);
+      const directChildren = await this.docModel
+        .find(
+          { projectId, pid: tagId, isEnabled: true },
+          { _id: 1, isFolder: 1, 'mockMeta.folderRole': 1 }
+        )
+        .lean();
+
+      const localMockChild = directChildren.find(c => c.isFolder && c.mockMeta?.folderRole === 'local');
+      if (!localMockChild) continue;
+
+      const hasOtherChildren = directChildren.some(c => String(c._id) !== String(localMockChild._id));
+      if (hasOtherChildren) continue;
+
+      const localMockId = String(localMockChild._id);
+      const hasRemainingInLocalMock = await this.docModel.exists({
+        projectId,
+        pid: localMockId,
+        isEnabled: true,
+      });
+
+      if (hasRemainingInLocalMock) {
+        const rootMock = await ensureRootMockFolder(this.docModel, projectId, operator);
+        const businessPath = getBusinessFolderPath(tagId, docMap);
+        const effectivePath =
+          businessPath.length > 0
+            ? businessPath
+            : ((tagFolder.info?.name || '').trim() ? [(tagFolder.info?.name || '').trim()] : []);
+        const destPid =
+          effectivePath.length > 0
+            ? await ensureSubfolderPath(this.docModel, projectId, String(rootMock._id), effectivePath, operator)
+            : String(rootMock._id);
+        await mergeFolderSubtree(this.docModel, projectId, localMockId, destPid);
+      }
+
+      await this.docModel.updateOne(
+        { _id: localMockChild._id, projectId },
+        { $set: { isEnabled: false } }
+      );
     }
   }
 

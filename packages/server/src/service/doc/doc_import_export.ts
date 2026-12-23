@@ -16,6 +16,11 @@ import { Project } from '../../entity/project/project.js';
 import { DocPrefixServer } from './doc_prefix.js';
 import { Types } from 'mongoose';
 import { DocPrefix } from '../../entity/doc/doc_prefix.js';
+import {
+  getFolderMockScope,
+  loadActiveProjectDocMap,
+  migrateScatteredMockNodesForProject,
+} from '../mock/mock_folder.helper.js';
 import { dirname } from 'path';
 import { fileURLToPath } from 'url';
 import type { OpenAPIResponse } from '../../types/doc/openapi.js';
@@ -1204,6 +1209,10 @@ export class DocImportAndExportService {
       if (targetFolder.syncMeta?.managed) {
         return throwError(4003, '自动同步目录为只读，不允许导入至该目录');
       }
+      const docMap = await loadActiveProjectDocMap(this.docModel, projectId);
+      if (getFolderMockScope(targetFolderId, docMap).inMockScope) {
+        return throwError(4001, '不允许将接口文档导入至 Mock 目录');
+      }
     }
 
     const importUserName = this.ctx.tokenInfo?.loginName || 'imported';
@@ -1218,6 +1227,7 @@ export class DocImportAndExportService {
       }
       const sanitizedDocInfo = { ...docInfo } as Record<string, any>;
       delete sanitizedDocInfo.syncMeta;
+      delete sanitizedDocInfo.mockMeta;
       return {
         ...sanitizedDocInfo,
         _id: id,
@@ -1287,6 +1297,8 @@ export class DocImportAndExportService {
       if (replacedHostIds.length > 0) {
         await this.docPrefixModel.updateMany(replacedHostFilter, disableRecords, { timestamps: false });
       }
+      // 若导入的数据包含 Mock 节点，自动幂等归位至公共 Mock 目录树
+      await migrateScatteredMockNodesForProject(this.docModel, projectId);
       const docNum = await this.docModel.countDocuments({ ...activeProjectRecords, isFolder: false });
       await this.projectModel.findByIdAndUpdate(projectId, { $set: { docNum } });
     } catch (error) {

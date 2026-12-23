@@ -24,6 +24,7 @@ import { User } from './entity/security/user.js';
 import { JwtSigningKey } from './entity/security/jwt_signing_key.js';
 import { UserLimitRecord } from './entity/security/user_limit_record.js';
 import { initClientMenus, initClientRoutes, initDefaultGroupAndMigrateProjects, initRoles, initServerRoutes, initUser, migrateSyncedDocChineseTitles } from './entity/init_entity.js';
+import { migrateAllProjectsScatteredMockNodes } from './service/mock/mock_folder.helper.js';
 import { ServerRoutes } from './entity/security/server_routes.js';
 import { ClientRoutes } from './entity/security/client_routes.js';
 import { Attachment } from './entity/attachment/attachment.js';
@@ -264,6 +265,7 @@ export class ContainerLifeCycle {
     await initClientMenus(this.clientMenuModel)
     await initDefaultGroupAndMigrateProjects(this.userModel, this.groupModel, this.projectModel)
     await migrateSyncedDocChineseTitles(this.docModel)
+    await migrateAllProjectsScatteredMockNodes(this.docModel)
     await this.registerReqLimitDecorator();
     await this.registerReqSignDecorator();
     await this.projectSyncScheduler.bootstrap();

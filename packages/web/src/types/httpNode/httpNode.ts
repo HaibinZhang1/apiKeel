@@ -27,6 +27,15 @@ import type {
 |--------------------------------------------------------------------------
 */
 
+export type MockFolderRole = '' | 'root' | 'local';
+
+export type DocMockMeta = {
+  folderRole?: MockFolderRole;
+  sourceDocId?: string;
+  sourceOperationKey?: string;
+  sourceFolderPath?: string[];
+};
+
 export type DocSchemaField = {
   path: string;
   type: string;
@@ -267,6 +276,10 @@ export type FolderNode = {
    * 公共请求头
    */
   commonHeaders?: ApidocProperty<'string'>[];
+  /**
+   * Mock 容器元数据
+   */
+  mockMeta?: DocMockMeta;
   /**
    * 创建时间
    */

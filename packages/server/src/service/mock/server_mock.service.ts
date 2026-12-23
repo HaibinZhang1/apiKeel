@@ -25,6 +25,7 @@ import {
 import { nanoid } from 'nanoid';
 import { Types } from 'mongoose';
 import { sleep, throwError } from '../../utils/utils.js';
+import { resolveTargetPidForMockFromDoc } from './mock_folder.helper.js';
 
 const MASKED_TOKEN_VALUE = '******';
 const MAX_MOCK_DELAY_MS = 30000;
@@ -610,17 +611,101 @@ export class ServerMockService {
     return { _id, serverEnabled: Boolean(serverEnabled) };
   }
 
-  // 从已有 HTTP 接口（含自动同步只读接口）一键创建预填好的独立 HTTP Mock 节点
+  // 从已有 HTTP / WebSocket 接口（含自动同步只读接口）一键创建预填好的独立 Mock 节点，并按规则自动收纳至对应 Mock 目录
   async createHttpMockFromDoc(params: CreateHttpMockFromDocDto, operator: string) {
     const { projectId, docId } = params;
     const doc = await this.docModel.findOne({
       _id: docId,
       projectId,
       isEnabled: true,
-      'info.type': 'http',
+      'info.type': { $in: ['http', 'websocket'] },
     }).lean();
     if (!doc) {
-      throwError(4001, '未找到对应的 HTTP 接口文档');
+      throwError(4001, '未找到对应的接口文档');
+    }
+
+    const { targetPid, sourceFolderPath } = await resolveTargetPidForMockFromDoc(
+      this.docModel,
+      projectId,
+      doc,
+      operator
+    );
+
+    if (doc.info?.type === 'websocket') {
+      const rawWsPath = (doc.websocketItem?.item?.url?.path || '').trim() || '/ws';
+      const normalizedWsPath = rawWsPath.startsWith('/') ? rawWsPath : `/${rawWsPath}`;
+      const baseName = (params.name || '').trim() || `${doc.info?.name || normalizedWsPath} [Mock]`;
+
+      const existingWsNames = new Set(
+        (await this.docModel.find(
+          { projectId, isEnabled: true, 'info.type': 'websocketMock' },
+          { 'info.name': 1 }
+        ).lean()).map(item => item.info?.name || '')
+      );
+      let finalWsName = baseName;
+      let wsSuffix = 2;
+      while (existingWsNames.has(finalWsName)) {
+        finalWsName = `${baseName} (${wsSuffix})`;
+        wsSuffix += 1;
+      }
+
+      const messageBlocks = Array.isArray(doc.websocketItem?.item?.messageBlocks)
+        ? doc.websocketItem.item.messageBlocks
+        : [];
+      const firstMessage = messageBlocks.find(b => typeof b?.content === 'string' && b.content.trim().length > 0);
+      const initialWsContent = firstMessage?.content || '';
+
+      const newWsId = new Types.ObjectId().toString();
+      const wsSort = Date.now();
+      const createdWs = await this.docModel.create({
+        _id: newWsId,
+        pid: targetPid,
+        projectId,
+        isFolder: false,
+        sort: wsSort,
+        info: {
+          name: finalWsName.slice(0, 100),
+          description: `基于 WebSocket 接口 ${normalizedWsPath} 快速创建的 Mock 规则`,
+          version: '1.0.0',
+          type: 'websocketMock',
+          creator: operator,
+          maintainer: operator,
+          deletePerson: '',
+        },
+        mockMeta: {
+          folderRole: '',
+          sourceDocId: String(doc._id),
+          sourceOperationKey: '',
+          sourceFolderPath,
+        },
+        websocketMockItem: {
+          requestCondition: {
+            port: 4001,
+            path: normalizedWsPath,
+          },
+          config: {
+            delay: 0,
+            echoMode: false,
+          },
+          response: {
+            content: initialWsContent,
+          },
+        },
+      });
+
+      const docNum = await this.docModel.countDocuments({ projectId, isFolder: false, isEnabled: true });
+      await this.projectModel.findByIdAndUpdate({ _id: projectId }, { $set: { docNum } });
+
+      return {
+        _id: String(createdWs._id),
+        pid: targetPid,
+        projectId,
+        name: finalWsName.slice(0, 100),
+        type: 'websocketMock' as const,
+        path: normalizedWsPath,
+        port: 4001,
+        sort: wsSort,
+      };
     }
 
     const method = (doc.item?.method || 'POST').toUpperCase();
@@ -683,7 +768,7 @@ export class ServerMockService {
     const sort = Date.now();
     const created = await this.docModel.create({
       _id: newId,
-      pid: '', // 独立置于根目录，完全隔离于只读同步托管目录
+      pid: targetPid,
       projectId,
       isFolder: false,
       sort,
@@ -695,6 +780,12 @@ export class ServerMockService {
         creator: operator,
         maintainer: operator,
         deletePerson: '',
+      },
+      mockMeta: {
+        folderRole: '',
+        sourceDocId: String(doc._id),
+        sourceOperationKey: doc.syncMeta?.operationKey || '',
+        sourceFolderPath,
       },
       httpMockItem: {
         requestCondition: {
@@ -774,9 +865,12 @@ export class ServerMockService {
       },
     });
 
+    const docNum = await this.docModel.countDocuments({ projectId, isFolder: false, isEnabled: true });
+    await this.projectModel.findByIdAndUpdate({ _id: projectId }, { $set: { docNum } });
+
     return {
       _id: String(created._id),
-      pid: '',
+      pid: targetPid,
       projectId,
       name: finalName.slice(0, 100),
       type: 'httpMock' as const,

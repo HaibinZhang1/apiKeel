@@ -37,6 +37,10 @@ const props = defineProps({
     type: String,
     default: '',
   },
+  isMockScope: {
+    type: Boolean,
+    default: false,
+  },
 })
 
 const formRef = ref<FormInstance>();
@@ -103,7 +107,8 @@ const handleAddFolder = () => {
         url: nodeInfo.item.url ? nodeInfo.item.url.path : '',
         maintainer: nodeInfo.info.maintainer,
         updatedAt: nodeInfo.updatedAt,
-
+        mockFolderRole: '',
+        isMockScope: props.isMockScope,
         children: [],
       });
       handleClose();

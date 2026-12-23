@@ -28,7 +28,9 @@
             'active-node': activeNode && activeNode._id === scope.data._id,
             'cut-node': cutNodes.find(v => v._id === scope.data._id),
             'managed-node': isManagedNode(scope.data),
-            'archived-node': isArchivedNode(scope.data)
+            'archived-node': isArchivedNode(scope.data),
+            'mock-root-folder': isMockRootFolder(scope.data),
+            'mock-local-folder': isMockLocalFolder(scope.data)
           }" 
             :data-test-node-id="scope.data._id"
             :data-test-node-type="scope.data.type"
@@ -140,9 +142,24 @@
             </template>
             <!-- 文件夹渲染 -->
             <template v-if="scope.data.type === 'folder'">
-              <i class="iconfont folder-icon iconweibiaoti-_huabanfuben"></i>
+              <FolderCode
+                v-if="isMockContainerFolder(scope.data)"
+                class="mock-folder-icon"
+                :class="{ 'is-root': isMockRootFolder(scope.data) }"
+                :size="15"
+              />
+              <i
+                v-else
+                class="iconfont folder-icon iconweibiaoti-_huabanfuben"
+                :class="{ 'mock-sub-folder-icon': isMockScopeFolder(scope.data) }"
+              ></i>
               <div v-if="editNode?._id !== scope.data._id" class="node-label-wrap">
-                <SEmphasize class="node-top" :title="scope.data.name" :value="scope.data.name" :keyword="filterString">
+                <SEmphasize
+                  class="node-top"
+                  :title="isMockRootFolder(scope.data) ? t('公共 Mock 目录（独立新建及下线归档的 Mock 均收纳于此）') : isMockLocalFolder(scope.data) ? t('当前目录专属 Mock 文件夹') : scope.data.name"
+                  :value="scope.data.name"
+                  :keyword="filterString"
+                >
                 </SEmphasize>
                 <div v-show="showMoreNodeInfo" class="node-bottom">{{ scope.data.url }}</div>
               </div>
@@ -279,6 +296,26 @@
             <SContextmenuItem :label="t('自动同步接口（只读）')" disabled></SContextmenuItem>
           </template>
         </template>
+        <template v-else-if="currentOperationalNode && isMockContainerFolder(currentOperationalNode)">
+          <SContextmenuItem :label="t('新建 Mock')" @click="handleOpenAddFileDialog"></SContextmenuItem>
+          <SContextmenuItem :label="t('新建文件夹')" @click="handleOpenAddFolderDialog"></SContextmenuItem>
+          <SContextmenuItem :label="t('粘贴')" hot-key="Ctrl + V" :disabled="!pasteValue" @click="handlePasteNode"></SContextmenuItem>
+          <template v-if="isMockLocalFolder(currentOperationalNode)">
+            <SContextmenuItem type="divider"></SContextmenuItem>
+            <SContextmenuItem :label="t('删除')" hot-key="Delete" @click="handleDeleteNodes"></SContextmenuItem>
+          </template>
+        </template>
+        <template v-else-if="currentOperationalNode && isMockScopeFolder(currentOperationalNode)">
+          <SContextmenuItem :label="t('新建 Mock')" @click="handleOpenAddFileDialog"></SContextmenuItem>
+          <SContextmenuItem :label="t('新建文件夹')" @click="handleOpenAddFolderDialog"></SContextmenuItem>
+          <SContextmenuItem type="divider"></SContextmenuItem>
+          <SContextmenuItem :label="t('剪切')" hot-key="Ctrl + X" @click="handleCutNode"></SContextmenuItem>
+          <SContextmenuItem :label="t('复制')" hot-key="Ctrl + C" @click="handleCopyNode"></SContextmenuItem>
+          <SContextmenuItem :label="t('粘贴')" hot-key="Ctrl + V" :disabled="!pasteValue" @click="handlePasteNode"></SContextmenuItem>
+          <SContextmenuItem type="divider"></SContextmenuItem>
+          <SContextmenuItem :label="t('重命名')" hot-key="F2" @click="handleRenameNode"></SContextmenuItem>
+          <SContextmenuItem :label="t('删除')" hot-key="Delete" @click="handleDeleteNodes"></SContextmenuItem>
+        </template>
         <template v-else>
           <template v-if="currentOperationalNode && currentOperationalNode.type === 'httpMock'">
             <SContextmenuItem v-if="!isMockServerRunning" :label="t('启动mock')" @click="handleStartMockServer"></SContextmenuItem>
@@ -297,8 +334,11 @@
           </SContextmenuItem>
           <SContextmenuItem v-show="currentOperationalNode" :label="t('复制')" hot-key="Ctrl + C" @click="handleCopyNode">
           </SContextmenuItem>
-          <SContextmenuItem v-show="currentOperationalNode && currentOperationalNode.type === 'http' && canEditProject && !isStandalone" :label="t('创建 Mock 规则')"
-            @click="handleCreateMockFromDoc"></SContextmenuItem>
+          <SContextmenuItem
+            v-show="currentOperationalNode && (currentOperationalNode.type === 'http' || currentOperationalNode.type === 'websocket') && (canEditProject || isStandalone)"
+            :label="t('创建 Mock 规则')"
+            @click="handleCreateMockFromDoc"
+          ></SContextmenuItem>
           <SContextmenuItem v-show="currentOperationalNode && currentOperationalNode.type !== 'folder'" :label="t('生成副本')"
             hot-key="Ctrl + V" @click="handleForkNode"></SContextmenuItem>
           <SContextmenuItem v-show="!currentOperationalNode || currentOperationalNode?.type === 'folder'" :label="t('粘贴')"
@@ -313,25 +353,36 @@
       <!-- 多个节点操作 -->
       <SContextmenu v-if="showContextmenu && selectNodes.length > 1" :left="contextmenuLeft"
         :top="contextmenuTop">
-        <SContextmenuItem v-if="!hasManagedInSelection" :label="t('批量剪切')" hot-key="Ctrl + X" @click="handleCutNode"></SContextmenuItem>
-        <SContextmenuItem :label="t('批量复制')" hot-key="Ctrl + C" @click="handleCopyNode"></SContextmenuItem>
-        <SContextmenuItem v-if="!hasManagedInSelection" :label="t('批量删除')" hot-key="Delete" @click="handleDeleteNodes"></SContextmenuItem>
-        <SContextmenuItem v-if="hasManagedInSelection" :label="t('所选含只读节点，不可剪切或删除')" disabled></SContextmenuItem>
+        <SContextmenuItem v-if="!hasProtectedMoveInSelection" :label="t('批量剪切')" hot-key="Ctrl + X" @click="handleCutNode"></SContextmenuItem>
+        <SContextmenuItem v-if="!hasMockContainerInSelection" :label="t('批量复制')" hot-key="Ctrl + C" @click="handleCopyNode"></SContextmenuItem>
+        <SContextmenuItem v-if="!hasProtectedDeleteInSelection" :label="t('批量删除')" hot-key="Delete" @click="handleDeleteNodes"></SContextmenuItem>
+        <SContextmenuItem v-if="hasProtectedMoveInSelection || hasProtectedDeleteInSelection" :label="t('所选含受保护节点，部分操作不可用')" disabled></SContextmenuItem>
       </SContextmenu>
     </teleport>
   </SResizeX>
-  <SAddFileDialog v-if="addFileDialogVisible" v-model="addFileDialogVisible" :pid="currentOperationalNode?._id"
-    @success="handleAddFileAndFolderCb"></SAddFileDialog>
-  <SAddFolderDialog v-if="addFolderDialogVisible" v-model="addFolderDialogVisible" :pid="currentOperationalNode?._id"
-    @success="handleAddFileAndFolderCb"></SAddFolderDialog>
+  <SAddFileDialog
+    v-if="addFileDialogVisible"
+    v-model="addFileDialogVisible"
+    :pid="currentOperationalNode?._id"
+    :mock-only="isMockScopeFolder(currentOperationalNode)"
+    @success="handleAddFileAndFolderCb"
+  ></SAddFileDialog>
+  <SAddFolderDialog
+    v-if="addFolderDialogVisible"
+    v-model="addFolderDialogVisible"
+    :pid="currentOperationalNode?._id"
+    :is-mock-scope="isMockScopeFolder(currentOperationalNode)"
+    @success="handleAddFileAndFolderCb"
+  ></SAddFolderDialog>
 </template>
 
 <script lang="ts" setup>
 import { computed, ref, Ref, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { storeToRefs } from 'pinia'
 import { MoreFilled } from '@element-plus/icons-vue'
-import { Lock, Radio } from 'lucide-vue-next'
+import { FolderCode, Lock, Radio } from 'lucide-vue-next'
 import type { ApidocBanner, CommonResponse } from '@src/types'
+import { apiNodesCache } from '@/cache/nodes/nodesCache'
 import { request } from '@/api/api'
 import { useRuntime } from '@/store/runtime/runtimeStore'
 import { router } from '@/router/index'
@@ -405,7 +456,25 @@ const isArchivedNode = (node?: ApidocBanner | null): boolean => {
   if (!node) return false;
   return Boolean((node as { isArchived?: boolean }).isArchived || (node as { isArchiveFolder?: boolean }).isArchiveFolder);
 };
-const hasManagedInSelection = computed(() => selectNodes.value.some(node => isManagedNode(node)));
+const isMockRootFolder = (node?: ApidocBanner | null): boolean => {
+  return Boolean(node && node.type === 'folder' && node.mockFolderRole === 'root');
+};
+const isMockLocalFolder = (node?: ApidocBanner | null): boolean => {
+  return Boolean(node && node.type === 'folder' && node.mockFolderRole === 'local');
+};
+const isMockContainerFolder = (node?: ApidocBanner | null): boolean => {
+  return isMockRootFolder(node) || isMockLocalFolder(node);
+};
+const isMockScopeFolder = (node?: ApidocBanner | null): boolean => {
+  return Boolean(node && node.type === 'folder' && (node.isMockScope || node.mockFolderRole === 'root' || node.mockFolderRole === 'local'));
+};
+const isMockFileNode = (node?: ApidocBanner | null): boolean => {
+  return Boolean(node && (node.type === 'httpMock' || node.type === 'websocketMock'));
+};
+const hasMockContainerInSelection = computed(() => selectNodes.value.some(node => isMockContainerFolder(node)));
+const hasProtectedDeleteInSelection = computed(() => selectNodes.value.some(node => isManagedNode(node) || isMockRootFolder(node)));
+const hasProtectedMoveInSelection = computed(() => selectNodes.value.some(node => isManagedNode(node) || isMockContainerFolder(node)));
+const draggingSourceWasInLocalMock = ref(false);
 const { bannerLoading: loading, defaultExpandedKeys, foldersWithRunningMock } = storeToRefs(bannerStore)
 const { getBannerData } = useBannerData();
 const isMockServerRunning = ref(false)
@@ -601,7 +670,12 @@ const handleOpenAddFolderDialog = () => {
 //添加文件夹或文档成功回调函数
 const handleAddFileAndFolderCb = (data: ApidocBanner) => {
   addFileAndFolderCb.call(this, currentOperationalNode, data);
-  bannerStore.addExpandItem(data._id);
+  const expandIds = new Set(bannerStore.defaultExpandedKeys);
+  if (currentOperationalNode.value?._id) {
+    expandIds.add(currentOperationalNode.value._id);
+  }
+  expandIds.add(data._id);
+  bannerStore.changeExpandItems(Array.from(expandIds));
 };
 //添加公共请求头
 const handleJumpToCommonHeader = (e: MouseEvent) => {
@@ -698,32 +772,67 @@ const handleForkNode = () => {
 }
 const handleCreateMockFromDoc = async () => {
   const target = currentOperationalNode.value;
-  if (!target || target.type !== 'http' || !canEditProject.value || isStandalone.value) return;
+  if (!target || (target.type !== 'http' && target.type !== 'websocket')) return;
+  if (!isStandalone.value && !canEditProject.value) return;
+
+  const expandAndOpenCreatedMock = async (created: { _id: string; name: string; type: 'httpMock' | 'websocketMock' }) => {
+    await bannerStore.getDocBanner({ projectId: projectId.value }).catch(() => {});
+    const ancestors = getAllAncestorIds(bannerStore.banner, created._id, { idKey: '_id' });
+    if (ancestors.length > 0) {
+      bannerStore.changeExpandItems(Array.from(new Set([...bannerStore.defaultExpandedKeys, ...ancestors])));
+    }
+    projectNavStore.addNav({
+      _id: created._id,
+      projectId: projectId.value,
+      tabType: created.type,
+      label: created.name,
+      saved: true,
+      fixed: true,
+      selected: true,
+      head: {
+        icon: created.type === 'websocketMock' ? 'websocketMock' : 'httpMock',
+        color: '',
+      },
+    });
+    message.success(
+      created.type === 'websocketMock'
+        ? t('已基于当前接口创建 WebSocket Mock 规则')
+        : t('已基于当前接口创建 HTTP Mock 规则')
+    );
+  };
+
+  if (isStandalone.value) {
+    try {
+      const createdOffline = await apiNodesCache.createMockFromDoc(projectId.value, target._id);
+      if (createdOffline) {
+        await expandAndOpenCreatedMock({
+          _id: createdOffline._id,
+          name: createdOffline.info.name,
+          type: createdOffline.info.type === 'websocketMock' ? 'websocketMock' : 'httpMock',
+        });
+      }
+    } catch (error) {
+      console.error('离线创建 Mock 规则失败:', error);
+      message.error(t('创建 Mock 规则失败'));
+    }
+    return;
+  }
+
   try {
     const res = await request.post<
-      CommonResponse<{ _id: string; name: string; method: string; url: string }>,
-      CommonResponse<{ _id: string; name: string; method: string; url: string }>
+      CommonResponse<{ _id: string; name: string; type?: 'httpMock' | 'websocketMock'; method?: string; url?: string; path?: string }>,
+      CommonResponse<{ _id: string; name: string; type?: 'httpMock' | 'websocketMock'; method?: string; url?: string; path?: string }>
     >('/api/project/mock/create_from_doc', {
       projectId: projectId.value,
       docId: target._id,
     });
     const created = res.data;
     if (created?._id) {
-      await bannerStore.getDocBanner({ projectId: projectId.value }).catch(() => {});
-      projectNavStore.addNav({
+      await expandAndOpenCreatedMock({
         _id: created._id,
-        projectId: projectId.value,
-        tabType: 'httpMock',
-        label: created.name,
-        saved: true,
-        fixed: true,
-        selected: true,
-        head: {
-          icon: 'httpMock',
-          color: '',
-        },
+        name: created.name,
+        type: created.type === 'websocketMock' ? 'websocketMock' : 'httpMock',
       });
-      message.success(t('已基于当前接口创建 HTTP Mock 规则'));
     }
   } catch {
     // 拦截器已提示
@@ -763,19 +872,23 @@ const handlePasteNode = async () => {
 //判断是否允许拖起节点
 const handleCheckNodeCouldDrag = (draggingNode: any) => {
   const draggingData = draggingNode?.data as ApidocBanner | undefined;
-  if (!draggingData || isManagedNode(draggingData)) {
+  if (!draggingData || isManagedNode(draggingData) || isMockContainerFolder(draggingData)) {
     return false;
   }
+  const ancestors = getAllAncestorIds(bannerStore.banner, draggingData._id, { idKey: '_id' });
+  draggingSourceWasInLocalMock.value = ancestors.some(aid =>
+    isMockLocalFolder(findNodeById(bannerStore.banner, aid, { idKey: '_id' }))
+  );
   return true;
 }
-//判断是否允许拖拽放置节点
+//判断是否允许拖拽放置节点（遵循自动同步只读保护与 Mock 目录严格隔离）
 const handleCheckNodeCouldDrop = (draggingNode: any, dropNode: any, type: 'inner' | 'prev' | 'next') => {
   const draggingData = draggingNode.data as ApidocBanner;
   const dropData = dropNode.data as ApidocBanner;
   const nextSiblingData = dropNode.nextSibling?.data as ApidocBanner;
-  const dropParentData = dropNode.parent?.data as ApidocBanner | undefined;
+  const dropParentData = dropNode.parent?.level > 0 ? (dropNode.parent.data as ApidocBanner) : undefined;
 
-  if (isManagedNode(draggingData)) {
+  if (isManagedNode(draggingData) || isMockContainerFolder(draggingData)) {
     return false;
   }
   if (type === 'inner' && isManagedNode(dropData)) {
@@ -783,6 +896,22 @@ const handleCheckNodeCouldDrop = (draggingNode: any, dropNode: any, type: 'inner
   }
   if ((type === 'prev' || type === 'next') && dropParentData && isManagedNode(dropParentData)) {
     return false;
+  }
+  // 置顶的公共根 Mock / 局部 Mock 容器前方不允许插入任何同级节点
+  if (type === 'prev' && isMockContainerFolder(dropData)) {
+    return false;
+  }
+
+  // 严格隔离校验：Mock 节点和 Mock 子目录只能在 Mock 作用域内移动；普通接口和普通目录禁止进入 Mock 作用域
+  const targetParent = type === 'inner' ? dropData : dropParentData;
+  const targetInMockScope = Boolean(targetParent && isMockScopeFolder(targetParent));
+  if (isMockFileNode(draggingData)) {
+    if (!targetInMockScope) return false;
+  } else if (draggingData.type === 'folder') {
+    const draggingInMockScope = isMockScopeFolder(draggingData);
+    if (draggingInMockScope !== targetInMockScope) return false;
+  } else {
+    if (targetInMockScope) return false;
   }
 
   if (draggingData.type !== 'folder' && nextSiblingData?.type === 'folder' && (type === 'prev' || type === 'next')) { //不允许文件后面是文件夹
@@ -801,9 +930,13 @@ const handleCheckNodeCouldDrop = (draggingNode: any, dropNode: any, type: 'inner
 }
 //拖拽节点
 const handleNodeDropSuccess = (draggingNode: any, dropNode: any, type: 'before' | 'after' | 'inner') => {
-  dragNode.call(this, draggingNode.data as ApidocBanner, dropNode.data as ApidocBanner, type);
+  const sourceWasInLocalMock = draggingSourceWasInLocalMock.value;
+  draggingSourceWasInLocalMock.value = false;
+  dragNode.call(this, draggingNode.data as ApidocBanner, dropNode.data as ApidocBanner, type, {
+    sourceWasInLocalMock,
+  });
   if (type === 'inner') {
-    bannerStore.changeExpandItems([dropNode.data._id])
+    bannerStore.changeExpandItems(Array.from(new Set([...bannerStore.defaultExpandedKeys, dropNode.data._id])));
   }
 };
 //重命名节点
@@ -851,7 +984,11 @@ const filterNode = (filterInfo: SearchData, data: Record<string, unknown>): bool
       ? (bannerData.url || '').toLowerCase().includes(keyword)
       : bannerData.type === 'websocket'
         ? (bannerData.url.path || '').toLowerCase().includes(keyword)
-        : false
+        : bannerData.type === 'httpMock'
+          ? (bannerData.url || '').toLowerCase().includes(keyword)
+          : bannerData.type === 'websocketMock'
+            ? (bannerData.path || '').toLowerCase().includes(keyword)
+            : false
   ) : false;
   const matchedDocName = keyword ? (bannerData.name || '').toLowerCase().includes(keyword) : false;
   const matchedDescription = keyword && bannerData.type === 'http'
@@ -926,22 +1063,24 @@ const handleNodeKeydown = (e: KeyboardEvent) => {
   if (e.code === 'ControlLeft' || e.code === 'ControlRight') {
     pressCtrl.value = true;
   }
-  if (e.code === 'F2' && !currentOperationalNode.value?.readonly && !isManagedNode(currentOperationalNode.value)) {
+  if (e.code === 'F2' && !currentOperationalNode.value?.readonly && !isManagedNode(currentOperationalNode.value) && !isMockContainerFolder(currentOperationalNode.value)) {
     e.preventDefault();
     handleRenameNode()
   } else if (!editNode.value && e.key === 'Delete') {
     e.preventDefault();
-    if (!hasManagedInSelection.value) {
+    if (!hasProtectedDeleteInSelection.value) {
       handleDeleteNodes();
     }
   } else if (!editNode.value && e.ctrlKey && (e.key === 'D' || e.key === 'd')) {
     e.preventDefault();
-    if (!hasManagedInSelection.value) {
+    if (!hasProtectedDeleteInSelection.value) {
       handleDeleteNodes();
     }
   } else if (!editNode.value && e.ctrlKey && (e.key === 'C' || e.key === 'c')) {
     e.preventDefault();
-    handleCopyNode();
+    if (!hasMockContainerInSelection.value) {
+      handleCopyNode();
+    }
   } else if (!editNode.value && e.ctrlKey && (e.key === 'V' || e.key === 'v')) {
     e.preventDefault();
     if (currentOperationalNode.value && currentOperationalNode.value.type !== 'folder') {
@@ -951,7 +1090,7 @@ const handleNodeKeydown = (e: KeyboardEvent) => {
     }
   } else if (!editNode.value && e.ctrlKey && (e.key === 'X' || e.key === 'x')) {
     e.preventDefault();
-    if (!hasManagedInSelection.value) {
+    if (!hasProtectedMoveInSelection.value) {
       handleCutNode();
     }
   }
@@ -1166,6 +1305,27 @@ onUnmounted(() => {
       width: 16px;
       height: 16px;
       margin-right: 5px;
+
+      &.mock-sub-folder-icon {
+        color: #7c3aed;
+        opacity: 0.8;
+      }
+    }
+
+    .mock-folder-icon {
+      color: #6366f1;
+      flex: 0 0 auto;
+      margin-right: 5px;
+
+      &.is-root {
+        color: #7c3aed;
+      }
+    }
+
+    &.mock-root-folder {
+      .node-top {
+        font-weight: 600;
+      }
     }
 
     .folder-mock-indicator {

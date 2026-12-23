@@ -5,6 +5,7 @@
 
 import type { Method } from '@src/types/request';
 import { ApidocBaseInfo, ApidocProperty } from "../httpNode/types";
+import type { DocMockMeta } from "../httpNode/httpNode";
 
 // Mock节点激活选项卡类型
 export type MockNodeActiveTabType = 'config' | 'logs' | 'guide';
@@ -104,6 +105,7 @@ export type HttpMockNode = {
       location: string;
     };
   }[];
+  mockMeta?: DocMockMeta;
   createdAt: string;
   updatedAt: string;
   isDeleted: boolean;
@@ -127,6 +129,7 @@ export type WebSocketMockNode = {
   response: {
     content: string;
   };
+  mockMeta?: DocMockMeta;
   createdAt: string;
   updatedAt: string;
   isDeleted: boolean;

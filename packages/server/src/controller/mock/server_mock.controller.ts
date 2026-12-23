@@ -51,7 +51,7 @@ export class ServerMockController {
   }
 
   /**
-   * 从已有 HTTP 接口（含自动同步接口）一键创建预填好的 HTTP Mock 节点（readAndWrite 及以上）
+   * 从已有 HTTP / WebSocket 接口（含自动同步接口）一键创建预填好的 Mock 节点并自动收纳至对应 Mock 目录（readAndWrite 及以上）
    */
   @Post('/project/mock/create_from_doc')
   async createHttpMockFromDoc(@Body() params: CreateHttpMockFromDocDto) {

@@ -51,7 +51,7 @@ export const useSkill = defineStore('skill', () => {
         }
         const updatedNode = cloneDeep(serverNode);
         updatedNode.projectId = options.projectId;
-        updatedNode.pid = options.pid || '';
+        updatedNode.pid = createdBannerRes.data?.pid || options.pid || '';
         updatedNode.info.name = options.name;
         updatedNode.info.description = options.description || '';
         if (options.version !== undefined) {
@@ -318,7 +318,7 @@ export const useSkill = defineStore('skill', () => {
         }
         const updatedNode = cloneDeep(serverNode);
         updatedNode.projectId = options.projectId;
-        updatedNode.pid = options.pid || '';
+        updatedNode.pid = createdBannerRes.data?.pid || options.pid || '';
         updatedNode.info.name = options.name;
         updatedNode.info.description = options.description || '';
         if (options.method !== undefined) {
@@ -371,7 +371,7 @@ export const useSkill = defineStore('skill', () => {
     }
     const node = generateEmptyHttpMockNode(nanoid());
     node.projectId = options.projectId;
-    node.pid = options.pid || '';
+    node.pid = await apiNodesCache.resolveTargetPidForNewMock(options.projectId, options.pid);
     node.info.name = options.name;
     node.info.description = options.description || '';
     if (options.method !== undefined) {
@@ -462,7 +462,7 @@ export const useSkill = defineStore('skill', () => {
         }
         const updatedNode = cloneDeep(serverNode);
         updatedNode.projectId = options.projectId;
-        updatedNode.pid = options.pid || '';
+        updatedNode.pid = createdBannerRes.data?.pid || options.pid || '';
         updatedNode.info.name = options.name;
         updatedNode.info.description = options.description || '';
         if (options.protocol !== undefined) {
@@ -623,7 +623,7 @@ export const useSkill = defineStore('skill', () => {
         }
         const updatedNode = cloneDeep(serverNode);
         updatedNode.projectId = options.projectId;
-        updatedNode.pid = options.pid || '';
+        updatedNode.pid = createdBannerRes.data?.pid || options.pid || '';
         updatedNode.info.name = options.name;
         updatedNode.info.description = options.description || '';
         if (options.path !== undefined) {
@@ -679,7 +679,7 @@ export const useSkill = defineStore('skill', () => {
     }
     const node = generateEmptyWebSocketMockNode(nanoid());
     node.projectId = options.projectId;
-    node.pid = options.pid || '';
+    node.pid = await apiNodesCache.resolveTargetPidForNewMock(options.projectId, options.pid);
     node.info.name = options.name;
     node.info.description = options.description || '';
     if (options.path !== undefined) {
