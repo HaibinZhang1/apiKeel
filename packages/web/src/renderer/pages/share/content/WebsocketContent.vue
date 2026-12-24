@@ -212,7 +212,7 @@ const getMessageLanguage = (messageType: string) => {
 }
 </script>
 
-<style scoped>
+<style lang="scss" scoped>
 @import './contentCommon.css';
 
 .message-block {

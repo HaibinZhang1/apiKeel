@@ -124,7 +124,7 @@ axiosInstance.interceptors.response.use(
     const headers = res.headers || {};
     const clientKey = headers['x-client-key'];
     if (clientKey) {
-      sessionStorage.setItem('apikeel/x-client-key', clientKey)
+      try { sessionStorage.setItem('apikeel/x-client-key', clientKey) } catch { }
     }
     const contentType = String(headers['content-type'] || '');
     const contentDisposition = headers['content-disposition'];
@@ -210,7 +210,7 @@ axiosInstance.interceptors.response.use(
               type: 'warning',
             }).then(() => {
               isExpire = false;
-              sessionStorage.clear();
+              try { sessionStorage.clear(); } catch { }
               router.replace('/login');
             }).catch(() => {
               isExpire = false;

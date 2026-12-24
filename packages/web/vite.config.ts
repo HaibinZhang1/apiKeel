@@ -120,12 +120,14 @@ export default defineConfig(({ command }) => {
     },
     build: {
       minify: false,
-      target: 'esnext',
+      target: ['chrome79', 'edge79', 'firefox78', 'safari14'],
+      cssTarget: ['chrome79', 'edge79', 'firefox78', 'safari14'],
+      cssMinify: 'lightningcss',
       outDir: isWebOnly ? 'dist/web' : 'dist/tauri',
       emptyOutDir: true,
       sourcemap: false,
       reportCompressedSize: false,
-      rollupOptions: {
+      rolldownOptions: {
         input: isWebOnly
           ? { index: resolve(import.meta.dirname, './index.html'), mcp: resolve(import.meta.dirname, './mcp.html') }
           : {
@@ -135,12 +137,36 @@ export default defineConfig(({ command }) => {
               contentError: resolve(import.meta.dirname, './content-error.html'),
             },
         output: {
-          manualChunks(id) {
-            if (!id.includes('node_modules')) return;
-            if (id.includes('monaco-editor')) return 'monaco';
-            if (id.includes('element-plus')) return 'element-plus';
-            if (id.includes('vue') || id.includes('pinia')) return 'vue';
-            return 'vendor';
+          codeSplitting: {
+            groups: [
+              {
+                name: 'runtime-helpers',
+                test: /preload-helper|modulepreload-polyfill|@oxc-project/,
+                priority: 50,
+                includeDependenciesRecursively: false,
+              },
+              {
+                name: 'monaco',
+                test: /[\\/]node_modules[\\/].*monaco-editor/,
+                priority: 40,
+                includeDependenciesRecursively: false,
+              },
+              {
+                name: 'element-plus',
+                test: /[\\/]node_modules[\\/].*element-plus/,
+                priority: 30,
+              },
+              {
+                name: 'vue',
+                test: /[\\/]node_modules[\\/].*(vue|pinia)/,
+                priority: 20,
+              },
+              {
+                name: 'vendor',
+                test: /[\\/]node_modules[\\/]/,
+                priority: 10,
+              },
+            ],
           },
         },
       },

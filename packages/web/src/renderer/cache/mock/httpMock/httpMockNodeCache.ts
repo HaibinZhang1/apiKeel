@@ -10,7 +10,7 @@ class HttpMockNodeCache {
       localStorage.setItem(cacheKey.httpMockNode.mock, JSON.stringify(localHttpMock));
     } catch (error) {
       logger.error('缓存HTTP Mock节点失败', { error });
-      localStorage.setItem(cacheKey.httpMockNode.mock, '{}');
+      try { localStorage.setItem(cacheKey.httpMockNode.mock, '{}'); } catch { }
     }
   }
   // 获取缓存httpMock节点信息
@@ -23,7 +23,7 @@ class HttpMockNodeCache {
       return localHttpMock[id];
     } catch (error) {
       logger.error('获取HTTP Mock节点失败', { error });
-      localStorage.setItem(cacheKey.httpMockNode.mock, '{}')
+      try { localStorage.setItem(cacheKey.httpMockNode.mock, '{}'); } catch { }
       return null;
     }
   }

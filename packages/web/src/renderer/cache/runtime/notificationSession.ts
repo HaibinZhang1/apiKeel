@@ -11,7 +11,9 @@ const getDismissedMap = (): Record<string, boolean> => {
 }
 //保存通知关闭状态映射
 const saveDismissedMap = (map: Record<string, boolean>) => {
-  sessionStorage.setItem(NOTIFICATION_DISMISSED_KEY, JSON.stringify(map))
+  try {
+    sessionStorage.setItem(NOTIFICATION_DISMISSED_KEY, JSON.stringify(map))
+  } catch { }
 }
 //检查通知是否已关闭
 export const isNotificationDismissed = (notificationId: string): boolean => {
@@ -36,5 +38,7 @@ export const clearNotificationDismissed = (notificationId: string) => {
 }
 //清除所有通知的关闭状态
 export const clearAllNotificationDismissed = () => {
-  sessionStorage.removeItem(NOTIFICATION_DISMISSED_KEY)
+  try {
+    sessionStorage.removeItem(NOTIFICATION_DISMISSED_KEY)
+  } catch { }
 }

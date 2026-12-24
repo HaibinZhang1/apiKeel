@@ -256,7 +256,7 @@ watch(
 )
 </script>
 
-<style scoped>
+<style lang="scss" scoped>
 .image-config-wrapper {
   display: flex;
   flex-direction: column;

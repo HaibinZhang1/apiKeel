@@ -349,43 +349,43 @@
   --el-fill-color-blank: transparent;
 
   --el-color-primary: #4a9eff;
-  --el-color-primary-light-1: color-mix(in srgb, var(--el-color-primary) 90%, black);
-  --el-color-primary-light-2: color-mix(in srgb, var(--el-color-primary) 80%, black);
-  --el-color-primary-light-3: color-mix(in srgb, var(--el-color-primary) 70%, black);
-  --el-color-primary-light-4: color-mix(in srgb, var(--el-color-primary) 60%, black);
-  --el-color-primary-light-5: color-mix(in srgb, var(--el-color-primary) 50%, black);
+  --el-color-primary-light-1: #438ee6;
+  --el-color-primary-light-2: #3b7ecc;
+  --el-color-primary-light-3: #346fb3;
+  --el-color-primary-light-4: #2c5f99;
+  --el-color-primary-light-5: #254f80;
 
   --el-color-success: #67c23a;
-  --el-color-success-light-3: color-mix(in srgb, var(--el-color-success) 70%, black);
-  --el-color-success-light-5: color-mix(in srgb, var(--el-color-success) 50%, black);
-  --el-color-success-light-7: color-mix(in srgb, var(--el-color-success) 30%, black);
-  --el-color-success-light-8: color-mix(in srgb, var(--el-color-success) 20%, black);
-  --el-color-success-light-9: color-mix(in srgb, var(--el-color-success) 10%, black);
-  --el-color-success-dark-2: color-mix(in srgb, var(--el-color-success) 80%, white);
+  --el-color-success-light-3: #488829;
+  --el-color-success-light-5: #34611d;
+  --el-color-success-light-7: #1f3a11;
+  --el-color-success-light-8: #15270c;
+  --el-color-success-light-9: #0a1306;
+  --el-color-success-dark-2: #85ce61;
 
   --el-color-warning: #e6a23c;
-  --el-color-warning-light-3: color-mix(in srgb, var(--el-color-warning) 70%, black);
-  --el-color-warning-light-5: color-mix(in srgb, var(--el-color-warning) 50%, black);
-  --el-color-warning-light-7: color-mix(in srgb, var(--el-color-warning) 30%, black);
-  --el-color-warning-light-8: color-mix(in srgb, var(--el-color-warning) 20%, black);
-  --el-color-warning-light-9: color-mix(in srgb, var(--el-color-warning) 10%, black);
-  --el-color-warning-dark-2: color-mix(in srgb, var(--el-color-warning) 80%, white);
+  --el-color-warning-light-3: #a1712a;
+  --el-color-warning-light-5: #73511e;
+  --el-color-warning-light-7: #453112;
+  --el-color-warning-light-8: #2e200c;
+  --el-color-warning-light-9: #171006;
+  --el-color-warning-dark-2: #ebb563;
 
   --el-color-danger: #f56c6c;
-  --el-color-danger-light-3: color-mix(in srgb, var(--el-color-danger) 70%, black);
-  --el-color-danger-light-5: color-mix(in srgb, var(--el-color-danger) 50%, black);
-  --el-color-danger-light-7: color-mix(in srgb, var(--el-color-danger) 30%, black);
-  --el-color-danger-light-8: color-mix(in srgb, var(--el-color-danger) 20%, black);
-  --el-color-danger-light-9: color-mix(in srgb, var(--el-color-danger) 10%, black);
-  --el-color-danger-dark-2: color-mix(in srgb, var(--el-color-danger) 80%, white);
+  --el-color-danger-light-3: #ac4c4c;
+  --el-color-danger-light-5: #7b3636;
+  --el-color-danger-light-7: #4a2020;
+  --el-color-danger-light-8: #311616;
+  --el-color-danger-light-9: #190b0b;
+  --el-color-danger-dark-2: #f78989;
 
   --el-color-info: #909399;
-  --el-color-info-light-3: color-mix(in srgb, var(--el-color-info) 70%, black);
-  --el-color-info-light-5: color-mix(in srgb, var(--el-color-info) 50%, black);
-  --el-color-info-light-7: color-mix(in srgb, var(--el-color-info) 30%, black);
-  --el-color-info-light-8: color-mix(in srgb, var(--el-color-info) 20%, black);
-  --el-color-info-light-9: color-mix(in srgb, var(--el-color-info) 10%, black);
-  --el-color-info-dark-2: color-mix(in srgb, var(--el-color-info) 80%, white);
+  --el-color-info-light-3: #65676b;
+  --el-color-info-light-5: #484a4d;
+  --el-color-info-light-7: #2b2c2e;
+  --el-color-info-light-8: #1d1d1f;
+  --el-color-info-light-9: #0e0f0f;
+  --el-color-info-dark-2: #a6a9ad;
 
   --el-box-shadow: 0 0 12px rgba(0, 0, 0, 0.5);
   --el-box-shadow-light: 0 0 12px rgba(0, 0, 0, 0.3);
@@ -447,4 +447,42 @@
 
   --gray-750: #d6d6d6;
   --shadow-light: var(--shadow-sm);
+}
+
+@supports (color: color-mix(in srgb, red 50%, white)) {
+  :root[data-theme="dark"] {
+    --el-color-primary-light-1: color-mix(in srgb, var(--el-color-primary) 90%, black);
+    --el-color-primary-light-2: color-mix(in srgb, var(--el-color-primary) 80%, black);
+    --el-color-primary-light-3: color-mix(in srgb, var(--el-color-primary) 70%, black);
+    --el-color-primary-light-4: color-mix(in srgb, var(--el-color-primary) 60%, black);
+    --el-color-primary-light-5: color-mix(in srgb, var(--el-color-primary) 50%, black);
+
+    --el-color-success-light-3: color-mix(in srgb, var(--el-color-success) 70%, black);
+    --el-color-success-light-5: color-mix(in srgb, var(--el-color-success) 50%, black);
+    --el-color-success-light-7: color-mix(in srgb, var(--el-color-success) 30%, black);
+    --el-color-success-light-8: color-mix(in srgb, var(--el-color-success) 20%, black);
+    --el-color-success-light-9: color-mix(in srgb, var(--el-color-success) 10%, black);
+    --el-color-success-dark-2: color-mix(in srgb, var(--el-color-success) 80%, white);
+
+    --el-color-warning-light-3: color-mix(in srgb, var(--el-color-warning) 70%, black);
+    --el-color-warning-light-5: color-mix(in srgb, var(--el-color-warning) 50%, black);
+    --el-color-warning-light-7: color-mix(in srgb, var(--el-color-warning) 30%, black);
+    --el-color-warning-light-8: color-mix(in srgb, var(--el-color-warning) 20%, black);
+    --el-color-warning-light-9: color-mix(in srgb, var(--el-color-warning) 10%, black);
+    --el-color-warning-dark-2: color-mix(in srgb, var(--el-color-warning) 80%, white);
+
+    --el-color-danger-light-3: color-mix(in srgb, var(--el-color-danger) 70%, black);
+    --el-color-danger-light-5: color-mix(in srgb, var(--el-color-danger) 50%, black);
+    --el-color-danger-light-7: color-mix(in srgb, var(--el-color-danger) 30%, black);
+    --el-color-danger-light-8: color-mix(in srgb, var(--el-color-danger) 20%, black);
+    --el-color-danger-light-9: color-mix(in srgb, var(--el-color-danger) 10%, black);
+    --el-color-danger-dark-2: color-mix(in srgb, var(--el-color-danger) 80%, white);
+
+    --el-color-info-light-3: color-mix(in srgb, var(--el-color-info) 70%, black);
+    --el-color-info-light-5: color-mix(in srgb, var(--el-color-info) 50%, black);
+    --el-color-info-light-7: color-mix(in srgb, var(--el-color-info) 30%, black);
+    --el-color-info-light-8: color-mix(in srgb, var(--el-color-info) 20%, black);
+    --el-color-info-light-9: color-mix(in srgb, var(--el-color-info) 10%, black);
+    --el-color-info-dark-2: color-mix(in srgb, var(--el-color-info) 80%, white);
+  }
 }

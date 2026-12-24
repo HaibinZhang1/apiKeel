@@ -11,9 +11,11 @@ class HttpNodeCache {
       localStorage.setItem(cacheKey.httpNodeCache.httpNode, JSON.stringify(localHttpNode));
     } catch (error) {
       logger.error('缓存HTTP节点失败', { error });
-      const data: Record<string, HttpNode> = {};
-      data[val._id] = val;
-      localStorage.setItem(cacheKey.httpNodeCache.httpNode, JSON.stringify(data));
+      try {
+        const data: Record<string, HttpNode> = {};
+        data[val._id] = val;
+        localStorage.setItem(cacheKey.httpNodeCache.httpNode, JSON.stringify(data));
+      } catch { }
     }
   }
   // 获取缓存HTTP节点信息
@@ -26,7 +28,7 @@ class HttpNodeCache {
       return localHttpNode[id];
     } catch (error) {
       logger.error('获取HTTP节点失败', { error });
-      localStorage.setItem(cacheKey.httpNodeCache.httpNode, '{}')
+      try { localStorage.setItem(cacheKey.httpNodeCache.httpNode, '{}'); } catch { }
       return null;
     }
   }
@@ -38,9 +40,11 @@ class HttpNodeCache {
       localStorage.setItem(cacheKey.httpNodeCache.cookies, JSON.stringify(localData));
     } catch (error) {
       logger.error('缓存HTTP节点Cookie失败', { error });
-      const data: Record<string, ApidocCookie[]> = {};
-      data[projectId] = [];
-      localStorage.setItem(cacheKey.httpNodeCache.cookies, JSON.stringify(data));
+      try {
+        const data: Record<string, ApidocCookie[]> = {};
+        data[projectId] = [];
+        localStorage.setItem(cacheKey.httpNodeCache.cookies, JSON.stringify(data));
+      } catch { }
     }
   }
   // 获取缓存cookie（ApidocCookie[]）
@@ -53,7 +57,7 @@ class HttpNodeCache {
       return localData[projectId];
     } catch (error) {
       logger.error('获取HTTP节点Cookie失败', { error });
-      localStorage.setItem(cacheKey.httpNodeCache.cookies, '{}');
+      try { localStorage.setItem(cacheKey.httpNodeCache.cookies, '{}'); } catch { }
       return [];
     }
   }
@@ -67,7 +71,7 @@ class HttpNodeCache {
       return localData[projectId];
     } catch (error) {
       logger.error('获取preRequest sessionStorage失败', { error });
-      sessionStorage.setItem('httpNodeCache/preRequest/sessionStorage', '{}');
+      try { sessionStorage.setItem('httpNodeCache/preRequest/sessionStorage', '{}'); } catch { }
       return {};
     }
   }
@@ -79,9 +83,11 @@ class HttpNodeCache {
       sessionStorage.setItem('httpNodeCache/preRequest/sessionStorage', JSON.stringify(localData));
     } catch (error) {
       logger.error('设置preRequest sessionStorage失败', { error });
-      const newData: Record<string, Record<string, unknown>> = {};
-      newData[projectId] = data;
-      sessionStorage.setItem('httpNodeCache/preRequest/sessionStorage', JSON.stringify(newData));
+      try {
+        const newData: Record<string, Record<string, unknown>> = {};
+        newData[projectId] = data;
+        sessionStorage.setItem('httpNodeCache/preRequest/sessionStorage', JSON.stringify(newData));
+      } catch { }
     }
   }
   // 获取pre-request的localStorage
@@ -94,7 +100,7 @@ class HttpNodeCache {
       return localData[projectId];
     } catch (error) {
       logger.error('获取preRequest localStorage失败', { error });
-      localStorage.setItem(cacheKey.httpNodeCache.preRequest.localStorage, '{}');
+      try { localStorage.setItem(cacheKey.httpNodeCache.preRequest.localStorage, '{}'); } catch { }
       return {};
     }
   }
@@ -106,9 +112,11 @@ class HttpNodeCache {
       localStorage.setItem(cacheKey.httpNodeCache.preRequest.localStorage, JSON.stringify(localData));
     } catch (error) {
       logger.error('设置preRequest localStorage失败', { error });
-      const newData: Record<string, Record<string, unknown>> = {};
-      newData[projectId] = data;
-      localStorage.setItem(cacheKey.httpNodeCache.preRequest.localStorage, JSON.stringify(newData));
+      try {
+        const newData: Record<string, Record<string, unknown>> = {};
+        newData[projectId] = data;
+        localStorage.setItem(cacheKey.httpNodeCache.preRequest.localStorage, JSON.stringify(newData));
+      } catch { }
     }
   }
 }

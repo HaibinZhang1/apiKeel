@@ -47,7 +47,7 @@ class AppStateCache {
       localStorage.setItem(cacheKey.appState.home.activeTab, activeTab);
     } catch (error) {
       logger.error('设置首页激活Tab失败', { error });
-      localStorage.setItem(cacheKey.appState.home.activeTab, 'projectList');
+      try { localStorage.setItem(cacheKey.appState.home.activeTab, 'projectList'); } catch { }
     }
   }
   // 获取websocket节点激活的参数tab
@@ -60,7 +60,7 @@ class AppStateCache {
       return localActiveTab[id];
     } catch (error) {
       logger.error('获取WebSocket节点参数Tab失败', { error });
-      localStorage.setItem(cacheKey.appState.websocketNode.activeParamsTab, '{}');
+      try { localStorage.setItem(cacheKey.appState.websocketNode.activeParamsTab, '{}'); } catch { }
       return null;
     }
   }
@@ -72,9 +72,11 @@ class AppStateCache {
       localStorage.setItem(cacheKey.appState.websocketNode.activeParamsTab, JSON.stringify(localActiveTab));
     } catch (error) {
       logger.error('设置WebSocket节点参数Tab失败', { error });
-      const data: Record<string, WebsocketActiveTabType> = {};
-      data[id] = val;
-      localStorage.setItem(cacheKey.appState.websocketNode.activeParamsTab, JSON.stringify(data));
+      try {
+        const data: Record<string, WebsocketActiveTabType> = {};
+        data[id] = val;
+        localStorage.setItem(cacheKey.appState.websocketNode.activeParamsTab, JSON.stringify(data));
+      } catch { }
     }
   }
   // 获取HTTP节点激活的参数tab
@@ -87,7 +89,7 @@ class AppStateCache {
       return localActiveTab[id];
     } catch (error) {
       logger.error('获取HTTP节点参数Tab失败', { error });
-      localStorage.setItem(cacheKey.appState.httpNode.activeParamsTab, '{}');
+      try { localStorage.setItem(cacheKey.appState.httpNode.activeParamsTab, '{}'); } catch { }
       return null;
     }
   }
@@ -99,9 +101,11 @@ class AppStateCache {
       localStorage.setItem(cacheKey.appState.httpNode.activeParamsTab, JSON.stringify(localActiveTab));
     } catch (error) {
       logger.error('设置HTTP节点参数Tab失败', { error });
-      const data: Record<string, string> = {};
-      data[id] = val;
-      localStorage.setItem(cacheKey.appState.httpNode.activeParamsTab, JSON.stringify(data));
+      try {
+        const data: Record<string, string> = {};
+        data[id] = val;
+        localStorage.setItem(cacheKey.appState.httpNode.activeParamsTab, JSON.stringify(data));
+      } catch { }
     }
   }
   // 获取Mock节点激活的tab
@@ -114,7 +118,7 @@ class AppStateCache {
       return localActiveTab[id];
     } catch (error) {
       logger.error('获取Mock节点Tab失败', { error });
-      localStorage.setItem(cacheKey.appState.mockNode.activeTab, '{}');
+      try { localStorage.setItem(cacheKey.appState.mockNode.activeTab, '{}'); } catch { }
       return 'config';
     }
   }
@@ -126,9 +130,11 @@ class AppStateCache {
       localStorage.setItem(cacheKey.appState.mockNode.activeTab, JSON.stringify(localActiveTab));
     } catch (error) {
       logger.error('设置Mock节点Tab失败', { error });
-      const data: Record<string, MockNodeActiveTabType> = {};
-      data[id] = val;
-      localStorage.setItem(cacheKey.appState.mockNode.activeTab, JSON.stringify(data));
+      try {
+        const data: Record<string, MockNodeActiveTabType> = {};
+        data[id] = val;
+        localStorage.setItem(cacheKey.appState.mockNode.activeTab, JSON.stringify(data));
+      } catch { }
     }
   }
   // 设置分享文档参数块折叠状态
@@ -139,9 +145,11 @@ class AppStateCache {
       localStorage.setItem(cacheKey.appState.share.collapse, JSON.stringify(localData));
     } catch (error) {
       logger.error('设置分享文档折叠状态失败', { error });
-      const data: Record<string, Record<string, boolean>> = {};
-      data[tabId] = blockStates;
-      localStorage.setItem(cacheKey.appState.share.collapse, JSON.stringify(data));
+      try {
+        const data: Record<string, Record<string, boolean>> = {};
+        data[tabId] = blockStates;
+        localStorage.setItem(cacheKey.appState.share.collapse, JSON.stringify(data));
+      } catch { }
     }
   }
   // 获取分享文档参数块折叠状态
@@ -154,7 +162,7 @@ class AppStateCache {
       return localData[tabId];
     } catch (error) {
       logger.error('获取分享文档折叠状态失败', { error });
-      localStorage.setItem(cacheKey.appState.share.collapse, '{}');
+      try { localStorage.setItem(cacheKey.appState.share.collapse, '{}'); } catch { }
       return null;
     }
   }
@@ -169,9 +177,11 @@ class AppStateCache {
       localStorage.setItem(cacheKey.appState.share.collapse, JSON.stringify(localData));
     } catch (error) {
       logger.error('更新分享文档折叠状态失败', { error });
-      const data: Record<string, Record<string, boolean>> = {};
-      data[tabId] = { [blockName]: isExpanded };
-      localStorage.setItem(cacheKey.appState.share.collapse, JSON.stringify(data));
+      try {
+        const data: Record<string, Record<string, boolean>> = {};
+        data[tabId] = { [blockName]: isExpanded };
+        localStorage.setItem(cacheKey.appState.share.collapse, JSON.stringify(data));
+      } catch { }
     }
   }
   // 获取当前活跃的本地数据管理菜单
@@ -194,7 +204,7 @@ class AppStateCache {
       localStorage.setItem(cacheKey.appState.localData.activeMenu, activeMenu);
     } catch (error) {
       logger.error('设置本地数据菜单失败', { error });
-      localStorage.setItem(cacheKey.appState.localData.activeMenu, 'localStorage');
+      try { localStorage.setItem(cacheKey.appState.localData.activeMenu, 'localStorage'); } catch { }
     }
   }
   // 设置选中的缓存卡片类型
@@ -203,7 +213,7 @@ class AppStateCache {
       localStorage.setItem(cacheKey.appState.cacheManager.cacheType, cacheType);
     } catch (error) {
       logger.error('设置选中缓存类型失败', { error });
-      localStorage.setItem(cacheKey.appState.cacheManager.cacheType, 'localStorage');
+      try { localStorage.setItem(cacheKey.appState.cacheManager.cacheType, 'localStorage'); } catch { }
     }
   }
   // 获取选中的缓存卡片类型
@@ -226,7 +236,7 @@ class AppStateCache {
       return localData[mockNodeId][responseIndex];
     } catch (error) {
       logger.error('获取Mock响应条件折叠状态失败', { error });
-      localStorage.setItem(cacheKey.appState.mockNode.conditionCollapse, '{}');
+      try { localStorage.setItem(cacheKey.appState.mockNode.conditionCollapse, '{}'); } catch { }
       return false;
     }
   }
@@ -241,9 +251,11 @@ class AppStateCache {
       localStorage.setItem(cacheKey.appState.mockNode.conditionCollapse, JSON.stringify(localData));
     } catch (error) {
       logger.error('设置Mock响应条件折叠状态失败', { error });
-      const data: Record<string, Record<number, boolean>> = {};
-      data[mockNodeId] = { [responseIndex]: isCollapsed };
-      localStorage.setItem(cacheKey.appState.mockNode.conditionCollapse, JSON.stringify(data));
+      try {
+        const data: Record<string, Record<number, boolean>> = {};
+        data[mockNodeId] = { [responseIndex]: isCollapsed };
+        localStorage.setItem(cacheKey.appState.mockNode.conditionCollapse, JSON.stringify(data));
+      } catch { }
     }
   }
   // 获取HttpMock响应返回头配置折叠状态
@@ -256,7 +268,7 @@ class AppStateCache {
       return localData[mockNodeId][responseIndex];
     } catch (error) {
       logger.error('获取Mock响应头折叠状态失败', { error });
-      localStorage.setItem(cacheKey.appState.mockNode.headersCollapse, '{}');
+      try { localStorage.setItem(cacheKey.appState.mockNode.headersCollapse, '{}'); } catch { }
       return false;
     }
   }
@@ -271,9 +283,11 @@ class AppStateCache {
       localStorage.setItem(cacheKey.appState.mockNode.headersCollapse, JSON.stringify(localData));
     } catch (error) {
       logger.error('设置Mock响应头折叠状态失败', { error });
-      const data: Record<string, Record<number, boolean>> = {};
-      data[mockNodeId] = { [responseIndex]: isCollapsed };
-      localStorage.setItem(cacheKey.appState.mockNode.headersCollapse, JSON.stringify(data));
+      try {
+        const data: Record<string, Record<number, boolean>> = {};
+        data[mockNodeId] = { [responseIndex]: isCollapsed };
+        localStorage.setItem(cacheKey.appState.mockNode.headersCollapse, JSON.stringify(data));
+      } catch { }
     }
   }
   // 获取 Mock JSON 随机大小提示是否可见
@@ -357,7 +371,7 @@ class AppStateCache {
       localStorage.setItem(cacheKey.appState.httpNode.responseCollapse, JSON.stringify(localData));
     } catch (error) {
       logger.error('设置HTTP节点响应折叠状态失败', { error });
-      localStorage.setItem(cacheKey.appState.httpNode.responseCollapse, '{}');
+      try { localStorage.setItem(cacheKey.appState.httpNode.responseCollapse, '{}'); } catch { }
     }
   }
   // 获取AI对话框矩形信息
@@ -493,9 +507,11 @@ class AppStateCache {
       localStorage.setItem(cacheKey.appState.mockNode.logViewMode, JSON.stringify(localData));
     } catch (error) {
       logger.error('设置Mock日志视图模式失败', { error });
-      const data: Record<string, 'compact' | 'detailed'> = {};
-      data[nodeId] = mode;
-      localStorage.setItem(cacheKey.appState.mockNode.logViewMode, JSON.stringify(data));
+      try {
+        const data: Record<string, 'compact' | 'detailed'> = {};
+        data[nodeId] = mode;
+        localStorage.setItem(cacheKey.appState.mockNode.logViewMode, JSON.stringify(data));
+      } catch { }
     }
   }
   // 获取WebSocket消息块折叠状态
@@ -508,7 +524,7 @@ class AppStateCache {
       return localData[nodeId][blockId];
     } catch (error) {
       logger.error('获取WebSocket消息块折叠状态失败', { error });
-      localStorage.setItem(cacheKey.appState.websocketNode.messageBlockCollapse, '{}');
+      try { localStorage.setItem(cacheKey.appState.websocketNode.messageBlockCollapse, '{}'); } catch { }
       return false;
     }
   }
@@ -523,9 +539,11 @@ class AppStateCache {
       localStorage.setItem(cacheKey.appState.websocketNode.messageBlockCollapse, JSON.stringify(localData));
     } catch (error) {
       logger.error('设置WebSocket消息块折叠状态失败', { error });
-      const data: Record<string, Record<string, boolean>> = {};
-      data[nodeId] = { [blockId]: isCollapsed };
-      localStorage.setItem(cacheKey.appState.websocketNode.messageBlockCollapse, JSON.stringify(data));
+      try {
+        const data: Record<string, Record<string, boolean>> = {};
+        data[nodeId] = { [blockId]: isCollapsed };
+        localStorage.setItem(cacheKey.appState.websocketNode.messageBlockCollapse, JSON.stringify(data));
+      } catch { }
     }
   }
   // 获取Banner视图模式

@@ -9,7 +9,7 @@ class AppWorkbenchCache {
       localStorage.setItem(cacheKey.appWorkbench.header.tabs, JSON.stringify(tabs));
     } catch (error) {
       logger.error('保存AppWorkbench页签失败', { error });
-      localStorage.setItem(cacheKey.appWorkbench.header.tabs, '[]');
+      try { localStorage.setItem(cacheKey.appWorkbench.header.tabs, '[]'); } catch { }
     }
   }
   // 获取header tabs
@@ -18,7 +18,7 @@ class AppWorkbenchCache {
       return JSON.parse(localStorage.getItem(cacheKey.appWorkbench.header.tabs) || '[]');
     } catch (error) {
       logger.error('获取AppWorkbench页签失败', { error });
-      localStorage.setItem(cacheKey.appWorkbench.header.tabs, '[]');
+      try { localStorage.setItem(cacheKey.appWorkbench.header.tabs, '[]'); } catch { }
       return [];
     }
   }
@@ -28,7 +28,7 @@ class AppWorkbenchCache {
       localStorage.setItem(cacheKey.appWorkbench.header.activeTab, tabId);
     } catch (error) {
       logger.error('保存AppWorkbench活跃页签失败', { error });
-      localStorage.setItem(cacheKey.appWorkbench.header.activeTab, '');
+      try { localStorage.setItem(cacheKey.appWorkbench.header.activeTab, ''); } catch { }
     }
   }
   // 获取header当前活跃的tab
@@ -37,7 +37,7 @@ class AppWorkbenchCache {
       return localStorage.getItem(cacheKey.appWorkbench.header.activeTab) || '';
     } catch (error) {
       logger.error('获取AppWorkbench活跃页签失败', { error });
-      localStorage.setItem(cacheKey.appWorkbench.header.activeTab, '');
+      try { localStorage.setItem(cacheKey.appWorkbench.header.activeTab, ''); } catch { }
       return '';
     }
   }

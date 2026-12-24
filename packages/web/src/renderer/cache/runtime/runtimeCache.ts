@@ -47,7 +47,7 @@ class RuntimeCache {
       return parsedInfo
     } catch (error) {
       logger.error('获取用户信息失败', { error })
-      localStorage.removeItem(cacheKey.runtime.userInfo)
+      try { localStorage.removeItem(cacheKey.runtime.userInfo) } catch { }
       return null
     }
   }
@@ -63,7 +63,7 @@ class RuntimeCache {
       return true
     } catch (error) {
       logger.error('更新用户信息失败', { error })
-      localStorage.removeItem(cacheKey.runtime.userInfo)
+      try { localStorage.removeItem(cacheKey.runtime.userInfo) } catch { }
       return false
     }
   }
@@ -74,7 +74,7 @@ class RuntimeCache {
       return true
     } catch (error) {
       logger.error('清除用户信息失败', { error })
-      localStorage.removeItem(cacheKey.runtime.userInfo)
+      try { localStorage.removeItem(cacheKey.runtime.userInfo) } catch { }
       return false
     }
   }

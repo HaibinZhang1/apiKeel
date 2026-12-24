@@ -92,7 +92,12 @@ const routes: Array<RouteRecordRaw> = [
 
 // 判断 lastVisitPage 路径是否匹配 routes 中的 path
 const getRedirectPath = () => {
-  const lastVisitPage = localStorage.getItem("history/lastVisitePage");
+  let lastVisitPage: string | null = null;
+  try {
+    lastVisitPage = localStorage.getItem("history/lastVisitePage");
+  } catch {
+    return "/home";
+  }
   if (!lastVisitPage) {
     return "/home";
   }
@@ -194,7 +199,9 @@ router.beforeEach(async (to, _, next) => {
 
 router.afterEach((to) => {
   if (isMcpExecutorWindow()) return;
-  localStorage.setItem("history/lastVisitePage", to.fullPath);
+  try {
+    localStorage.setItem("history/lastVisitePage", to.fullPath);
+  } catch { }
   const runtimeStore = useRuntime();
   if (runtimeStore.networkMode !== 'offline') {
     NProgress.done();

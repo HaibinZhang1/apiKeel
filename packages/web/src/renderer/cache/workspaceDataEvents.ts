@@ -1,5 +1,12 @@
 const listeners = new Set<(stores: string[], external: boolean) => void>()
-const channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('apikeel-workspace-data')
+let channel: BroadcastChannel | null = null
+if (typeof BroadcastChannel !== 'undefined') {
+  try {
+    channel = new BroadcastChannel('apikeel-workspace-data')
+  } catch {
+    channel = null
+  }
+}
 const pendingStores = new Set<string>()
 let publishTimer: ReturnType<typeof setTimeout> | undefined
 // 通知当前窗口中的数据订阅者

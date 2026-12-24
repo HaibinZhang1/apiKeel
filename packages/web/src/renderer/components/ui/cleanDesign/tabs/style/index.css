@@ -11,7 +11,7 @@
   --clean-tabs-text-hover: #374151;
   
   /* 卡片模式 - 参考图片风格 */
-  --clean-tabs-card-bg: oklch(0.97 0 0);
+  --clean-tabs-card-bg: #f5f5f5;
   --clean-tabs-card-active-bg: var(--bg-primary);
   --clean-tabs-card-border: transparent;
   --clean-tabs-card-shadow: 0 1px 3px 0 var(--color-tabs-shadow);

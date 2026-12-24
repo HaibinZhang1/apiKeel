@@ -122,7 +122,7 @@ defineProps<Props>()
 const { t } = useI18n()
 </script>
 
-<style scoped>
+<style lang="scss" scoped>
 .file-config-wrapper {
   display: flex;
   flex-direction: column;

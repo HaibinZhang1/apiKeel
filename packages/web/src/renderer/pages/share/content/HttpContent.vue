@@ -312,7 +312,7 @@ const formatJsonString = (jsonStr: string) => {
 }
 </script>
 
-<style scoped>
+<style lang="scss" scoped>
 @import './contentCommon.css';
 
 .method-label {

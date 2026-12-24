@@ -116,7 +116,7 @@ const toggleBlock = (block: 'condition' | 'response') => {
 }
 </script>
 
-<style scoped>
+<style lang="scss" scoped>
 @import './contentCommon.css';
 
 .mock-label {

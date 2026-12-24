@@ -1,5 +1,13 @@
-import * as monaco from 'monaco-editor';
+import type * as monaco from 'monaco-editor';
 import type { CompletionSuggestion } from '@/components/ui/cleanDesign/codeEditor/types';
+
+// 使用数值常量避免静态导入整包 monaco-editor 拖慢首屏加载
+const CompletionItemKind = {
+  Method: 0 as monaco.languages.CompletionItemKind.Method,
+  Variable: 4 as monaco.languages.CompletionItemKind.Variable,
+  Property: 9 as monaco.languages.CompletionItemKind.Property,
+  Keyword: 17 as monaco.languages.CompletionItemKind.Keyword,
+} as const;
 
 // req 对象的代码提示配置
 export const reqCompletionSuggestions: CompletionSuggestion[] = [
@@ -8,7 +16,7 @@ export const reqCompletionSuggestions: CompletionSuggestion[] = [
       label: 'req',
       description: '请求对象(包含所有请求信息)'
     },
-    kind: monaco.languages.CompletionItemKind.Variable,
+    kind: CompletionItemKind.Variable,
     insertText: 'req',
     keyword: 'req',
     sortText: '1'
@@ -18,7 +26,7 @@ export const reqCompletionSuggestions: CompletionSuggestion[] = [
       label: 'method',
       description: '请求方法(GET、POST、PUT、DELETE等)'
     },
-    kind: monaco.languages.CompletionItemKind.Property,
+    kind: CompletionItemKind.Property,
     insertText: 'method',
     keyword: 'req.method',
     sortText: 'a'
@@ -28,7 +36,7 @@ export const reqCompletionSuggestions: CompletionSuggestion[] = [
       label: 'url',
       description: '请求URL'
     },
-    kind: monaco.languages.CompletionItemKind.Property,
+    kind: CompletionItemKind.Property,
     insertText: 'url',
     keyword: 'req.url',
     sortText: 'b'
@@ -38,7 +46,7 @@ export const reqCompletionSuggestions: CompletionSuggestion[] = [
       label: 'originalUrl',
       description: '原始请求URL'
     },
-    kind: monaco.languages.CompletionItemKind.Property,
+    kind: CompletionItemKind.Property,
     insertText: 'originalUrl',
     keyword: 'req.originalUrl',
     sortText: 'c'
@@ -48,7 +56,7 @@ export const reqCompletionSuggestions: CompletionSuggestion[] = [
       label: 'path',
       description: '请求路径'
     },
-    kind: monaco.languages.CompletionItemKind.Property,
+    kind: CompletionItemKind.Property,
     insertText: 'path',
     keyword: 'req.path',
     sortText: 'd'
@@ -58,7 +66,7 @@ export const reqCompletionSuggestions: CompletionSuggestion[] = [
       label: 'search',
       description: '查询字符串(包含?)'
     },
-    kind: monaco.languages.CompletionItemKind.Property,
+    kind: CompletionItemKind.Property,
     insertText: 'search',
     keyword: 'req.search',
     sortText: 'e'
@@ -68,7 +76,7 @@ export const reqCompletionSuggestions: CompletionSuggestion[] = [
       label: 'query',
       description: '查询参数对象'
     },
-    kind: monaco.languages.CompletionItemKind.Property,
+    kind: CompletionItemKind.Property,
     insertText: 'query',
     keyword: 'req.query',
     sortText: 'f'
@@ -78,7 +86,7 @@ export const reqCompletionSuggestions: CompletionSuggestion[] = [
       label: 'headers',
       description: '请求头对象'
     },
-    kind: monaco.languages.CompletionItemKind.Property,
+    kind: CompletionItemKind.Property,
     insertText: 'headers',
     keyword: 'req.headers',
     sortText: 'g'
@@ -88,7 +96,7 @@ export const reqCompletionSuggestions: CompletionSuggestion[] = [
       label: 'body',
       description: '请求体数据'
     },
-    kind: monaco.languages.CompletionItemKind.Property,
+    kind: CompletionItemKind.Property,
     insertText: 'body',
     keyword: 'req.body',
     sortText: 'h'
@@ -98,7 +106,7 @@ export const reqCompletionSuggestions: CompletionSuggestion[] = [
       label: 'cookies',
       description: 'Cookie对象'
     },
-    kind: monaco.languages.CompletionItemKind.Property,
+    kind: CompletionItemKind.Property,
     insertText: 'cookies',
     keyword: 'req.cookies',
     sortText: 'i'
@@ -108,7 +116,7 @@ export const reqCompletionSuggestions: CompletionSuggestion[] = [
       label: 'ip',
       description: '客户端IP地址'
     },
-    kind: monaco.languages.CompletionItemKind.Property,
+    kind: CompletionItemKind.Property,
     insertText: 'ip',
     keyword: 'req.ip',
     sortText: 'j'
@@ -118,7 +126,7 @@ export const reqCompletionSuggestions: CompletionSuggestion[] = [
       label: 'protocol',
       description: '请求协议(http或https)'
     },
-    kind: monaco.languages.CompletionItemKind.Property,
+    kind: CompletionItemKind.Property,
     insertText: 'protocol',
     keyword: 'req.protocol',
     sortText: 'k'
@@ -128,7 +136,7 @@ export const reqCompletionSuggestions: CompletionSuggestion[] = [
       label: 'secure',
       description: '是否为HTTPS请求'
     },
-    kind: monaco.languages.CompletionItemKind.Property,
+    kind: CompletionItemKind.Property,
     insertText: 'secure',
     keyword: 'req.secure',
     sortText: 'l'
@@ -138,7 +146,7 @@ export const reqCompletionSuggestions: CompletionSuggestion[] = [
       label: 'xhr',
       description: '是否为Ajax请求'
     },
-    kind: monaco.languages.CompletionItemKind.Property,
+    kind: CompletionItemKind.Property,
     insertText: 'xhr',
     keyword: 'req.xhr',
     sortText: 'm'
@@ -148,7 +156,7 @@ export const reqCompletionSuggestions: CompletionSuggestion[] = [
       label: 'hostname',
       description: '主机名'
     },
-    kind: monaco.languages.CompletionItemKind.Property,
+    kind: CompletionItemKind.Property,
     insertText: 'hostname',
     keyword: 'req.hostname',
     sortText: 'n'
@@ -158,7 +166,7 @@ export const reqCompletionSuggestions: CompletionSuggestion[] = [
       label: 'host',
       description: '主机(包含端口)'
     },
-    kind: monaco.languages.CompletionItemKind.Property,
+    kind: CompletionItemKind.Property,
     insertText: 'host',
     keyword: 'req.host',
     sortText: 'o'
@@ -168,7 +176,7 @@ export const reqCompletionSuggestions: CompletionSuggestion[] = [
       label: 'origin',
       description: '请求来源'
     },
-    kind: monaco.languages.CompletionItemKind.Property,
+    kind: CompletionItemKind.Property,
     insertText: 'origin',
     keyword: 'req.origin',
     sortText: 'p'
@@ -178,7 +186,7 @@ export const reqCompletionSuggestions: CompletionSuggestion[] = [
       label: 'get',
       description: '获取请求头的值'
     },
-    kind: monaco.languages.CompletionItemKind.Method,
+    kind: CompletionItemKind.Method,
     insertText: 'get("header-name")',
     keyword: 'req.get',
     sortText: 'q'
@@ -188,7 +196,7 @@ export const reqCompletionSuggestions: CompletionSuggestion[] = [
       label: 'userAgent',
       description: '用户代理字符串'
     },
-    kind: monaco.languages.CompletionItemKind.Property,
+    kind: CompletionItemKind.Property,
     insertText: 'userAgent',
     keyword: 'req.userAgent',
     sortText: 'r'
@@ -198,7 +206,7 @@ export const reqCompletionSuggestions: CompletionSuggestion[] = [
       label: 'contentType',
       description: '内容类型'
     },
-    kind: monaco.languages.CompletionItemKind.Property,
+    kind: CompletionItemKind.Property,
     insertText: 'contentType',
     keyword: 'req.contentType',
     sortText: 's'
@@ -208,7 +216,7 @@ export const reqCompletionSuggestions: CompletionSuggestion[] = [
       label: 'referer',
       description: '来源页面URL'
     },
-    kind: monaco.languages.CompletionItemKind.Property,
+    kind: CompletionItemKind.Property,
     insertText: 'referer',
     keyword: 'req.referer',
     sortText: 't'
@@ -218,7 +226,7 @@ export const reqCompletionSuggestions: CompletionSuggestion[] = [
       label: 'authorization',
       description: '认证信息'
     },
-    kind: monaco.languages.CompletionItemKind.Property,
+    kind: CompletionItemKind.Property,
     insertText: 'authorization',
     keyword: 'req.authorization',
     sortText: 'u'
@@ -228,7 +236,7 @@ export const reqCompletionSuggestions: CompletionSuggestion[] = [
       label: 'accept',
       description: '可接受的内容类型'
     },
-    kind: monaco.languages.CompletionItemKind.Property,
+    kind: CompletionItemKind.Property,
     insertText: 'accept',
     keyword: 'req.accept',
     sortText: 'v'
@@ -238,7 +246,7 @@ export const reqCompletionSuggestions: CompletionSuggestion[] = [
       label: 'acceptLanguage',
       description: '可接受的语言'
     },
-    kind: monaco.languages.CompletionItemKind.Property,
+    kind: CompletionItemKind.Property,
     insertText: 'acceptLanguage',
     keyword: 'req.acceptLanguage',
     sortText: 'w'
@@ -248,7 +256,7 @@ export const reqCompletionSuggestions: CompletionSuggestion[] = [
       label: 'acceptEncoding',
       description: '可接受的编码方式'
     },
-    kind: monaco.languages.CompletionItemKind.Property,
+    kind: CompletionItemKind.Property,
     insertText: 'acceptEncoding',
     keyword: 'req.acceptEncoding',
     sortText: 'x'
@@ -258,7 +266,7 @@ export const reqCompletionSuggestions: CompletionSuggestion[] = [
       label: 'contentLength',
       description: '内容长度'
     },
-    kind: monaco.languages.CompletionItemKind.Property,
+    kind: CompletionItemKind.Property,
     insertText: 'contentLength',
     keyword: 'req.contentLength',
     sortText: 'y'
@@ -268,7 +276,7 @@ export const reqCompletionSuggestions: CompletionSuggestion[] = [
       label: 'timestamp',
       description: '请求时间戳(毫秒)'
     },
-    kind: monaco.languages.CompletionItemKind.Property,
+    kind: CompletionItemKind.Property,
     insertText: 'timestamp',
     keyword: 'req.timestamp',
     sortText: 'z'
@@ -278,7 +286,7 @@ export const reqCompletionSuggestions: CompletionSuggestion[] = [
       label: 'datetime',
       description: '请求时间(ISO格式)'
     },
-    kind: monaco.languages.CompletionItemKind.Property,
+    kind: CompletionItemKind.Property,
     insertText: 'datetime',
     keyword: 'req.datetime',
     sortText: 'z1'
@@ -288,7 +296,7 @@ export const reqCompletionSuggestions: CompletionSuggestion[] = [
       label: 'params',
       description: '路径参数对象'
     },
-    kind: monaco.languages.CompletionItemKind.Property,
+    kind: CompletionItemKind.Property,
     insertText: 'params',
     keyword: 'req.params',
     sortText: 'z2'
@@ -298,7 +306,7 @@ export const reqCompletionSuggestions: CompletionSuggestion[] = [
       label: 'variables',
       description: '项目变量对象'
     },
-    kind: monaco.languages.CompletionItemKind.Property,
+    kind: CompletionItemKind.Property,
     insertText: 'variables',
     keyword: 'req.variables',
     sortText: 'z3'
@@ -308,7 +316,7 @@ export const reqCompletionSuggestions: CompletionSuggestion[] = [
       label: 'return',
       description: '返回布尔值'
     },
-    kind: monaco.languages.CompletionItemKind.Keyword,
+    kind: CompletionItemKind.Keyword,
     insertText: 'return ',
     keyword: 'return',
     sortText: '0'
@@ -318,7 +326,7 @@ export const reqCompletionSuggestions: CompletionSuggestion[] = [
       label: 'true',
       description: '布尔值:真'
     },
-    kind: monaco.languages.CompletionItemKind.Keyword,
+    kind: CompletionItemKind.Keyword,
     insertText: 'true',
     keyword: 'true',
     sortText: '2'
@@ -328,7 +336,7 @@ export const reqCompletionSuggestions: CompletionSuggestion[] = [
       label: 'false',
       description: '布尔值:假'
     },
-    kind: monaco.languages.CompletionItemKind.Keyword,
+    kind: CompletionItemKind.Keyword,
     insertText: 'false',
     keyword: 'false',
     sortText: '3'

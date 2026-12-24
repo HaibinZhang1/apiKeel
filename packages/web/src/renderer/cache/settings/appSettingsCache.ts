@@ -135,18 +135,18 @@ class AppSettingsCache {
   }
   // 获取服务器地址
   getServerUrl(): string {
+    const defaultUrl = (!config.isDev && !this.isDesktopEnv() && typeof window !== 'undefined')
+      ? window.location.origin
+      : config.renderConfig.httpRequest.url;
     try {
       const serverUrl = localStorage.getItem(cacheKey.settings.app.serverUrl);
       if (serverUrl) {
         return serverUrl;
       }
-      if (!config.isDev && !this.isDesktopEnv() && typeof window !== 'undefined') {
-        return window.location.origin;
-      }
-      return config.renderConfig.httpRequest.url;
+      return defaultUrl;
     } catch (error) {
       logger.error('获取服务器地址失败', { error });
-      return config.renderConfig.httpRequest.url;
+      return defaultUrl;
     }
   }
   // 设置服务器地址

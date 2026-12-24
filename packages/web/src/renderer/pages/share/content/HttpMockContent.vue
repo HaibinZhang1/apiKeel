@@ -260,7 +260,7 @@ const getTextModeLabel = (mode: string) => {
 }
 </script>
 
-<style scoped>
+<style lang="scss" scoped>
 @import './contentCommon.css';
 
 .mock-label {

@@ -52,14 +52,6 @@
       </template>
     </el-table-column>
 
-    <el-table-column prop="nullable" :label="t('可空')" width="58" align="center">
-      <template #default="{ row }">
-        <span v-if="row.nullable === true" class="text-muted">{{ t('是') }}</span>
-        <span v-else-if="row.nullable === false" class="text-muted">{{ t('否') }}</span>
-        <span v-else class="dash-placeholder">-</span>
-      </template>
-    </el-table-column>
-
     <el-table-column prop="minLength" :label="t('最小长度')" width="80" align="center">
       <template #default="{ row }">
         <span v-if="isFiniteNum(row.minLength)" class="mono">{{ row.minLength }}</span>

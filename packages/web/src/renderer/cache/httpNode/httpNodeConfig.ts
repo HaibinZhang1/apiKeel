@@ -4,8 +4,12 @@ import { generateDefaultHttpNodeConfig } from '@/helper';
 import { cacheKey } from '../cacheKey';
 class HttpNodeConfigCache {
   constructor() {
-    if (!localStorage.getItem(cacheKey.httpNodeCache.config)) {
-      localStorage.setItem(cacheKey.httpNodeCache.config, '{}');
+    try {
+      if (!localStorage.getItem(cacheKey.httpNodeCache.config)) {
+        localStorage.setItem(cacheKey.httpNodeCache.config, '{}');
+      }
+    } catch (error) {
+      logger.error('初始化HTTP节点配置缓存失败', { error });
     }
   }
   // 获取HTTP节点配置
@@ -18,7 +22,7 @@ class HttpNodeConfigCache {
       return { ...generateDefaultHttpNodeConfig(), ...localData[projectId] };
     } catch (error) {
       logger.error('获取HTTP节点配置失败', { error });
-      localStorage.setItem(cacheKey.httpNodeCache.config, '{}');
+      try { localStorage.setItem(cacheKey.httpNodeCache.config, '{}'); } catch { }
       return null;
     }
   }
@@ -31,9 +35,11 @@ class HttpNodeConfigCache {
       localStorage.setItem(cacheKey.httpNodeCache.config, JSON.stringify(localData));
     } catch (error) {
       logger.error('设置HTTP节点配置失败', { error });
-      const data: Record<string, HttpNodeConfig> = {};
-      data[projectId] = { ...generateDefaultHttpNodeConfig(), ...config } as HttpNodeConfig;
-      localStorage.setItem(cacheKey.httpNodeCache.config, JSON.stringify(data));
+      try {
+        const data: Record<string, HttpNodeConfig> = {};
+        data[projectId] = { ...generateDefaultHttpNodeConfig(), ...config } as HttpNodeConfig;
+        localStorage.setItem(cacheKey.httpNodeCache.config, JSON.stringify(data));
+      } catch { }
     }
   }
 }

@@ -21,7 +21,7 @@ class ProjectWorkbenchCache {
       return localData;
     } catch (error) {
       logger.error('获取项目工作区导航项失败', { error });
-      localStorage.setItem(cacheKey.projectWorkbench.node.navs, '{}');
+      try { localStorage.setItem(cacheKey.projectWorkbench.node.navs, '{}'); } catch { }
       return {};
     }
   }
@@ -32,7 +32,7 @@ class ProjectWorkbenchCache {
       localStorage.setItem(cacheKey.projectWorkbench.node.navs, JSON.stringify(navs));
     } catch (error) {
       logger.error('设置项目工作区导航项失败', { error });
-      localStorage.setItem(cacheKey.projectWorkbench.node.navs, '{}');
+      try { localStorage.setItem(cacheKey.projectWorkbench.node.navs, '{}'); } catch { }
     }
   }
   // 兼容 share 目录 - 获取项目工作区tabs
@@ -53,7 +53,7 @@ class ProjectWorkbenchCache {
       return [];
     } catch (error) {
       logger.error('获取项目工作区固定工具栏操作失败', { error });
-      localStorage.setItem(cacheKey.projectWorkbench.pinToolbarOperations, '[]');
+      try { localStorage.setItem(cacheKey.projectWorkbench.pinToolbarOperations, '[]'); } catch { }
       return [];
     }
   }

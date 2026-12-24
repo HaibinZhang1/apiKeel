@@ -1,3 +1,4 @@
+import { reportBootstrapError } from './polyfills';
 import { initializePlatform } from './platform/bootstrap';
 import type { DesktopMockRequest } from '@src/types/desktop';
 import type { ApidocVariable } from '@src/types/httpNode/types';
@@ -27,4 +28,4 @@ void initializePlatform().then(async () => {
     }
   });
   await invoke('executor_ready');
-}).catch(error => window.reportError(error));
+}).catch(reportBootstrapError);

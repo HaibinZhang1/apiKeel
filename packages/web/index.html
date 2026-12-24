@@ -3,12 +3,13 @@
 
 <head>
   <meta charset="UTF-8" />
+  <meta http-equiv="X-UA-Compatible" content="IE=edge" />
   <link rel="icon" type="image/x-icon" href="/favicon.ico" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <script>
     (function () {
       try {
-        const theme = localStorage.getItem('settings/app/theme') || 'light';
+        var theme = localStorage.getItem('settings/app/theme') || 'light';
         if (theme === 'dark') {
           document.documentElement.setAttribute('data-theme', 'dark');
         } else if (theme === 'auto') {
@@ -783,6 +784,109 @@
   </div>
   <script>
     (function () {
+      var skeleton = document.getElementById('app-skeleton');
+      var appContainer = document.getElementById('app');
+      var mounted = false;
+      var fallbackShown = false;
+      var observer = null;
+      var bootTimeoutTimer = null;
+
+      function isAppMounted() {
+        return !!(appContainer && appContainer.childElementCount > 0);
+      }
+
+      function hideSkeleton() {
+        mounted = true;
+        if (bootTimeoutTimer) {
+          clearTimeout(bootTimeoutTimer);
+          bootTimeoutTimer = null;
+        }
+        if (observer) {
+          try { observer.disconnect(); } catch (e) { }
+          observer = null;
+        }
+        if (skeleton && skeleton.parentNode) {
+          skeleton.style.opacity = '0';
+          skeleton.style.pointerEvents = 'none';
+          setTimeout(function () {
+            if (skeleton && skeleton.parentNode) {
+              skeleton.parentNode.removeChild(skeleton);
+            }
+          }, 300);
+        }
+      }
+
+      function escapeHtml(str) {
+        return String(str || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function showBootFallback(title, desc, detail) {
+        if (mounted || isAppMounted()) {
+          hideSkeleton();
+          return;
+        }
+        if (fallbackShown) {
+          return;
+        }
+        fallbackShown = true;
+        if (bootTimeoutTimer) {
+          clearTimeout(bootTimeoutTimer);
+          bootTimeoutTimer = null;
+        }
+        if (!skeleton) return;
+        var detailHtml = detail
+          ? '<pre style="margin:12px 0 0;padding:10px 12px;background:#f3f4f6;border-radius:6px;font-size:12px;color:#374151;text-align:left;max-height:140px;overflow:auto;white-space:pre-wrap;word-break:break-all;">' + escapeHtml(detail) + '</pre>'
+          : '';
+        skeleton.className = '';
+        skeleton.style.opacity = '1';
+        skeleton.style.pointerEvents = 'auto';
+        skeleton.innerHTML =
+          '<div style="display:flex;align-items:center;justify-content:center;height:100vh;padding:24px;box-sizing:border-box;background:#f8f9fa;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Microsoft YaHei,sans-serif;">' +
+            '<div style="max-width:480px;width:100%;background:#ffffff;border:1px solid #e5e7eb;border-radius:10px;padding:28px 24px;box-shadow:0 6px 24px rgba(0,0,0,0.08);text-align:center;">' +
+              '<div style="font-size:18px;font-weight:600;color:#1f2937;margin-bottom:10px;">' + escapeHtml(title) + '</div>' +
+              '<div style="font-size:13px;line-height:1.6;color:#4b5563;">' + escapeHtml(desc) + '</div>' +
+              detailHtml +
+              '<div style="margin-top:20px;">' +
+                '<button type="button" onclick="window.location.reload()" style="padding:8px 20px;background:#409eff;color:#fff;border:none;border-radius:6px;font-size:13px;cursor:pointer;">刷新重试</button>' +
+              '</div>' +
+            '</div>' +
+          '</div>';
+      }
+
+      function formatErrorDetail(err) {
+        if (!err) return '';
+        if (typeof err === 'string') return err;
+        if (err.message) return err.name ? (err.name + ': ' + err.message) : err.message;
+        try { return String(err); } catch (e) { return ''; }
+      }
+
+      function scheduleBootError(detail) {
+        setTimeout(function () {
+          if (!mounted && !isAppMounted()) {
+            showBootFallback(
+              '页面初始化失败',
+              '请尝试强制刷新页面（Ctrl+F5）。若在 Microsoft Edge 中持续出现此提示，请确认未开启 IE 兼容模式并升级浏览器至较新版本，或按 F12 查看控制台报错。',
+              detail
+            );
+          }
+        }, 300);
+      }
+
+      window.__apikeelReportBootError = function (err) {
+        scheduleBootError(formatErrorDetail(err));
+      };
+      window.__apikeelShowLegacyFallback = function () {
+        showBootFallback(
+          '当前浏览器版本过旧或处于 IE 兼容模式',
+          '请关闭 Microsoft Edge 的“Internet Explorer 模式”，或升级至较新版本的 Edge / Chrome 浏览器后重新访问。',
+          ''
+        );
+      };
+
       try {
         // 简单路由检测
         var hash = window.location.hash;
@@ -790,13 +894,14 @@
         var isWorkbench = hash && hash.indexOf('workbench') !== -1;
 
         if (!isWorkbench && !isLogin) {
-          var lastVisit = localStorage.getItem('history/lastVisitePage');
-          if (lastVisit && lastVisit.indexOf('workbench') !== -1) {
-            isWorkbench = true;
-          }
+          try {
+            var lastVisit = localStorage.getItem('history/lastVisitePage');
+            if (lastVisit && lastVisit.indexOf('workbench') !== -1) {
+              isWorkbench = true;
+            }
+          } catch (storageErr) { }
         }
 
-        var skeleton = document.getElementById('app-skeleton');
         if (skeleton) {
           if (isLogin) {
             skeleton.className = 'skeleton-mode-login';
@@ -805,38 +910,73 @@
           }
         }
 
-        // 监听 Vue 挂载
-        // 一旦 #app 中有子节点（Vue App 挂载），淡出并移除骨架屏
-        var observer = new MutationObserver(function (mutations) {
-          if (document.getElementById('app').childElementCount > 0) {
-            if (skeleton) {
-              skeleton.style.opacity = '0';
-              skeleton.style.pointerEvents = 'none'; // 避免遮挡交互
-              setTimeout(function () {
-                if (skeleton.parentNode) {
-                  skeleton.parentNode.removeChild(skeleton);
-                }
-              }, 300); // 必须与 CSS transition 时长一致
-            }
-            observer.disconnect();
-          }
-        });
+        if (isAppMounted()) {
+          hideSkeleton();
+          return;
+        }
 
-        var appContainer = document.getElementById('app');
-        if (appContainer) {
+        // 监听 Vue 挂载：一旦 #app 中有子节点，淡出并移除骨架屏
+        if (typeof MutationObserver === 'function' && appContainer) {
+          observer = new MutationObserver(function () {
+            if (isAppMounted()) {
+              hideSkeleton();
+            }
+          });
           observer.observe(appContainer, { childList: true });
         }
+
+        // 捕获入口脚本加载失败、语法错误或未捕获 Promise 拒绝，避免永久停留在骨架屏色块
+        window.addEventListener('error', function (event) {
+          if (mounted || isAppMounted()) return;
+          var target = event && event.target;
+          if (target && target.tagName === 'SCRIPT') {
+            var src = target.src || '';
+            if (src.indexOf('beauty.min.js') !== -1) return;
+            scheduleBootError('脚本加载失败: ' + src);
+            return;
+          }
+          if (event && event.message) {
+            scheduleBootError(event.message + (event.filename ? (' (' + event.filename + ')') : ''));
+          }
+        }, true);
+
+        window.addEventListener('unhandledrejection', function (event) {
+          if (mounted || isAppMounted()) return;
+          scheduleBootError(formatErrorDetail(event && event.reason));
+        });
+
+        window.addEventListener('vite:preloadError', function (event) {
+          if (mounted || isAppMounted()) return;
+          scheduleBootError(formatErrorDetail(event && event.payload) || '静态资源预加载失败，请刷新页面获取最新版本');
+        });
+
+        // 兜底超时：防止脚本静默阻塞导致骨架屏永久停留
+        bootTimeoutTimer = setTimeout(function () {
+          if (!mounted && !isAppMounted()) {
+            showBootFallback(
+              '页面加载超时',
+              '前端资源未能完成初始化，可能是浏览器缓存了旧版本或浏览器版本不兼容。请点击下方按钮刷新重试（或按 Ctrl+F5 强制刷新）。',
+              ''
+            );
+          }
+        }, 20000);
       } catch (e) {
         console.error('Skeleton script failed', e);
-        // Fallback: 2秒后强制移除，防止遮挡
         setTimeout(function () {
-          var s = document.getElementById('app-skeleton');
-          if (s) s.remove();
+          if (!isAppMounted()) {
+            var s = document.getElementById('app-skeleton');
+            if (s && s.parentNode) s.parentNode.removeChild(s);
+          }
         }, 2000);
       }
     })();
   </script>
   <script type="module" src="/src/renderer/bootstrap.ts"></script>
+  <script nomodule>
+    if (typeof window.__apikeelShowLegacyFallback === 'function') {
+      window.__apikeelShowLegacyFallback();
+    }
+  </script>
 </body>
 
 </html>

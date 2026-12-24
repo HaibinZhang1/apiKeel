@@ -11,15 +11,15 @@ export const getQuickLoginCredential = (): QuickLoginCredential | null => {
     if (!parsed.loginName || !parsed.password) return null
     return { loginName: parsed.loginName, password: parsed.password }
   } catch {
-    sessionStorage.removeItem(credentialKey)
+    try { sessionStorage.removeItem(credentialKey) } catch { }
     return null
   }
 }
 export const setQuickLoginCredential = (credential: QuickLoginCredential) => {
-  sessionStorage.setItem(credentialKey, JSON.stringify(credential))
+  try { sessionStorage.setItem(credentialKey, JSON.stringify(credential)) } catch { }
 }
 export const clearQuickLoginCredential = () => {
-  sessionStorage.removeItem(credentialKey)
+  try { sessionStorage.removeItem(credentialKey) } catch { }
 }
 export const getQuickLoginTipDismissed = (): boolean => {
   try {
@@ -29,12 +29,14 @@ export const getQuickLoginTipDismissed = (): boolean => {
   }
 }
 export const setQuickLoginTipDismissed = (dismissed: boolean) => {
-  if (dismissed) {
-    sessionStorage.setItem(dismissedKey, '1')
-    return
-  }
-  sessionStorage.removeItem(dismissedKey)
+  try {
+    if (dismissed) {
+      sessionStorage.setItem(dismissedKey, '1')
+      return
+    }
+    sessionStorage.removeItem(dismissedKey)
+  } catch { }
 }
 export const clearQuickLoginTipDismissed = () => {
-  sessionStorage.removeItem(dismissedKey)
+  try { sessionStorage.removeItem(dismissedKey) } catch { }
 }

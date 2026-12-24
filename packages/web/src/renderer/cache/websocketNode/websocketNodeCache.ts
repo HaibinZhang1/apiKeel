@@ -3,8 +3,12 @@ import { logger } from '@/helper/logger';
 import { cacheKey } from '../cacheKey';
 class WebSocketNodeCache {
   constructor() {
-    if (!localStorage.getItem(cacheKey.websocketNode.websocket)) {
-      localStorage.setItem(cacheKey.websocketNode.websocket, '{}');
+    try {
+      if (!localStorage.getItem(cacheKey.websocketNode.websocket)) {
+        localStorage.setItem(cacheKey.websocketNode.websocket, '{}');
+      }
+    } catch (error) {
+      logger.error('初始化WebSocket缓存失败', { error });
     }
   }
   // 缓存websocket接口信息
@@ -15,9 +19,11 @@ class WebSocketNodeCache {
       localStorage.setItem(cacheKey.websocketNode.websocket, JSON.stringify(localWebSocket));
     } catch (error) {
       logger.error('缓存WebSocket节点失败', { error });
-      const data: Record<string, WebSocketNode> = {};
-      data[val._id] = val;
-      localStorage.setItem(cacheKey.websocketNode.websocket, JSON.stringify(data));
+      try {
+        const data: Record<string, WebSocketNode> = {};
+        data[val._id] = val;
+        localStorage.setItem(cacheKey.websocketNode.websocket, JSON.stringify(data));
+      } catch { }
     }
   }
   // 获取缓存websocket接口信息
@@ -30,7 +36,7 @@ class WebSocketNodeCache {
       return localWebSocket[id];
     } catch (error) {
       logger.error('获取WebSocket节点失败', { error });
-      localStorage.setItem(cacheKey.websocketNode.websocket, '{}')
+      try { localStorage.setItem(cacheKey.websocketNode.websocket, '{}'); } catch { }
       return null;
     }
   }
@@ -44,7 +50,7 @@ class WebSocketNodeCache {
       return localData[projectId];
     } catch (error) {
       logger.error('获取WebSocket配置失败', { error });
-      localStorage.setItem(cacheKey.websocketNode.config, '{}');
+      try { localStorage.setItem(cacheKey.websocketNode.config, '{}'); } catch { }
       return null;
     }
   }
@@ -56,9 +62,11 @@ class WebSocketNodeCache {
       localStorage.setItem(cacheKey.websocketNode.config, JSON.stringify(localData));
     } catch (error) {
       logger.error('设置WebSocket配置失败', { error });
-      const data: Record<string, Partial<WebsocketConfig>> = {};
-      data[projectId] = config;
-      localStorage.setItem(cacheKey.websocketNode.config, JSON.stringify(data));
+      try {
+        const data: Record<string, Partial<WebsocketConfig>> = {};
+        data[projectId] = config;
+        localStorage.setItem(cacheKey.websocketNode.config, JSON.stringify(data));
+      } catch { }
     }
   }
 }

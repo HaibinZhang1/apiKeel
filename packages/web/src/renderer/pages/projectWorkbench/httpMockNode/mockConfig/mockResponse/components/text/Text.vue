@@ -224,7 +224,7 @@ onMounted(() => {
 })
 </script>
 
-<style scoped>
+<style lang="scss" scoped>
 .text-config {
   display: flex;
   flex-direction: column;
