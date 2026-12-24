@@ -255,7 +255,7 @@
 - [GET] `/api/group/announcement/attachment/download` — 下载团队公告附件（支持 `?mode=ticket`） — query: `DownloadTeamAttachmentDTO` (`fileId, announcementId?, groupId?, mode?`)
 
 ### 用户端消息中心与公告接收（需登录态）
-- [GET] `/api/notification/summary` — 获取未读聚合摘要、当前有效顶部横幅列表与待强制确认公告队列
+- [GET] `/api/notification/summary` — 获取未读聚合摘要（含 `announcementUnread` + `apiChangeUnread` = `totalUnread`）、当前有效顶部横幅列表与待强制确认公告队列
 - [GET] `/api/notification/announcements` — 分页获取当前用户可见的已发布公告历史列表 — query: `UserAnnouncementListDTO` (`pageNum?, pageSize?, unreadOnly?, readStatus?, level?, targetType?, hasAttachment?, keyword?`)
 - [GET] `/api/notification/announcement/detail` — 获取单条可见公告完整 Markdown 详情与附件列表 — query: `AnnouncementIdDTO` (`_id`)
 - [POST] `/api/notification/announcement/read` — 标记单条公告已读 — body: `AnnouncementIdDTO` (`_id`)
@@ -264,6 +264,21 @@
 - [POST] `/api/notification/announcement/confirm_popup` — 确认强制公告弹窗（同步记为已读与已确认） — body: `AnnouncementIdDTO` (`_id`)
 - [GET] `/api/notification/announcement/attachment/download` — 下载当前用户可见历史/最新公告中的附件（支持 `?mode=ticket`） — query: `DownloadUserAttachmentDTO` (`announcementId, fileId, mode?`)
 - [GET] `/api/announcement/attachment/stream` — 凭 60s 短期下载凭证直出磁盘文件流（供浏览器原生下载大文件，不占页面内存） — query: `DownloadTicketStreamDTO` (`ticket`)
+- [GET] `/api/notification/inbox` — 分页查询当前用户的接口变更站内信列表 — query: `UserInboxListDto` (`pageNum?, pageSize?, unreadOnly?, readStatus?, level?, breakingOnly?, keyword?`)
+- [POST] `/api/notification/inbox/read` — 标记单条接口变更站内信已读 — body: `InboxMessageIdDto` (`_id`)
+- [POST] `/api/notification/inbox/read_all` — 一键标记全部接口变更站内信已读
+
+---
+
+## API Change History & Subscription - 接口变更历史与多粒度订阅（支持只读权限）
+
+- [GET] `/api/project/change_log/list` — 分页查询模块或单接口变更历史（涵盖 OpenAPI 同步、手工维护与导入，含字段级 Diff 与破坏性变更标识） — query: `GetDocChangeLogListDto` (`projectId, docId?, syncLogId?, source?, action?, impactLevel?, breakingOnly?, keyword?, startTime?, endTime?, pageNum?, pageSize?`)
+- [GET] `/api/project/change_log/detail` — 获取单条变更记录完整字段级 Diff 明细 — query: `GetDocChangeLogDetailDto` (`projectId, _id`)
+- [GET] `/api/project/subscription/status` — 批量获取当前用户在指定模块下的模块/目录/接口订阅状态 — query: `GetProjectSubscriptionStatusDto` (`projectId`)
+- [POST] `/api/project/subscription/toggle` — 订阅或取消订阅（支持 `project` / `folder` / `doc` 三级粒度） — body: `ToggleSubscriptionDto` (`projectId, targetType, targetId, subscribed, notifyLevel?`)
+- [PUT] `/api/project/subscription/preference` — 修改指定订阅的通知阈值（`all` / `structural` / `breaking`） — body: `UpdateSubscriptionPreferenceDto` (`projectId, targetType, targetId, notifyLevel`)
+- [GET] `/api/subscription/my` — 分页查询当前用户跨模块的全部订阅列表 — query: `GetMySubscriptionsDto` (`pageNum?, pageSize?, projectId?, targetType?, keyword?`)
+- [DEL] `/api/subscription/remove` — 取消指定订阅 — body: `RemoveSubscriptionDto` (`_id`)
 
 > 注：
 > - 所有 `@ReqSign()` 的接口需要签名，`@ReqLimit()` 的接口有速率限制，文档中已在备注中标注。  

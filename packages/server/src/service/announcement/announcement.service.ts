@@ -40,6 +40,8 @@ import {
 } from '../../types/dto/announcement/announcement.dto.js';
 import { LoginTokenInfo, UploadConfig } from '../../types/types.js';
 import { throwError } from '../../utils/utils.js';
+import { InboxNotificationService } from '../notification/inbox_notification.service.js';
+import type { UserInboxListDto } from '../../types/dto/subscription/subscription.dto.js';
 
 const OBJECT_ID_REGEX = /^[a-f\d]{24}$/i;
 const TICKET_REGEX = /^[a-f\d]{32,128}$/i;
@@ -157,6 +159,9 @@ export class AnnouncementService {
 
   @Inject()
     ctx: AnnouncementContext;
+
+  @Inject()
+    inboxNotificationService: InboxNotificationService;
 
   @Config('uploadConfig')
     uploadConfig: UploadConfig;
@@ -1437,7 +1442,10 @@ export class AnnouncementService {
   async getUserNotificationSummary() {
     const userId = this.ctx.tokenInfo.id;
     const now = new Date();
-    const groupIds = await this.getUserActiveGroupIds(userId);
+    const [groupIds, apiChangeUnread] = await Promise.all([
+      this.getUserActiveGroupIds(userId),
+      this.inboxNotificationService.getUserInboxUnreadCount(userId),
+    ]);
     const visibleAnnouncements = await this.announcementModel
       .find(this.buildVisiblePublishedQuery(groupIds), {
         _id: 1,
@@ -1459,8 +1467,9 @@ export class AnnouncementService {
 
     if (visibleAnnouncements.length === 0) {
       return {
-        totalUnread: 0,
+        totalUnread: apiChangeUnread,
         announcementUnread: 0,
+        apiChangeUnread,
         hasUrgent: false,
         activeBanners: [],
         pendingForcePopups: [],
@@ -1562,12 +1571,25 @@ export class AnnouncementService {
     }
 
     return {
-      totalUnread: announcementUnread,
+      totalUnread: announcementUnread + apiChangeUnread,
       announcementUnread,
+      apiChangeUnread,
       hasUrgent,
       activeBanners,
       pendingForcePopups,
     };
+  }
+
+  async getUserInboxList(params: UserInboxListDto) {
+    return this.inboxNotificationService.getUserInboxList(this.ctx.tokenInfo.id, params);
+  }
+
+  async markInboxRead(id: string) {
+    return this.inboxNotificationService.markInboxRead(this.ctx.tokenInfo.id, id);
+  }
+
+  async markAllInboxRead() {
+    return this.inboxNotificationService.markAllInboxRead(this.ctx.tokenInfo.id);
   }
 
   async getUserAnnouncements(params: UserAnnouncementListDTO) {

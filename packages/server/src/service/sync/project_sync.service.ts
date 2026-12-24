@@ -1,4 +1,4 @@
-import { Provide, Scope, ScopeEnum, Logger } from '@midwayjs/core';
+import { Inject, Provide, Scope, ScopeEnum, Logger } from '@midwayjs/core';
 import { InjectEntityModel } from '@midwayjs/typegoose';
 import { ReturnModelType } from '@typegoose/typegoose';
 import { ILogger } from '@midwayjs/logger';
@@ -36,6 +36,11 @@ import {
   ParsedOperation,
   resolveEffectiveBaseUrl,
 } from './openapi31_parser.js';
+import { DocDiffService } from '../doc/doc_diff.service.js';
+import {
+  CreateChangeLogEntry,
+  DocChangeLogService,
+} from '../doc/doc_change_log.service.js';
 
 const SYNC_LOCK_LEASE_MS = 5 * 60 * 1000; // 5 分钟租约锁
 const MIN_CRON_INTERVAL_MS = 5 * 60 * 1000; // Cron 最小间隔 ≥ 5 分钟
@@ -124,6 +129,12 @@ export class ProjectSyncService {
 
   @InjectEntityModel(ProjectEnvironment)
     projectEnvironmentModel: ReturnModelType<typeof ProjectEnvironment>;
+
+  @Inject()
+    docDiffService: DocDiffService;
+
+  @Inject()
+    docChangeLogService: DocChangeLogService;
 
   @Logger()
     logger: ILogger;
@@ -863,6 +874,7 @@ export class ProjectSyncService {
 
       const incomingKeys = new Set<string>();
       const allChanges: SyncChangeItem[] = [];
+      const changeLogEntries: CreateChangeLogEntry[] = [];
       const tagChangedDocs: Array<{
         docId: string;
         operationKey: string;
@@ -901,14 +913,38 @@ export class ProjectSyncService {
             syncTimestamp
           );
           addedCount += 1;
+          const createdId = created._id.toString();
+          const createdName = clampDocName(op.summary);
+          const addedSummary = `新增至「${op.tag}」`;
           allChanges.push({
             action: 'added',
-            docId: created._id.toString(),
+            docId: createdId,
             method: op.method,
             path: op.path,
-            name: clampDocName(op.summary),
+            name: createdName,
             summary: op.summary,
-            detail: `新增至「${op.tag}」`,
+            detail: addedSummary,
+            hasBreakingChange: false,
+          });
+          changeLogEntries.push({
+            docId: createdId,
+            operationKey: op.operationKey,
+            docType: 'http',
+            action: 'added',
+            impactLevel: 'structural',
+            hasBreakingChange: false,
+            method: op.method,
+            path: op.path,
+            name: createdName,
+            tagName: op.tag,
+            folderId: targetTagFolderId,
+            folderName: op.tag,
+            isManaged: true,
+            summary: addedSummary,
+            fieldChangeCount: 0,
+            fieldChangesTruncated: false,
+            fieldChanges: [],
+            ancestorFolderIds: [targetTagFolderId],
           });
           continue;
         }
@@ -928,6 +964,10 @@ export class ProjectSyncService {
         }
 
         const nextName = clampDocName(op.summary);
+        const isPureSchemaBackfill = !wasArchived && !opChanged && !hostChanged && !folderChanged && fieldsMissing;
+        const diffResult = isPureSchemaBackfill
+          ? null
+          : this.docDiffService.diffManagedHttpDoc(existingDoc, op, effectiveBaseUrl);
 
         await this.docModel.updateOne(
           { _id: existingDoc._id, projectId },
@@ -989,46 +1029,104 @@ export class ProjectSyncService {
           }
         );
 
+        const existingDocId = existingDoc._id.toString();
+        const prevTagName =
+          folderById.get(existingDoc.pid || '')?.info?.name ||
+          prevMeta.tagName ||
+          '';
+
         if (wasArchived) {
           restoredCount += 1;
+          const restoreSummary =
+            diffResult && diffResult.fieldChangeCount > 0
+              ? `接口重新上线恢复；${diffResult.summary}`
+              : '接口重新上线，已从归档目录恢复';
+          const restoreHasBreaking = Boolean(diffResult?.hasBreakingChange);
           allChanges.push({
             action: 'restored',
-            docId: existingDoc._id.toString(),
+            docId: existingDocId,
             method: op.method,
             path: op.path,
             name: nextName,
             summary: op.summary,
-            detail: '接口重新上线，已从归档目录恢复',
+            detail: restoreSummary,
+            hasBreakingChange: restoreHasBreaking,
+          });
+          changeLogEntries.push({
+            docId: existingDocId,
+            operationKey: op.operationKey,
+            docType: 'http',
+            action: 'restored',
+            impactLevel: restoreHasBreaking ? 'breaking' : 'structural',
+            hasBreakingChange: restoreHasBreaking,
+            method: op.method,
+            path: op.path,
+            name: nextName,
+            tagName: op.tag,
+            folderId: targetTagFolderId,
+            folderName: op.tag,
+            isManaged: true,
+            summary: restoreSummary,
+            fieldChangeCount: diffResult?.fieldChangeCount || 0,
+            fieldChangesTruncated: Boolean(diffResult?.fieldChangesTruncated),
+            fieldChanges: diffResult?.fieldChanges || [],
+            ancestorFolderIds: [targetTagFolderId, prevMeta.previousPid || ''].filter(Boolean),
+            extraTagNames: prevTagName ? [prevTagName] : [],
           });
         } else {
           if (folderChanged && existingDoc.pid) {
-            const prevFolderName =
-              folderById.get(existingDoc.pid)?.info?.name ||
-              prevMeta.tagName ||
-              '';
             tagChangedDocs.push({
-              docId: existingDoc._id.toString(),
+              docId: existingDocId,
               operationKey: op.operationKey,
               oldPid: existingDoc.pid,
               newPid: targetTagFolderId,
-              oldTagName: prevFolderName,
+              oldTagName: prevTagName,
               newTagName: op.tag,
             });
           }
           updatedCount += 1;
           const details: string[] = [];
-          if (opChanged) details.push('接口定义更新');
-          if (hostChanged) details.push('服务地址更新');
-          if (folderChanged) details.push(`分组变更至「${op.tag}」`);
+          if (diffResult && diffResult.fieldChangeCount > 0) {
+            details.push(diffResult.summary);
+          } else {
+            if (opChanged) details.push('接口定义更新');
+            if (hostChanged) details.push('服务地址更新');
+            if (folderChanged) details.push(`分组变更至「${op.tag}」`);
+          }
+          const detailText = details.join(' / ') || '更新';
           allChanges.push({
             action: 'updated',
-            docId: existingDoc._id.toString(),
+            docId: existingDocId,
             method: op.method,
             path: op.path,
             name: nextName,
             summary: op.summary,
-            detail: details.join(' / ') || '更新',
+            detail: detailText,
+            hasBreakingChange: Boolean(diffResult?.hasBreakingChange),
           });
+          if (!isPureSchemaBackfill) {
+            changeLogEntries.push({
+              docId: existingDocId,
+              operationKey: op.operationKey,
+              docType: 'http',
+              action: 'updated',
+              impactLevel: diffResult?.impactLevel || 'structural',
+              hasBreakingChange: Boolean(diffResult?.hasBreakingChange),
+              method: op.method,
+              path: op.path,
+              name: nextName,
+              tagName: op.tag,
+              folderId: targetTagFolderId,
+              folderName: op.tag,
+              isManaged: true,
+              summary: detailText,
+              fieldChangeCount: diffResult?.fieldChangeCount || 0,
+              fieldChangesTruncated: Boolean(diffResult?.fieldChangesTruncated),
+              fieldChanges: diffResult?.fieldChanges || [],
+              ancestorFolderIds: [targetTagFolderId, existingDoc.pid || ''].filter(Boolean),
+              extraTagNames: prevTagName ? [prevTagName] : [],
+            });
+          }
         }
       }
 
@@ -1064,14 +1162,37 @@ export class ProjectSyncService {
             }
           );
           archivedCount += 1;
+          const archivedDocId = doc._id.toString();
+          const archiveDetail = `移入归档目录「${lockedConfig.archiveFolderName || '已下线/待清理'}」`;
           allChanges.push({
             action: 'archived',
-            docId: doc._id.toString(),
+            docId: archivedDocId,
             method: doc.item?.method || 'POST',
             path: doc.item?.url?.path || '',
             name: doc.info?.name || '',
             summary: doc.syncMeta?.lastSyncedSummary || '',
-            detail: `移入归档目录「${lockedConfig.archiveFolderName || '已下线/待清理'}」`,
+            detail: archiveDetail,
+            hasBreakingChange: true,
+          });
+          changeLogEntries.push({
+            docId: archivedDocId,
+            operationKey: doc.syncMeta?.operationKey || '',
+            docType: 'http',
+            action: 'archived',
+            impactLevel: 'breaking',
+            hasBreakingChange: true,
+            method: doc.item?.method || 'POST',
+            path: doc.item?.url?.path || '',
+            name: doc.info?.name || '',
+            tagName: oldTagName,
+            folderId: oldPid,
+            folderName: oldTagName,
+            isManaged: true,
+            summary: archiveDetail,
+            fieldChangeCount: 0,
+            fieldChangesTruncated: false,
+            fieldChanges: [],
+            ancestorFolderIds: oldPid ? [oldPid] : [],
           });
         }
       }
@@ -1117,11 +1238,33 @@ export class ProjectSyncService {
       });
       await this.projectModel.updateOne({ _id: projectId }, { $set: { docNum } });
 
+      const syncLogObjectId = new Types.ObjectId();
+      if (changeLogEntries.length > 0) {
+        const savedRefs = await this.docChangeLogService.recordBatchAndNotify({
+          projectId,
+          source: 'openapi_sync',
+          operator: options.operator || 'system',
+          syncLogId: syncLogObjectId.toString(),
+          entries: changeLogEntries,
+        });
+        const changeLogIdByDocId = new Map<string, string>();
+        for (const ref of savedRefs) {
+          changeLogIdByDocId.set(ref.docId, ref._id);
+        }
+        for (const ch of allChanges) {
+          const matchedId = changeLogIdByDocId.get(ch.docId);
+          if (matchedId) {
+            ch.changeLogId = matchedId;
+          }
+        }
+      }
+
       const changesTruncated = allChanges.length > MAX_LOG_CHANGES;
       const storedChanges = changesTruncated ? allChanges.slice(0, MAX_LOG_CHANGES) : allChanges;
       const durationMs = Date.now() - startTime;
 
       const log = await this.syncLogModel.create({
+        _id: syncLogObjectId,
         projectId,
         triggerType: options.triggerType,
         operator: options.operator,

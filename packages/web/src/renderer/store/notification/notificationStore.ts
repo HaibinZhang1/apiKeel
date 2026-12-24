@@ -9,7 +9,13 @@ import {
   markAllAnnouncementsReadApi,
   markAnnouncementReadApi,
 } from '@/api/announcement';
+import {
+  fetchUserInboxMessages,
+  markAllInboxMessagesReadApi,
+  markInboxMessageReadApi,
+} from '@/api/changeLog';
 import { useRuntime } from '@/store/runtime/runtimeStore';
+import { useSubscriptionStore } from '@/store/subscription/subscriptionStore';
 import { isDesktop } from '@/helper';
 import { IPC_EVENTS } from '@src/types/ipc';
 import type {
@@ -17,16 +23,18 @@ import type {
   UserAnnouncementDetail,
   UserAnnouncementItem,
 } from '@src/types/announcement/announcement';
+import type { UserInboxMessageItem } from '@src/types/changeLog/changeLog';
 
 const POLL_INTERVAL_MS = 60_000;
 
-export type NotificationCenterTab = 'all' | 'announcement';
+export type NotificationCenterTab = 'all' | 'announcement' | 'api_change';
 
 export const useNotificationStore = defineStore('notification', () => {
   const runtimeStore = useRuntime();
 
   const totalUnread = ref(0);
   const announcementUnread = ref(0);
+  const apiChangeUnread = ref(0);
   const hasUrgent = ref(false);
   const activeBanners = ref<BannerAnnouncementItem[]>([]);
   const pendingForcePopups = ref<UserAnnouncementDetail[]>([]);
@@ -38,6 +46,10 @@ export const useNotificationStore = defineStore('notification', () => {
   const announcementsTotal = ref(0);
   const announcementsPageNum = ref(1);
   const announcementsPageSize = ref(20);
+  const inboxMessages = ref<UserInboxMessageItem[]>([]);
+  const inboxTotal = ref(0);
+  const inboxPageNum = ref(1);
+  const inboxPageSize = ref(20);
   const loadingList = ref(false);
 
   const detailDialogVisible = ref(false);
@@ -68,6 +80,10 @@ export const useNotificationStore = defineStore('notification', () => {
     return announcements.value.length < announcementsTotal.value;
   });
 
+  const hasMoreInboxMessages = computed(() => {
+    return inboxMessages.value.length < inboxTotal.value;
+  });
+
   const syncUnreadToTopBar = () => {
     if (!isDesktop()) return;
     window.desktopAPI?.ipcManager.sendToMain(
@@ -87,6 +103,7 @@ export const useNotificationStore = defineStore('notification', () => {
       const data = res.data;
       totalUnread.value = data.totalUnread || 0;
       announcementUnread.value = data.announcementUnread || 0;
+      apiChangeUnread.value = data.apiChangeUnread || 0;
       hasUrgent.value = Boolean(data.hasUrgent);
       activeBanners.value = data.activeBanners || [];
       pendingForcePopups.value = data.pendingForcePopups || [];
@@ -122,6 +139,74 @@ export const useNotificationStore = defineStore('notification', () => {
     } finally {
       loadingList.value = false;
     }
+  };
+
+  const fetchInboxMessages = async (options?: { reset?: boolean }) => {
+    if (!isOnlineLoggedIn.value) return;
+    const reset = options?.reset !== false;
+    const targetPage = reset ? 1 : inboxPageNum.value + 1;
+    loadingList.value = true;
+    try {
+      const res = await fetchUserInboxMessages({
+        pageNum: targetPage,
+        pageSize: inboxPageSize.value,
+        unreadOnly: unreadOnly.value,
+      });
+      const data = res.data;
+      inboxTotal.value = data.total || 0;
+      inboxPageNum.value = targetPage;
+      if (reset) {
+        inboxMessages.value = data.rows || [];
+      } else {
+        const existingIds = new Set(inboxMessages.value.map(item => item._id));
+        const appended = (data.rows || []).filter(item => !existingIds.has(item._id));
+        inboxMessages.value = [...inboxMessages.value, ...appended];
+      }
+    } finally {
+      loadingList.value = false;
+    }
+  };
+
+  const markInboxAsRead = async (id: string) => {
+    if (!isOnlineLoggedIn.value) return;
+    const target = inboxMessages.value.find(item => item._id === id);
+    const wasUnread = target ? !target.isRead : true;
+    try {
+      const res = await markInboxMessageReadApi(id);
+      const readAt = res.data?.readAt || new Date().toISOString();
+      if (target && !target.isRead) {
+        target.isRead = true;
+        target.readAt = readAt;
+        if (unreadOnly.value) {
+          inboxMessages.value = inboxMessages.value.filter(item => item._id !== id);
+          inboxTotal.value = Math.max(0, inboxTotal.value - 1);
+        }
+      }
+      lastStateChange.value = { type: 'read', id, readAt, ts: Date.now() };
+      if (wasUnread) {
+        await fetchSummary();
+      }
+    } catch {
+      // 交由全局拦截器处理
+    }
+  };
+
+  const markAllInboxRead = async () => {
+    if (!isOnlineLoggedIn.value) return;
+    await markAllInboxMessagesReadApi();
+    const now = new Date().toISOString();
+    inboxMessages.value = unreadOnly.value
+      ? []
+      : inboxMessages.value.map(item => ({
+          ...item,
+          isRead: true,
+          readAt: item.readAt || now,
+        }));
+    if (unreadOnly.value) {
+      inboxTotal.value = 0;
+    }
+    lastStateChange.value = { type: 'read_all', readAt: now, ts: Date.now() };
+    await fetchSummary();
   };
 
   const markAsRead = async (id: string) => {
@@ -182,7 +267,7 @@ export const useNotificationStore = defineStore('notification', () => {
 
   const markAllRead = async () => {
     if (!isOnlineLoggedIn.value) return;
-    await markAllAnnouncementsReadApi();
+    await Promise.all([markAllAnnouncementsReadApi(), markAllInboxMessagesReadApi()]);
     const now = new Date().toISOString();
     announcements.value = unreadOnly.value
       ? []
@@ -191,8 +276,16 @@ export const useNotificationStore = defineStore('notification', () => {
           isRead: true,
           readAt: item.readAt || now,
         }));
+    inboxMessages.value = unreadOnly.value
+      ? []
+      : inboxMessages.value.map(item => ({
+          ...item,
+          isRead: true,
+          readAt: item.readAt || now,
+        }));
     if (unreadOnly.value) {
       announcementsTotal.value = 0;
+      inboxTotal.value = 0;
     }
     activeBanners.value = activeBanners.value.map(item => ({
       ...item,
@@ -252,7 +345,11 @@ export const useNotificationStore = defineStore('notification', () => {
   const openPanel = async () => {
     if (!isOnlineLoggedIn.value) return;
     panelVisible.value = true;
-    await Promise.all([fetchSummary(), fetchAnnouncements({ reset: true })]);
+    await Promise.all([
+      fetchSummary(),
+      fetchAnnouncements({ reset: true }),
+      fetchInboxMessages({ reset: true }),
+    ]);
   };
 
   const closePanel = () => {
@@ -269,7 +366,10 @@ export const useNotificationStore = defineStore('notification', () => {
 
   const setUnreadOnly = async (nextValue: boolean) => {
     unreadOnly.value = nextValue;
-    await fetchAnnouncements({ reset: true });
+    await Promise.all([
+      fetchAnnouncements({ reset: true }),
+      fetchInboxMessages({ reset: true }),
+    ]);
   };
 
   const handleVisibilityOrFocus = () => {
@@ -309,8 +409,10 @@ export const useNotificationStore = defineStore('notification', () => {
 
   const reset = () => {
     stopPolling();
+    useSubscriptionStore().reset();
     totalUnread.value = 0;
     announcementUnread.value = 0;
+    apiChangeUnread.value = 0;
     hasUrgent.value = false;
     activeBanners.value = [];
     pendingForcePopups.value = [];
@@ -319,6 +421,9 @@ export const useNotificationStore = defineStore('notification', () => {
     announcements.value = [];
     announcementsTotal.value = 0;
     announcementsPageNum.value = 1;
+    inboxMessages.value = [];
+    inboxTotal.value = 0;
+    inboxPageNum.value = 1;
     detailDialogVisible.value = false;
     currentDetail.value = null;
     lastStateChange.value = null;
@@ -328,6 +433,7 @@ export const useNotificationStore = defineStore('notification', () => {
   return {
     totalUnread,
     announcementUnread,
+    apiChangeUnread,
     hasUrgent,
     activeBanners,
     pendingForcePopups,
@@ -336,8 +442,11 @@ export const useNotificationStore = defineStore('notification', () => {
     unreadOnly,
     announcements,
     announcementsTotal,
+    inboxMessages,
+    inboxTotal,
     loadingList,
     hasMoreAnnouncements,
+    hasMoreInboxMessages,
     detailDialogVisible,
     loadingDetail,
     currentDetail,
@@ -347,10 +456,13 @@ export const useNotificationStore = defineStore('notification', () => {
     syncUnreadToTopBar,
     fetchSummary,
     fetchAnnouncements,
+    fetchInboxMessages,
     openAnnouncementDetail,
     closeDetailDialog,
     markAsRead,
     markAllRead,
+    markInboxAsRead,
+    markAllInboxRead,
     dismissBanner,
     confirmForcePopup,
     openPanel,

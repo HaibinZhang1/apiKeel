@@ -67,6 +67,13 @@
                 @keydown.stop.enter="handleChangeNodeName($event, scope.data)"
               >
               <span
+                v-if="isNodeSubscribed('doc', scope.data._id)"
+                class="subscribed-bell-icon"
+                :title="t('已订阅此接口变更')"
+              >
+                <BellRing :size="12" />
+              </span>
+              <span
                 v-if="isManagedNode(scope.data)"
                 class="managed-lock-icon"
                 :title="isArchivedNode(scope.data) ? t('自动同步（已归档，只读）') : t('自动同步（只读）')"
@@ -74,7 +81,7 @@
                 <Lock :size="12" />
               </span>
               <div
-                v-if="!isManagedNode(scope.data) || canEditProject"
+                v-if="!isManagedNode(scope.data) || canEditProject || isOnlineSubscriptionAvailable"
                 class="more"
                 data-testid="banner-node-more-btn"
                 @click.stop="handleShowContextmenu($event, scope.data)"
@@ -172,6 +179,13 @@
                 :title="t('此目录包含正在运行的Mock接口')"
               ></span>
               <span
+                v-if="isNodeSubscribed('folder', scope.data._id)"
+                class="subscribed-bell-icon"
+                :title="t('已订阅此目录变更')"
+              >
+                <BellRing :size="12" />
+              </span>
+              <span
                 v-if="isManagedNode(scope.data)"
                 class="managed-lock-icon"
                 :title="t('自动同步目录（只读）')"
@@ -179,7 +193,7 @@
                 <Lock :size="12" />
               </span>
               <div
-                v-if="!isManagedNode(scope.data)"
+                v-if="!isManagedNode(scope.data) || isOnlineSubscriptionAvailable"
                 class="more"
                 data-testid="banner-node-more-btn"
                 @click.stop="handleShowContextmenu($event, scope.data)"
@@ -208,6 +222,13 @@
                 @blur="handleChangeNodeName($event, scope.data)"
                 @keydown.stop.enter="handleChangeNodeName($event, scope.data)"
               >
+              <span
+                v-if="isNodeSubscribed('doc', scope.data._id)"
+                class="subscribed-bell-icon"
+                :title="t('已订阅此接口变更')"
+              >
+                <BellRing :size="12" />
+              </span>
               <div class="more" @click.stop="handleShowContextmenu($event, scope.data)">
                 <el-icon class="more-op" :title="t('更多操作')" :size="16">
                   <more-filled />
@@ -274,9 +295,25 @@
         :top="contextmenuTop">
         <template v-if="currentOperationalNode && isManagedNode(currentOperationalNode)">
           <template v-if="currentOperationalNode.type === 'folder'">
+            <SContextmenuItem
+              v-if="isOnlineSubscriptionAvailable"
+              :label="isNodeSubscribed('folder', currentOperationalNode._id) ? t('取消订阅目录') : t('订阅目录变更')"
+              @click="handleToggleNodeSubscription('folder')"
+            ></SContextmenuItem>
             <SContextmenuItem :label="t('自动同步目录（只读）')" disabled></SContextmenuItem>
           </template>
           <template v-else>
+            <SContextmenuItem
+              v-if="isOnlineSubscriptionAvailable"
+              :label="isNodeSubscribed('doc', currentOperationalNode._id) ? t('取消订阅接口') : t('订阅接口变更')"
+              @click="handleToggleNodeSubscription('doc')"
+            ></SContextmenuItem>
+            <SContextmenuItem
+              v-if="isOnlineSubscriptionAvailable"
+              :label="t('查看变更历史')"
+              @click="handleOpenNodeChangeHistory"
+            ></SContextmenuItem>
+            <SContextmenuItem v-if="isOnlineSubscriptionAvailable && canEditProject" type="divider"></SContextmenuItem>
             <SContextmenuItem
               v-if="canEditProject"
               :label="t('创建 Mock 规则')"
@@ -339,6 +376,21 @@
             :label="t('创建 Mock 规则')"
             @click="handleCreateMockFromDoc"
           ></SContextmenuItem>
+          <SContextmenuItem
+            v-show="isOnlineSubscriptionAvailable && currentOperationalNode && currentOperationalNode.type === 'folder'"
+            :label="currentOperationalNode && isNodeSubscribed('folder', currentOperationalNode._id) ? t('取消订阅目录') : t('订阅目录变更')"
+            @click="handleToggleNodeSubscription('folder')"
+          ></SContextmenuItem>
+          <SContextmenuItem
+            v-show="isOnlineSubscriptionAvailable && currentOperationalNode && (currentOperationalNode.type === 'http' || currentOperationalNode.type === 'websocket')"
+            :label="currentOperationalNode && isNodeSubscribed('doc', currentOperationalNode._id) ? t('取消订阅接口') : t('订阅接口变更')"
+            @click="handleToggleNodeSubscription('doc')"
+          ></SContextmenuItem>
+          <SContextmenuItem
+            v-show="isOnlineSubscriptionAvailable && currentOperationalNode && (currentOperationalNode.type === 'http' || currentOperationalNode.type === 'websocket')"
+            :label="t('查看变更历史')"
+            @click="handleOpenNodeChangeHistory"
+          ></SContextmenuItem>
           <SContextmenuItem v-show="currentOperationalNode && currentOperationalNode.type !== 'folder'" :label="t('生成副本')"
             hot-key="Ctrl + V" @click="handleForkNode"></SContextmenuItem>
           <SContextmenuItem v-show="!currentOperationalNode || currentOperationalNode?.type === 'folder'" :label="t('粘贴')"
@@ -380,7 +432,7 @@
 import { computed, ref, Ref, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { storeToRefs } from 'pinia'
 import { MoreFilled } from '@element-plus/icons-vue'
-import { FolderCode, Lock, Radio } from 'lucide-vue-next'
+import { BellRing, FolderCode, Lock, Radio } from 'lucide-vue-next'
 import type { ApidocBanner, CommonResponse } from '@src/types'
 import { apiNodesCache } from '@/cache/nodes/nodesCache'
 import { request } from '@/api/api'
@@ -407,6 +459,7 @@ import { useBanner } from '@/store/projectWorkbench/bannerStore'
 import { useProjectNav } from '@/store/projectWorkbench/projectNavStore'
 import { useProjectWorkbench } from '@/store/projectWorkbench/projectWorkbenchStore'
 import { useHttpMockNode } from '@/store/httpMockNode/httpMockNodeStore'
+import { useSubscriptionStore } from '@/store/subscription/subscriptionStore'
 import { IPC_EVENTS } from '@src/types/ipc'
 import { getAllAncestorIds, findNodeById, eventEmitter } from '@/helper'
 import { appStateCache } from '@/cache/appState/appStateCache'
@@ -447,7 +500,48 @@ const runtimeStore = useRuntime();
 const isStandalone = computed(() => runtimeStore.networkMode === 'offline');
 const projectWorkbenchStore = useProjectWorkbench();
 const httpMockNodeStore = useHttpMockNode();
+const subscriptionStore = useSubscriptionStore();
 const canEditProject = computed(() => projectWorkbenchStore.canEdit);
+const isOnlineSubscriptionAvailable = computed(() => subscriptionStore.isOnlineFeatureAvailable());
+const isNodeSubscribed = (targetType: 'folder' | 'doc', targetId: string): boolean => {
+  if (!projectId.value || !targetId || !isOnlineSubscriptionAvailable.value) return false;
+  return subscriptionStore.isDirectSubscribed(projectId.value, targetType, targetId);
+};
+const handleToggleNodeSubscription = async (targetType: 'folder' | 'doc') => {
+  const node = currentOperationalNode.value;
+  showContextmenu.value = false;
+  if (!node || !projectId.value || !isOnlineSubscriptionAvailable.value) return;
+  const currentlySubscribed = subscriptionStore.isDirectSubscribed(projectId.value, targetType, node._id);
+  try {
+    await subscriptionStore.toggle({
+      projectId: projectId.value,
+      targetType,
+      targetId: node._id,
+      subscribed: !currentlySubscribed,
+      notifyLevel: 'all',
+    });
+    message.success(
+      currentlySubscribed
+        ? t('已取消订阅')
+        : t('订阅成功，接口发生变更将自动推送站内信')
+    );
+  } catch {
+    // 拦截器提示
+  }
+};
+const handleOpenNodeChangeHistory = () => {
+  const node = currentOperationalNode.value;
+  showContextmenu.value = false;
+  if (!node || !projectId.value) return;
+  void router.push({
+    path: '/workbench',
+    query: {
+      id: projectId.value,
+      docId: node._id,
+      subTab: 'changes',
+    },
+  });
+};
 const isManagedNode = (node?: ApidocBanner | null): boolean => {
   if (!node) return false;
   return Boolean((node as { isManaged?: boolean }).isManaged);
@@ -1109,10 +1203,41 @@ const handleGlobalClick = () => {
 | 监听路由变化，当项目切换时重新获取数据
 |--------------------------------------------------------------------------
 */
+const handleRouteDocDeepLink = async (docId: string) => {
+  const subTab = String(router.currentRoute.value.query.subTab || '');
+  if (subTab === 'changes') {
+    const matchedNode = findNodeById(bannerData.value, docId, { idKey: '_id' }) as ApidocBanner | null;
+    if (matchedNode) {
+      await openNodeById(docId);
+    } else if (projectId.value) {
+      // 目标接口已被删除时兜底打开模块变更历史
+      projectNavStore.addNav({
+        _id: 'history',
+        projectId: projectId.value,
+        tabType: 'history',
+        label: t('变更历史'),
+        head: { icon: '', color: '' },
+        saved: true,
+        fixed: true,
+        selected: true,
+      });
+    }
+    return;
+  }
+  await locateAndHighlightDoc(docId);
+};
+
 watch(() => router.currentRoute.value.query.id, async (newProjectId) => {
   if (newProjectId && newProjectId !== projectId.value) {
     projectId.value = newProjectId as string;
     await getBannerData();
+    const docId = router.currentRoute.value.query.docId as string | undefined;
+    if (docId) {
+      await nextTick();
+      setTimeout(() => {
+        void handleRouteDocDeepLink(docId);
+      }, 300);
+    }
     const nodeId = router.currentRoute.value.query.nodeId as string | undefined;
     if (nodeId) {
       await nextTick();
@@ -1122,15 +1247,19 @@ watch(() => router.currentRoute.value.query.id, async (newProjectId) => {
     }
   }
 }, { immediate: false });
-//监听路由 docId 参数，定位文档
-watch(() => router.currentRoute.value.query.docId, async (newDocId) => {
-  if (newDocId && typeof newDocId === 'string') {
-    await nextTick();
-    setTimeout(() => {
-      locateAndHighlightDoc(newDocId);
-    }, 300);
-  }
-}, { immediate: false });
+//监听路由 docId 参数，定位文档或直达变更历史
+watch(
+  () => [router.currentRoute.value.query.docId, router.currentRoute.value.query.subTab],
+  async ([newDocId]) => {
+    if (newDocId && typeof newDocId === 'string') {
+      await nextTick();
+      setTimeout(() => {
+        void handleRouteDocDeepLink(newDocId);
+      }, 200);
+    }
+  },
+  { immediate: false }
+);
 watch(() => router.currentRoute.value.query.nodeId, async (newNodeId) => {
   if (newNodeId && typeof newNodeId === 'string') {
     await nextTick();
@@ -1154,8 +1283,8 @@ onMounted(async () => {
   if (docId) {
     await nextTick();
     setTimeout(() => {
-      locateAndHighlightDoc(docId);
-    }, 500);
+      void handleRouteDocDeepLink(docId);
+    }, 350);
   }
   const nodeId = router.currentRoute.value.query.nodeId as string;
   if (nodeId) {
@@ -1296,6 +1425,13 @@ onUnmounted(() => {
     .ws-mock-icon {
       margin-right: 5px;
       color: var(--purple);
+      flex-shrink: 0;
+    }
+    .subscribed-bell-icon {
+      display: inline-flex;
+      align-items: center;
+      margin-left: 4px;
+      color: var(--el-color-primary);
       flex-shrink: 0;
     }
 

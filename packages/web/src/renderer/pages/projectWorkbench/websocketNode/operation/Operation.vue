@@ -56,6 +56,16 @@
         </el-button>
         <el-button type="primary" :loading="saveLoading" data-testid="websocket-operation-save-btn" @click="handleSave">{{ t("保存接口") }}</el-button>
         <el-button type="primary" :icon="Refresh" :loading="refreshLoading" @click="handleRefresh">{{ t("刷新") }}</el-button>
+        <template v-if="showOnlineChangeTools">
+          <SubscribeButton
+            :project-id="currentProjectId"
+            target-type="doc"
+            :target-id="currentDocId"
+            :ancestor-folder-ids="currentAncestorFolderIds"
+            size="default"
+          />
+          <el-button :icon="History" @click="openChangeHistoryDrawer()">{{ t('变更历史') }}</el-button>
+        </template>
       </div>
     </div>
 
@@ -64,17 +74,39 @@
       <span class="label">{{ t("连接地址") }}：</span>
       <span class="url">{{ fullUrl }}</span>
     </div>
+
+    <el-drawer
+      v-model="changeHistoryDrawerVisible"
+      :title="t('接口变更历史')"
+      direction="rtl"
+      size="680px"
+      append-to-body
+      destroy-on-close
+    >
+      <DocChangeHistoryPanel
+        v-if="changeHistoryDrawerVisible && currentDocId"
+        :project-id="currentProjectId"
+        :doc-id="currentDocId"
+        :highlight-change-id="drawerHighlightChangeId"
+      />
+    </el-drawer>
   </div>
 </template>
 
 <script lang="ts" setup>
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
+import { useRoute } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { storeToRefs } from 'pinia';
 import { Refresh } from '@element-plus/icons-vue';
+import { History } from 'lucide-vue-next';
 import ClRichInput from '@/components/ui/cleanDesign/richInput/ClRichInput.vue';
+import DocChangeHistoryPanel from '@/components/common/changeLog/DocChangeHistoryPanel.vue';
+import SubscribeButton from '@/components/common/changeLog/SubscribeButton.vue';
 import { useWebSocket } from '@/store/websocketNode/websocketNodeStore';
 import { useProjectNav } from '@/store/projectWorkbench/projectNavStore';
+import { useBanner } from '@/store/projectWorkbench/bannerStore';
+import { useSubscriptionStore } from '@/store/subscription/subscriptionStore';
 import { router } from '@/router';
 import { WebsocketConnectParams } from '@src/types/websocketNode';
 import { nanoid } from 'nanoid/non-secure';
@@ -87,13 +119,16 @@ import { useVariable } from '@/store/projectWorkbench/variablesStore';
 import { useCookies } from '@/store/projectWorkbench/cookiesStore';
 import { httpNodeCache } from '@/cache/httpNode/httpNodeCache';
 import { sendHistoryCache } from '@/cache/sendHistory/sendHistoryCache';
-import { isDesktop } from '@/helper';
+import { getAllAncestorIds, isDesktop } from '@/helper';
 import { handleFormatUrl } from './composables/url';
 
 import { message } from '@/helper'
 const { t } = useI18n();
+const route = useRoute();
 const websocketStore = useWebSocket();
 const projectNavStore = useProjectNav();
+const bannerStore = useBanner();
+const subscriptionStore = useSubscriptionStore();
 const redoUndoStore = useWsRedoUndo();
 const runtimeStore = useRuntime();
 const variableStore = useVariable();
@@ -101,6 +136,41 @@ const cookiesStore = useCookies();
 const isStandalone = computed(() => runtimeStore.networkMode === 'offline');
 const { currentSelectNav } = storeToRefs(projectNavStore);
 const { saveLoading, refreshLoading, websocketFullUrl: fullUrl, connectionState, connectionId } = storeToRefs(websocketStore);
+const currentProjectId = computed(() => (route.query.id as string) || '');
+const currentDocId = computed(() => websocketStore.websocket._id || '');
+const showOnlineChangeTools = computed(() => {
+  return (
+    subscriptionStore.isOnlineFeatureAvailable() &&
+    Boolean(currentProjectId.value) &&
+    Boolean(currentDocId.value) &&
+    !currentDocId.value.startsWith('local_')
+  );
+});
+const currentAncestorFolderIds = computed(() => {
+  if (!currentDocId.value) return [];
+  return getAllAncestorIds(bannerStore.banner, currentDocId.value, {
+    childrenKey: 'children',
+    idKey: '_id',
+  });
+});
+const changeHistoryDrawerVisible = ref(false);
+const drawerHighlightChangeId = ref('');
+const openChangeHistoryDrawer = (highlightId = '') => {
+  drawerHighlightChangeId.value = highlightId;
+  changeHistoryDrawerVisible.value = true;
+};
+watch(
+  () => [route.query.docId, route.query.subTab, route.query.changeLogId, currentDocId.value],
+  () => {
+    const queryDocId = String(route.query.docId || '');
+    const subTab = String(route.query.subTab || '');
+    const changeId = String(route.query.changeLogId || '');
+    if (queryDocId && queryDocId === currentDocId.value && subTab === 'changes' && showOnlineChangeTools.value) {
+      openChangeHistoryDrawer(changeId);
+    }
+  },
+  { immediate: true }
+);
 
 // 平台环境检测
 const isDesktopEnv = isDesktop();

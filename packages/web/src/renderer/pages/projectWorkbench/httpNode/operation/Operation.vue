@@ -99,6 +99,16 @@
       <el-button v-if="requestState === 'sending' || requestState === 'response'" type="danger" data-testid="operation-cancel-btn" @click="handleStopRequest">{{ t("取消请求") }}</el-button>
       <el-button :loading="loading2" type="primary" data-testid="operation-save-btn" @click="handleSaveHttpNode">{{ t("保存接口") }}</el-button>
       <el-button :loading="loading3" type="primary" :icon="RefreshCw" data-testid="operation-refresh-btn" @click="handleFreshApidoc">{{ t("刷新") }}</el-button>
+      <template v-if="showOnlineChangeTools">
+        <SubscribeButton
+          :project-id="currentProjectId"
+          target-type="doc"
+          :target-id="currentDocId"
+          :ancestor-folder-ids="currentAncestorFolderIds"
+          size="default"
+        />
+        <el-button :icon="History" @click="openChangeHistoryDrawer()">{{ t('变更历史') }}</el-button>
+      </template>
     </div>
     <div class="pre-url-wrap">
       <span class="label">{{ t("请求地址") }}：</span>
@@ -112,19 +122,37 @@
   </div>
   <SSaveDocDialog v-if="saveDocDialogVisible" v-model="saveDocDialogVisible"></SSaveDocDialog>
   <AiRequestParser v-if="aiParserVisible" mode="request" :initial-text="aiParserText" @close="aiParserVisible = false" />
+  <el-drawer
+    v-model="changeHistoryDrawerVisible"
+    :title="t('接口变更历史')"
+    direction="rtl"
+    size="680px"
+    append-to-body
+    destroy-on-close
+  >
+    <DocChangeHistoryPanel
+      v-if="changeHistoryDrawerVisible && currentDocId"
+      :project-id="currentProjectId"
+      :doc-id="currentDocId"
+      :highlight-change-id="drawerHighlightChangeId"
+    />
+  </el-drawer>
 </template>
 
 <script lang="ts" setup>
 import { computed, ref, watch, reactive } from 'vue'
 import { storeToRefs } from 'pinia'
+import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { CircleAlert, RefreshCw, Sparkles } from 'lucide-vue-next'
+import { CircleAlert, History, RefreshCw, Sparkles } from 'lucide-vue-next'
 import AiRequestParser from '../components/AiRequestParser.vue'
+import DocChangeHistoryPanel from '@/components/common/changeLog/DocChangeHistoryPanel.vue'
+import SubscribeButton from '@/components/common/changeLog/SubscribeButton.vue'
 import { isNaturalLanguageRequest } from '@/helper/aiRequestParser'
 import { Effect, ElMessage } from 'element-plus'
 import { ClConfirm } from '@/components/ui/cleanDesign/clConfirm/ClConfirm2';
 import { config } from '@src/config/config'
-import { validateUrl, type UrlValidationResult } from '@/helper'
+import { getAllAncestorIds, validateUrl, type UrlValidationResult } from '@/helper'
 import { router } from '@/router/index'
 import SSaveDocDialog from '@/pages/projectWorkbench/dialog/saveDoc/SaveDoc.vue'
 import ClRichInput from '@/components/ui/cleanDesign/richInput/ClRichInput.vue'
@@ -133,6 +161,8 @@ import { restoreUrlVariableOnPaste } from './composables/urlVariablePaste'
 import getMethodPart from './composables/method'
 import getOperationPart from './composables/operation'
 import { useProjectNav } from '@/store/projectWorkbench/projectNavStore'
+import { useBanner } from '@/store/projectWorkbench/bannerStore'
+import { useSubscriptionStore } from '@/store/subscription/subscriptionStore'
 import { useHttpNode } from '@/store/httpNode/httpNodeStore'
 import { useHttpNodeResponse } from '@/store/httpNode/httpNodeResponseStore'
 import { useHttpNodeRequest } from '@/store/httpNode/httpNodeRequestStore'
@@ -145,7 +175,10 @@ import { useRuntime } from '@/store/runtime/runtimeStore'
 import { useEnvironment } from '@/store/projectWorkbench/environmentStore'
 import type { ApidocVariable, CommonResponse } from '@src/types'
 
+const route = useRoute()
 const projectNavStore = useProjectNav()
+const bannerStore = useBanner()
+const subscriptionStore = useSubscriptionStore()
 const variableStore = useVariable()
 const httpNodeStore = useHttpNode()
 const httpNodeResponseStore = useHttpNodeResponse()
@@ -154,6 +187,41 @@ const httpRedoUndoStore = useHttpRedoUndo()
 const runtimeStore = useRuntime()
 const environmentStore = useEnvironment()
 const projectId = router.currentRoute.value.query.id as string;
+const currentProjectId = computed(() => (route.query.id as string) || projectId || '');
+const currentDocId = computed(() => httpNodeStore.httpNodeInfo._id || '');
+const showOnlineChangeTools = computed(() => {
+  return (
+    subscriptionStore.isOnlineFeatureAvailable() &&
+    Boolean(currentProjectId.value) &&
+    Boolean(currentDocId.value) &&
+    !currentDocId.value.startsWith('local_')
+  );
+});
+const currentAncestorFolderIds = computed(() => {
+  if (!currentDocId.value) return [];
+  return getAllAncestorIds(bannerStore.banner, currentDocId.value, {
+    childrenKey: 'children',
+    idKey: '_id',
+  });
+});
+const changeHistoryDrawerVisible = ref(false);
+const drawerHighlightChangeId = ref('');
+const openChangeHistoryDrawer = (highlightId = '') => {
+  drawerHighlightChangeId.value = highlightId;
+  changeHistoryDrawerVisible.value = true;
+};
+watch(
+  () => [route.query.docId, route.query.subTab, route.query.changeLogId, currentDocId.value],
+  () => {
+    const queryDocId = String(route.query.docId || '');
+    const subTab = String(route.query.subTab || '');
+    const changeId = String(route.query.changeLogId || '');
+    if (queryDocId && queryDocId === currentDocId.value && subTab === 'changes' && showOnlineChangeTools.value) {
+      openChangeHistoryDrawer(changeId);
+    }
+  },
+  { immediate: true }
+);
 const { t } = useI18n()
 const urlRichInputRef = ref<InstanceType<typeof ClRichInput> | null>(null)
 const quickVariableValue = ref('')

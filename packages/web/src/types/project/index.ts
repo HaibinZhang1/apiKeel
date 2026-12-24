@@ -418,6 +418,8 @@ export type ProjectSyncChangeItem = {
   name: string;
   summary: string;
   detail?: string;
+  changeLogId?: string;
+  hasBreakingChange?: boolean;
 };
 
 export type ProjectSyncLogItem = {

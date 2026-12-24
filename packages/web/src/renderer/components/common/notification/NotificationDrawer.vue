@@ -2,7 +2,7 @@
   <el-drawer
     v-model="notificationStore.panelVisible"
     direction="rtl"
-    size="440px"
+    size="460px"
     :with-header="false"
     append-to-body
     class="notification-center-drawer"
@@ -26,7 +26,7 @@
             link
             type="primary"
             size="small"
-            :disabled="notificationStore.totalUnread === 0"
+            :disabled="currentTabUnreadCount === 0"
             @click="handleMarkAllRead"
           >
             <CheckCheck :size="14" class="mr-1" />
@@ -54,6 +54,18 @@
           <button
             type="button"
             class="cat-tab"
+            :class="{ active: notificationStore.activeTab === 'api_change' }"
+            @click="notificationStore.activeTab = 'api_change'"
+          >
+            <GitCommitHorizontal :size="13" />
+            <span>{{ t('接口变更') }}</span>
+            <span v-if="notificationStore.apiChangeUnread > 0" class="tab-count">
+              {{ notificationStore.apiChangeUnread > 99 ? '99+' : notificationStore.apiChangeUnread }}
+            </span>
+          </button>
+          <button
+            type="button"
+            class="cat-tab"
             :class="{ active: notificationStore.activeTab === 'announcement' }"
             @click="notificationStore.activeTab = 'announcement'"
           >
@@ -74,64 +86,126 @@
       </div>
 
       <div class="panel-body">
-        <el-skeleton v-if="notificationStore.loadingList && notificationStore.announcements.length === 0" :rows="5" animated class="panel-skeleton" />
+        <el-skeleton
+          v-if="notificationStore.loadingList && visibleItems.length === 0"
+          :rows="5"
+          animated
+          class="panel-skeleton"
+        />
 
-        <div v-else-if="notificationStore.announcements.length === 0" class="empty-state">
+        <div v-else-if="visibleItems.length === 0" class="empty-state">
           <BellOff :size="36" class="empty-icon" />
-          <p class="empty-text">
-            {{ notificationStore.unreadOnly ? t('暂无未读公告') : t('暂无系统公告') }}
-          </p>
+          <p class="empty-text">{{ emptyText }}</p>
         </div>
 
         <div v-else class="announcement-list">
-          <div
-            v-for="item in notificationStore.announcements"
-            :key="item._id"
-            class="announcement-card"
-            :class="{ 'is-unread': !item.isRead, [`level-${item.level}`]: true }"
-            @click="handleOpenDetail(item)"
-          >
-            <div class="card-top">
-              <div class="card-title-wrap">
-                <span v-if="!item.isRead" class="unread-dot" :class="{ urgent: item.level === 'urgent' }"></span>
-                <el-tag :type="getLevelTagType(item.level)" size="small" effect="light" class="card-level-tag">
-                  {{ getLevelLabel(item.level) }}
-                </el-tag>
-                <span class="card-title" :title="item.title">{{ item.title }}</span>
-              </div>
-              <el-tag
-                v-if="item.forcePopup && !item.isPopupConfirmed"
-                type="danger"
-                size="small"
-                effect="plain"
-                class="flex-shrink-0"
-              >
-                {{ t('待确认') }}
-              </el-tag>
-            </div>
-
-            <p v-if="item.summary" class="card-summary">{{ item.summary }}</p>
-
-            <div class="card-footer">
-              <div class="footer-meta-left">
-                <span class="scope-text">
-                  <Users :size="12" />
-                  <span>{{ formatTargetScope(item) }}</span>
-                </span>
-                <span
-                  v-if="item.attachments && item.attachments.length > 0"
-                  class="attachment-pill"
-                  :title="t('{count} 个附件', { count: item.attachments.length })"
+          <template v-for="entry in visibleItems" :key="entry.key">
+            <!-- 公告卡片 -->
+            <div
+              v-if="entry.kind === 'announcement'"
+              class="announcement-card"
+              :class="{ 'is-unread': !entry.data.isRead, [`level-${entry.data.level}`]: true }"
+              @click="handleOpenAnnouncement(entry.data)"
+            >
+              <div class="card-top">
+                <div class="card-title-wrap">
+                  <span v-if="!entry.data.isRead" class="unread-dot" :class="{ urgent: entry.data.level === 'urgent' }"></span>
+                  <el-tag :type="getLevelTagType(entry.data.level)" size="small" effect="light" class="card-level-tag">
+                    {{ getLevelLabel(entry.data.level) }}
+                  </el-tag>
+                  <span class="card-title" :title="entry.data.title">{{ entry.data.title }}</span>
+                </div>
+                <el-tag
+                  v-if="entry.data.forcePopup && !entry.data.isPopupConfirmed"
+                  type="danger"
+                  size="small"
+                  effect="plain"
+                  class="flex-shrink-0"
                 >
-                  <Paperclip :size="11" />
-                  <span>{{ item.attachments.length }}</span>
-                </span>
+                  {{ t('待确认') }}
+                </el-tag>
               </div>
-              <span class="time-text">{{ formatTime(item.publishedAt) }}</span>
-            </div>
-          </div>
 
-          <div v-if="notificationStore.hasMoreAnnouncements" class="load-more-wrap">
+              <p v-if="entry.data.summary" class="card-summary">{{ entry.data.summary }}</p>
+
+              <div class="card-footer">
+                <div class="footer-meta-left">
+                  <span class="scope-text">
+                    <Users :size="12" />
+                    <span>{{ formatTargetScope(entry.data) }}</span>
+                  </span>
+                  <span
+                    v-if="entry.data.attachments && entry.data.attachments.length > 0"
+                    class="attachment-pill"
+                    :title="t('{count} 个附件', { count: entry.data.attachments.length })"
+                  >
+                    <Paperclip :size="11" />
+                    <span>{{ entry.data.attachments.length }}</span>
+                  </span>
+                </div>
+                <span class="time-text">{{ formatTime(entry.data.publishedAt) }}</span>
+              </div>
+            </div>
+
+            <!-- 接口变更站内信卡片 -->
+            <div
+              v-else
+              class="announcement-card inbox-card"
+              :class="{
+                'is-unread': !entry.data.isRead,
+                'has-breaking': entry.data.hasBreakingChange,
+              }"
+              @click="handleOpenInboxMessage(entry.data)"
+            >
+              <div class="card-top">
+                <div class="card-title-wrap">
+                  <span
+                    v-if="!entry.data.isRead"
+                    class="unread-dot"
+                    :class="{ urgent: entry.data.hasBreakingChange }"
+                  ></span>
+                  <el-tag
+                    :type="entry.data.hasBreakingChange ? 'danger' : 'warning'"
+                    size="small"
+                    effect="light"
+                    class="card-level-tag"
+                  >
+                    {{ entry.data.hasBreakingChange ? t('破坏性变更') : t('接口变更') }}
+                  </el-tag>
+                  <span class="card-title" :title="entry.data.title">{{ entry.data.title }}</span>
+                </div>
+              </div>
+
+              <p v-if="entry.data.summary" class="card-summary">{{ entry.data.summary }}</p>
+
+              <div v-if="entry.data.items && entry.data.items.length > 0" class="inbox-preview-list">
+                <button
+                  v-for="(preview, pIdx) in entry.data.items.slice(0, 3)"
+                  :key="`${preview.changeLogId}-${pIdx}`"
+                  type="button"
+                  class="inbox-preview-item"
+                  @click.stop="handleOpenPreviewItem(entry.data, preview)"
+                >
+                  <span class="preview-method mono">{{ preview.method || 'API' }}</span>
+                  <span class="preview-name">{{ preview.name || preview.path }}</span>
+                  <span v-if="preview.hasBreakingChange" class="preview-breaking-dot" :title="t('破坏性变更')"></span>
+                </button>
+              </div>
+
+              <div class="card-footer">
+                <div class="footer-meta-left">
+                  <span class="scope-text">
+                    <FolderGit2 :size="12" />
+                    <span>{{ entry.data.projectName }}</span>
+                  </span>
+                  <span class="source-pill">{{ sourceLabel(entry.data.source) }}</span>
+                </div>
+                <span class="time-text">{{ formatTime(entry.data.createdAt) }}</span>
+              </div>
+            </div>
+          </template>
+
+          <div v-if="canLoadMore" class="load-more-wrap">
             <el-button
               text
               type="primary"
@@ -150,13 +224,21 @@
           type="button"
           class="history-entry-btn"
           data-testid="notification-view-history-btn"
-          @click="handleOpenHistory"
+          @click="handleOpenHistory('announcements')"
         >
           <span class="history-entry-left">
             <History :size="14" />
-            <span>{{ t('查看公告历史') }}</span>
+            <span>{{ t('消息与订阅中心') }}</span>
           </span>
           <ArrowRight :size="14" class="history-entry-arrow" />
+        </button>
+        <button
+          type="button"
+          class="sub-manage-btn"
+          @click="handleOpenHistory('subscriptions')"
+        >
+          <BellRing :size="13" />
+          <span>{{ t('我的订阅') }}</span>
         </button>
       </div>
     </div>
@@ -164,6 +246,7 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 import dayjs from 'dayjs';
@@ -172,7 +255,10 @@ import {
   ArrowRight,
   Bell,
   BellOff,
+  BellRing,
   CheckCheck,
+  FolderGit2,
+  GitCommitHorizontal,
   History,
   Megaphone,
   Paperclip,
@@ -182,10 +268,64 @@ import {
 } from 'lucide-vue-next';
 import { useNotificationStore } from '@/store/notification/notificationStore';
 import type { AnnouncementLevel, UserAnnouncementItem } from '@src/types/announcement/announcement';
+import type {
+  DocChangeSource,
+  InboxChangePreviewItem,
+  UserInboxMessageItem,
+} from '@src/types/changeLog/changeLog';
+
+type DrawerFeedItem =
+  | { kind: 'announcement'; key: string; sortTime: number; data: UserAnnouncementItem }
+  | { kind: 'inbox'; key: string; sortTime: number; data: UserInboxMessageItem };
 
 const { t } = useI18n();
 const router = useRouter();
 const notificationStore = useNotificationStore();
+
+const visibleItems = computed<DrawerFeedItem[]>(() => {
+  const announcementItems: DrawerFeedItem[] = notificationStore.announcements.map(item => ({
+    kind: 'announcement',
+    key: `ann:${item._id}`,
+    sortTime: item.publishedAt ? new Date(item.publishedAt).getTime() : 0,
+    data: item,
+  }));
+  const inboxItems: DrawerFeedItem[] = notificationStore.inboxMessages.map(item => ({
+    kind: 'inbox',
+    key: `inbox:${item._id}`,
+    sortTime: item.createdAt ? new Date(item.createdAt).getTime() : 0,
+    data: item,
+  }));
+
+  if (notificationStore.activeTab === 'announcement') {
+    return announcementItems;
+  }
+  if (notificationStore.activeTab === 'api_change') {
+    return inboxItems;
+  }
+  return [...announcementItems, ...inboxItems].sort((a, b) => b.sortTime - a.sortTime);
+});
+
+const currentTabUnreadCount = computed(() => {
+  if (notificationStore.activeTab === 'announcement') return notificationStore.announcementUnread;
+  if (notificationStore.activeTab === 'api_change') return notificationStore.apiChangeUnread;
+  return notificationStore.totalUnread;
+});
+
+const canLoadMore = computed(() => {
+  if (notificationStore.activeTab === 'announcement') return notificationStore.hasMoreAnnouncements;
+  if (notificationStore.activeTab === 'api_change') return notificationStore.hasMoreInboxMessages;
+  return notificationStore.hasMoreAnnouncements || notificationStore.hasMoreInboxMessages;
+});
+
+const emptyText = computed(() => {
+  if (notificationStore.activeTab === 'api_change') {
+    return notificationStore.unreadOnly ? t('暂无未读接口变更消息') : t('暂无接口变更消息');
+  }
+  if (notificationStore.activeTab === 'announcement') {
+    return notificationStore.unreadOnly ? t('暂无未读公告') : t('暂无系统公告');
+  }
+  return notificationStore.unreadOnly ? t('暂无未读消息') : t('暂无消息');
+});
 
 const getLevelTagType = (level: AnnouncementLevel) => {
   if (level === 'urgent') return 'danger';
@@ -197,6 +337,12 @@ const getLevelLabel = (level: AnnouncementLevel) => {
   if (level === 'urgent') return t('紧急');
   if (level === 'important') return t('重要');
   return t('公告');
+};
+
+const sourceLabel = (source: DocChangeSource) => {
+  if (source === 'openapi_sync') return t('OpenAPI 同步');
+  if (source === 'import') return t('导入');
+  return t('手工');
 };
 
 const formatTime = (value?: string | null) => {
@@ -216,12 +362,17 @@ const handleRefresh = async () => {
   await Promise.all([
     notificationStore.fetchSummary(),
     notificationStore.fetchAnnouncements({ reset: true }),
+    notificationStore.fetchInboxMessages({ reset: true }),
   ]);
 };
 
 const handleMarkAllRead = async () => {
   try {
-    await notificationStore.markAllRead();
+    if (notificationStore.activeTab === 'api_change') {
+      await notificationStore.markAllInboxRead();
+    } else {
+      await notificationStore.markAllRead();
+    }
     ElMessage.success(t('已全部标记为已读'));
   } catch {
     // 交由全局拦截器提示
@@ -232,17 +383,79 @@ const handleToggleUnreadOnly = (value: string | number | boolean) => {
   void notificationStore.setUnreadOnly(Boolean(value));
 };
 
-const handleOpenDetail = (item: UserAnnouncementItem) => {
+const handleOpenAnnouncement = (item: UserAnnouncementItem) => {
   void notificationStore.openAnnouncementDetail(item._id);
 };
 
-const handleLoadMore = () => {
-  void notificationStore.fetchAnnouncements({ reset: false });
+const navigateToWorkbenchChange = (
+  projectId: string,
+  options?: { docId?: string; changeLogId?: string; syncLogId?: string }
+) => {
+  notificationStore.closePanel();
+  const query: Record<string, string> = { id: projectId };
+  if (options?.docId) {
+    query.docId = options.docId;
+    query.subTab = 'changes';
+    if (options.changeLogId) {
+      query.changeLogId = options.changeLogId;
+    }
+  } else {
+    query.tab = 'history';
+    if (options?.syncLogId) {
+      query.syncLogId = options.syncLogId;
+    }
+  }
+  void router.push({ path: '/workbench', query });
 };
 
-const handleOpenHistory = () => {
+const handleOpenInboxMessage = async (msg: UserInboxMessageItem) => {
+  if (!msg.isRead) {
+    void notificationStore.markInboxAsRead(msg._id);
+  }
+  if (msg.primaryDocId) {
+    navigateToWorkbenchChange(msg.projectId, {
+      docId: msg.primaryDocId,
+      changeLogId: msg.primaryChangeLogId,
+    });
+  } else {
+    navigateToWorkbenchChange(msg.projectId, {
+      syncLogId: msg.syncLogId,
+    });
+  }
+};
+
+const handleOpenPreviewItem = (msg: UserInboxMessageItem, preview: InboxChangePreviewItem) => {
+  if (!msg.isRead) {
+    void notificationStore.markInboxAsRead(msg._id);
+  }
+  navigateToWorkbenchChange(msg.projectId, {
+    docId: preview.docId,
+    changeLogId: preview.changeLogId,
+  });
+};
+
+const handleLoadMore = () => {
+  if (notificationStore.activeTab === 'announcement') {
+    void notificationStore.fetchAnnouncements({ reset: false });
+  } else if (notificationStore.activeTab === 'api_change') {
+    void notificationStore.fetchInboxMessages({ reset: false });
+  } else {
+    if (notificationStore.hasMoreAnnouncements) {
+      void notificationStore.fetchAnnouncements({ reset: false });
+    }
+    if (notificationStore.hasMoreInboxMessages) {
+      void notificationStore.fetchInboxMessages({ reset: false });
+    }
+  }
+};
+
+const handleOpenHistory = (tab: 'announcements' | 'inbox' | 'subscriptions') => {
   notificationStore.closePanel();
-  void router.push('/announcements');
+  const resolvedTab =
+    tab === 'announcements' && notificationStore.activeTab === 'api_change'
+      ? 'inbox'
+      : tab;
+  void router.push({ path: '/announcements', query: { tab: resolvedTab } });
 };
 </script>
 
@@ -324,23 +537,24 @@ const handleOpenHistory = () => {
   padding: 8px 16px;
   border-bottom: 1px solid var(--el-border-color-lighter);
   background: var(--el-fill-color-blank);
+  gap: 8px;
 
   .category-tabs {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 4px;
 
     .cat-tab {
       display: inline-flex;
       align-items: center;
-      gap: 5px;
+      gap: 4px;
       height: 28px;
-      padding: 0 10px;
+      padding: 0 8px;
       border: none;
       border-radius: 6px;
       background: transparent;
       color: var(--text-secondary);
-      font-size: 13px;
+      font-size: 12.5px;
       cursor: pointer;
       transition: all 0.15s;
 
@@ -420,7 +634,8 @@ const handleOpenHistory = () => {
     border-color: var(--el-color-primary-light-7);
   }
 
-  &.level-urgent.is-unread {
+  &.level-urgent.is-unread,
+  &.has-breaking.is-unread {
     background: var(--el-color-danger-light-9);
     border-color: var(--el-color-danger-light-7);
   }
@@ -458,7 +673,7 @@ const handleOpenHistory = () => {
   }
 
   .card-title {
-    font-size: 14px;
+    font-size: 13.5px;
     font-weight: 500;
     color: var(--text-primary);
     overflow: hidden;
@@ -480,6 +695,56 @@ const handleOpenHistory = () => {
     -webkit-box-orient: vertical;
     overflow: hidden;
     word-break: break-word;
+  }
+
+  .inbox-preview-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-bottom: 8px;
+  }
+
+  .inbox-preview-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 8px;
+    border-radius: 5px;
+    border: 1px solid var(--el-border-color-lighter);
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    font-size: 12px;
+    cursor: pointer;
+    text-align: left;
+    transition: border-color 0.15s, color 0.15s;
+
+    &:hover {
+      border-color: var(--el-color-primary-light-5);
+      color: var(--el-color-primary);
+    }
+
+    .preview-method {
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--el-color-primary);
+      flex-shrink: 0;
+    }
+
+    .preview-name {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .preview-breaking-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--el-color-danger);
+      flex-shrink: 0;
+    }
   }
 
   .card-footer {
@@ -508,6 +773,7 @@ const handleOpenHistory = () => {
       white-space: nowrap;
     }
 
+    .source-pill,
     .attachment-pill {
       display: inline-flex;
       align-items: center;
@@ -538,9 +804,12 @@ const handleOpenHistory = () => {
   border-top: 1px solid var(--el-border-color-lighter);
   background: var(--el-fill-color-blank);
   flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
 
   .history-entry-btn {
-    width: 100%;
+    flex: 1;
     height: 36px;
     padding: 0 14px;
     border-radius: 8px;
@@ -575,6 +844,32 @@ const handleOpenHistory = () => {
       transition: transform 0.15s ease;
     }
   }
+
+  .sub-manage-btn {
+    height: 36px;
+    padding: 0 12px;
+    border-radius: 8px;
+    border: 1px solid var(--el-border-color);
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    font-size: 12.5px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    flex-shrink: 0;
+    transition: border-color 0.15s, color 0.15s, background-color 0.15s;
+
+    &:hover {
+      border-color: var(--el-color-primary);
+      color: var(--el-color-primary);
+      background: var(--el-color-primary-light-9);
+    }
+  }
+}
+
+.mono {
+  font-family: SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 .flex-shrink-0 {

@@ -391,7 +391,30 @@
                       </el-button>
                     </template>
                   </el-table-column>
-                  <el-table-column :label="t('说明')" min-width="180" prop="detail" show-overflow-tooltip />
+                  <el-table-column :label="t('说明')" min-width="200">
+                    <template #default="{ row: ch }">
+                      <div class="sync-detail-cell">
+                        <el-tag v-if="ch.hasBreakingChange" type="danger" size="small" effect="dark" class="mr-1">
+                          {{ t('破坏性') }}
+                        </el-tag>
+                        <span>{{ ch.detail || '-' }}</span>
+                      </div>
+                    </template>
+                  </el-table-column>
+                  <el-table-column :label="t('字段变动')" width="105" align="center">
+                    <template #default="{ row: ch }">
+                      <el-button
+                        v-if="ch.changeLogId"
+                        link
+                        type="primary"
+                        size="small"
+                        @click="handleOpenChangeDetail(ch)"
+                      >
+                        {{ t('查看明细') }}
+                      </el-button>
+                      <span v-else class="text-muted">-</span>
+                    </template>
+                  </el-table-column>
                 </el-table>
                 <div v-else-if="row.status !== 'failed'" class="empty-changes">
                   {{ t('本次同步无接口增删改明细') }}
@@ -448,7 +471,31 @@
           />
         </div>
       </el-tab-pane>
+      <!-- Tab 3: 同步历史与变更明细 -->
     </el-tabs>
+
+    <el-dialog
+      v-model="changeDetailDialogVisible"
+      :title="changeDetailTitle"
+      width="780px"
+      append-to-body
+      destroy-on-close
+    >
+      <div v-loading="changeDetailLoading" class="change-detail-dialog-body">
+        <template v-if="currentChangeDetail">
+          <div class="detail-meta-bar">
+            <el-tag v-if="currentChangeDetail.hasBreakingChange" type="danger" size="small" effect="dark">
+              {{ t('破坏性变更') }}
+            </el-tag>
+            <span class="detail-summary">{{ currentChangeDetail.summary }}</span>
+          </div>
+          <FieldChangeTable
+            :changes="currentChangeDetail.fieldChanges || []"
+            :truncated="currentChangeDetail.fieldChangesTruncated"
+          />
+        </template>
+      </div>
+    </el-dialog>
   </div>
 </template>
 
@@ -458,6 +505,9 @@ import { useRoute } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { ElMessage } from 'element-plus';
 import { request } from '@/api/api';
+import { fetchDocChangeLogDetail } from '@/api/changeLog';
+import FieldChangeTable from '@/components/common/changeLog/FieldChangeTable.vue';
+import type { DocChangeLogItem } from '@src/types/changeLog/changeLog';
 import { useProjectWorkbench } from '@/store/projectWorkbench/projectWorkbenchStore';
 import { useBanner } from '@/store/projectWorkbench/bannerStore';
 import { useEnvironment } from '@/store/projectWorkbench/environmentStore';
@@ -549,6 +599,29 @@ const logs = ref<ProjectSyncLogItem[]>([]);
 const logsTotal = ref(0);
 const logsPageNum = ref(1);
 const logsPageSize = 20;
+
+const changeDetailDialogVisible = ref(false);
+const changeDetailLoading = ref(false);
+const currentChangeDetail = ref<DocChangeLogItem | null>(null);
+const changeDetailTitle = computed(() => {
+  if (!currentChangeDetail.value) return t('字段变动明细');
+  return `${currentChangeDetail.value.method || ''} ${currentChangeDetail.value.path || ''} · ${currentChangeDetail.value.name || ''}`.trim();
+});
+
+const handleOpenChangeDetail = async (change: ProjectSyncChangeItem) => {
+  if (!change.changeLogId || !projectId.value) return;
+  changeDetailDialogVisible.value = true;
+  changeDetailLoading.value = true;
+  currentChangeDetail.value = null;
+  try {
+    const res = await fetchDocChangeLogDetail(projectId.value, change.changeLogId);
+    currentChangeDetail.value = res.data || null;
+  } catch {
+    changeDetailDialogVisible.value = false;
+  } finally {
+    changeDetailLoading.value = false;
+  }
+};
 
 const statusTagType = computed<'info' | 'success' | 'warning' | 'danger'>(() => {
   if (syncMeta.lastSyncStatus === 'success') return 'success';
@@ -1084,5 +1157,40 @@ watch(projectId, (nextId, prevId) => {
   display: flex;
   justify-content: flex-end;
   margin-top: 14px;
+}
+
+.sync-detail-cell {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.text-muted {
+  color: var(--gray-400);
+}
+
+.change-detail-dialog-body {
+  min-height: 120px;
+  max-height: 65vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.detail-meta-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--el-fill-color-lighter);
+}
+
+.detail-summary {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-primary);
 }
 </style>

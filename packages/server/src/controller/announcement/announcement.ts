@@ -28,6 +28,10 @@ import {
   UpdateAnnouncementDTO,
   UserAnnouncementListDTO,
 } from '../../types/dto/announcement/announcement.dto.js';
+import {
+  InboxMessageIdDto,
+  UserInboxListDto,
+} from '../../types/dto/subscription/subscription.dto.js';
 
 @Controller('/api')
 export class AnnouncementController {
@@ -197,6 +201,21 @@ export class AnnouncementController {
   @Post('/notification/announcement/confirm_popup')
   async confirmForcePopup(@Body() params: AnnouncementIdDTO) {
     return this.announcementService.confirmForcePopup(params._id);
+  }
+
+  @Get('/notification/inbox')
+  async getUserInboxList(@Query() params: UserInboxListDto) {
+    return this.announcementService.getUserInboxList(params);
+  }
+
+  @Post('/notification/inbox/read')
+  async markInboxRead(@Body() params: InboxMessageIdDto) {
+    return this.announcementService.markInboxRead(params._id);
+  }
+
+  @Post('/notification/inbox/read_all')
+  async markAllInboxRead() {
+    return this.announcementService.markAllInboxRead();
   }
 
   @Get('/notification/announcement/attachment/download')

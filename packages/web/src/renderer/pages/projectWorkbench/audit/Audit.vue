@@ -1,454 +1,591 @@
 <template>
-  <div class="history">
-    <SFieldset :title="t('过滤条件')" class="search">
-      <!-- 操作人员 -->
-      <div class="op-item">
-        <div>{{ t('操作人员') }}：</div>
-        <el-checkbox-group v-model="formInfo.operators">
-          <el-checkbox v-for="(item, index) in memberEnum" :key="index" :value="item.name"></el-checkbox>
-          <el-button link type="primary" text @click="handleClearOperator">{{ t('清空') }}</el-button>
-        </el-checkbox-group>
-      </div>
-      <!-- 日期范围 -->
-      <div class="op-item">
-        <div class="flex0">
-          <span>{{ t('日期范围') }}&nbsp;</span>
-          <span>：</span>
+  <div class="module-change-history">
+    <div class="page-header">
+      <div class="header-left">
+        <div class="title-row">
+          <History :size="18" class="title-icon" />
+          <h3 class="page-title">{{ t('接口变更历史') }}</h3>
+          <el-tag v-if="filters.syncLogId" type="primary" closable size="small" @close="clearSyncLogFilter">
+            {{ t('已按同步批次筛选') }}
+          </el-tag>
         </div>
-        <el-radio-group v-model="dateRange">
-          <el-radio value="1d">{{ t('今天') }}</el-radio>
-          <el-radio value="yesterday">{{ t('昨天') }}</el-radio>
-          <el-radio value="2d">{{ t('近两天') }}</el-radio>
-          <el-radio value="3d">{{ t('近三天') }}</el-radio>
-          <el-radio value="7d">{{ t('近七天') }}</el-radio>
-          <el-radio value="自定义">{{ t('自定义') }}</el-radio>
-          <el-date-picker v-if="dateRange === '自定义'" v-model="customDateRange" type="datetimerange" :range-separator="t('至')"
-            value-format="x" :start-placeholder="t('开始日期')" class="mr-1" :end-placeholder="t('结束日期')">
-          </el-date-picker>
-          <el-button link type="primary" text @click="handleClearDate">{{ t('清空') }}</el-button>
-        </el-radio-group>
+        <span class="page-subtitle">
+          {{ t('记录本模块下 OpenAPI 自动同步与手工维护接口的增删改及字段级变动明细') }}
+        </span>
       </div>
-      <!-- 日志类型 -->
-      <div class="op-item">
-        <div class="flex0">{{ t('日志类型') }}：</div>
-        <el-checkbox-group v-model="formInfo.operationTypes">
-          <el-checkbox value="deleteDoc">{{ t('删除单个文档') }}</el-checkbox>
-          <el-checkbox value="deleteFolder">{{ t('删除单个目录') }}</el-checkbox>
-          <el-checkbox value="deleteMany">{{ t('批量删除') }}</el-checkbox>
-          <el-checkbox value="editDoc">{{ t('编辑文档') }}</el-checkbox>
-          <el-checkbox value="addDoc">{{ t('新建接口') }}</el-checkbox>
-          <el-checkbox value="addFolder">{{ t('新建文件夹') }}</el-checkbox>
-          <el-checkbox value="copyDoc">{{ t('复制文档') }}</el-checkbox>
-          <el-checkbox value="position">{{ t('改变位置') }}</el-checkbox>
-          <el-checkbox value="rename">{{ t('重命名') }}</el-checkbox>
-          <el-checkbox value="import">{{ t('导入') }}</el-checkbox>
-          <el-checkbox value="export">{{ t('导出') }}</el-checkbox>
-          <el-button link type="primary" text @click="handleClearType">{{ t('清空') }}</el-button>
-        </el-checkbox-group>
+      <div class="header-actions">
+        <SubscribeButton
+          v-if="projectId"
+          :project-id="projectId"
+          target-type="project"
+          :target-id="projectId"
+          :label="t('订阅本模块变更')"
+          size="default"
+        />
+        <el-button :loading="loading" @click="loadData">
+          <RefreshCw :size="14" class="mr-1" />
+          {{ t('刷新') }}
+        </el-button>
       </div>
-      <!-- 接口名称和接口url -->
-      <div class="op-item">
-        <!-- <div class="d-flex a-center mr-5">
-                    <div class="flex0">接口名称：</div>
-                    <el-input v-model="formInfo.docName" placeholder="通过接口名称匹配" maxlength="100" clearable></el-input>
-                </div>
-                <div class="d-flex a-center mr-5">
-                    <div class="flex0">接口url：</div>
-                    <el-input v-model="formInfo.url" placeholder="通过接口url匹配" maxlength="100" clearable></el-input>
-                </div> -->
-        <div>
-          <el-button type="info" @click="clearAll">{{ t('全部清空') }}</el-button>
-          <el-button :loading="loading" type="success" @click="getData">{{ t('刷新') }}</el-button>
+    </div>
+
+    <div v-if="!isOnlineAvailable" class="offline-hint">
+      <el-empty :description="t('接口变更历史与订阅功能仅在联网协作模式下可用')" />
+    </div>
+
+    <template v-else>
+      <div class="filter-bar">
+        <el-input
+          v-model="filters.keyword"
+          clearable
+          :placeholder="t('搜索接口名称、路径、字段路径或操作人')"
+          class="filter-keyword"
+          @keyup.enter="handleSearch"
+          @clear="handleSearch"
+        >
+          <template #prefix>
+            <Search :size="14" />
+          </template>
+        </el-input>
+
+        <el-select
+          v-model="filters.source"
+          clearable
+          :placeholder="t('全部来源')"
+          class="filter-select"
+          @change="handleSearch"
+        >
+          <el-option :label="t('OpenAPI 同步')" value="openapi_sync" />
+          <el-option :label="t('手工维护')" value="manual" />
+          <el-option :label="t('文档导入')" value="import" />
+        </el-select>
+
+        <el-select
+          v-model="filters.action"
+          clearable
+          :placeholder="t('全部动作')"
+          class="filter-select"
+          @change="handleSearch"
+        >
+          <el-option :label="t('新增')" value="added" />
+          <el-option :label="t('更新')" value="updated" />
+          <el-option :label="t('重命名')" value="renamed" />
+          <el-option :label="t('删除')" value="deleted" />
+          <el-option :label="t('归档')" value="archived" />
+          <el-option :label="t('恢复')" value="restored" />
+        </el-select>
+
+        <el-select
+          v-model="filters.impactLevel"
+          clearable
+          :placeholder="t('全部影响级别')"
+          class="filter-select"
+          @change="handleSearch"
+        >
+          <el-option :label="t('破坏性变更')" value="breaking" />
+          <el-option :label="t('结构变更')" value="structural" />
+          <el-option :label="t('说明/示例变更')" value="doc" />
+        </el-select>
+
+        <el-checkbox v-model="filters.breakingOnly" @change="handleSearch">
+          {{ t('仅看破坏性变更') }}
+        </el-checkbox>
+
+        <div class="filter-actions">
+          <el-button type="primary" @click="handleSearch">
+            <Search :size="14" class="mr-1" />
+            {{ t('查询') }}
+          </el-button>
+          <el-button @click="handleReset">{{ t('重置') }}</el-button>
         </div>
       </div>
-    </SFieldset>
-    <SLoading v-if="historyList.length > 0" :loading="loading" class="list">
-      <div v-for="(item, index) in historyInfo" :key="index" class="list-wrap">
-        <h2 class="title">{{ item.title }}</h2>
-        <div v-for="(item2, index2) in item.history" :key="index2" class="item">
-          <div class="head">{{ formatDate(item2.createdAt, "a HH:mm") }}</div>
-          <div class="operator mr-2">{{ item2.operator }}</div>
-          <div class="operation mr-1">
-            <div v-if="item2.operation === 'addFolder'">{{ t('新建文件夹') }}</div>
-            <div v-if="item2.operation === 'addDoc'">{{ t('新建接口') }}</div>
-            <div v-if="item2.operation === 'copyDoc'">{{ t('复制文档') }}</div>
-            <div v-if="item2.operation === 'copyFolder'">{{ t('复制文件夹') }}</div>
-            <div v-if="item2.operation === 'deleteFolder'">{{ t('删除文件夹') }}</div>
-            <div v-if="item2.operation === 'deleteMany'" class="d-flex a-center">
-              <div>{{ t('删除') }}</div>
-              <div class="orange">&nbsp;{{ item2.recordInfo.deleteNodes?.length }}&nbsp;</div>
-              <div>{{ t('个文档') }}</div>
-            </div>
-            <div v-if="item2.operation === 'deleteDoc'">{{ t('删除单个文档') }}</div>
-            <div v-if="item2.operation === 'editDoc'">{{ t('编辑文档') }}</div>
-            <div v-if="item2.operation === 'position'">{{ t('改变文档位置') }}</div>
-            <div v-if="item2.operation === 'rename'">{{ t('重命名文档') }}</div>
-            <div v-if="item2.operation === 'import'">{{ t('导入文档') }}</div>
-            <div v-if="item2.operation === 'export'">{{ t('导出文档') }}</div>
-          </div>
-          <div class="doc-wrap">
-            <!-- 新建接口 -->
-            <div v-if="item2.operation === 'addDoc'" class="doc-info">
-              <template v-for="(req) in validRequestMethods">
-                <span v-if="'get' === req.value.toLowerCase()" :key="req.value" class="mr-1"
-                  :style="{ color: req.iconColor }">{{ req.name }}</span>
-              </template>
-              <span>{{ item2.recordInfo.nodeName }}</span>
-            </div>
-            <!-- 新建文件夹 -->
-            <div v-if="item2.operation === 'addFolder'" class="doc-info">
-              <img :src="folderUrl" width="14px" height="14px" class="mr-1" />
-              <span>{{ item2.recordInfo.nodeName }}</span>
-            </div>
-            <!-- 拷贝文档 -->
-            <div v-if="item2.operation === 'copyDoc'" class="doc-info">
-              <template v-for="(req) in validRequestMethods">
-                <span v-if="item2.recordInfo.method === req.value.toLowerCase()" :key="req.value" class="mr-1"
-                  :style="{ color: req.iconColor }">{{ req.name }}</span>
-              </template>
-              <span>{{ item2.recordInfo.nodeName }}</span>
-              <el-divider direction="vertical"></el-divider>
-              <span>{{ item2.recordInfo.url }}</span>
-            </div>
-            <!-- 删除文档 -->
-            <div v-if="item2.operation === 'deleteDoc'" class="doc-info">
-              <template v-for="(req) in validRequestMethods">
-                <span v-if="item2.recordInfo.deleteNodes[0].method === req.value.toLowerCase()" :key="req.value"
-                  class="mr-1" :style="{ color: req.iconColor }">{{ req.name }}</span>
-              </template>
-              <span>{{ item2.recordInfo.deleteNodes[0].nodeName }}</span>
-              <el-divider v-if="item2.recordInfo.deleteNodes[0].url" direction="vertical"></el-divider>
-              <span v-if="item2.recordInfo.deleteNodes[0].url">{{ item2.recordInfo.deleteNodes[0].url }}</span>
-            </div>
-            <!-- 删除文件夹 -->
-            <div v-if="item2.operation === 'deleteFolder'" class="doc-info">
-              <img :src="folderUrl" width="14px" height="14px" class="mr-1" />
-              <span>{{ item2.recordInfo.deleteNodes[0].nodeName }}</span>
-            </div>
-            <!-- 批量删除文档 -->
-            <template v-if="item2.operation === 'deleteMany'">
-              <div v-for="(node, index3) in item2.recordInfo.deleteNodes" :key="index3" class="doc-info">
-                <img v-if="node.type === 'folder'" :src="folderUrl" width="14px" height="14px" class="mr-1" />
-                <template v-else>
-                  <template v-for="(req) in validRequestMethods">
-                    <span v-if="node.method === req.value.toLowerCase()" :key="req.value" class="mr-1"
-                      :style="{ color: req.iconColor }">{{ req.name }}</span>
-                  </template>
-                </template>
-                <span>{{ node.nodeName }}</span>
-                <el-divider v-if="node.type !== 'folder' && node.url" direction="vertical"></el-divider>
-                <span v-if="node.type !== 'folder'">{{ node.url }}</span>
+
+      <div v-loading="loading" class="list-container">
+        <el-empty v-if="!loading && rows.length === 0" :description="t('暂无接口变更记录')" />
+
+        <div v-else class="change-timeline">
+          <div
+            v-for="item in rows"
+            :key="item._id"
+            class="timeline-card"
+            :class="{ 'is-breaking': item.hasBreakingChange }"
+          >
+            <div class="card-head" @click="toggleExpand(item._id)">
+              <div class="head-left">
+                <ChevronDown
+                  :size="15"
+                  class="expand-icon"
+                  :class="{ expanded: expandedIds.has(item._id) }"
+                />
+                <el-tag :type="actionTagType(item.action)" size="small" effect="light">
+                  {{ actionLabel(item.action) }}
+                </el-tag>
+                <el-tag v-if="item.hasBreakingChange" type="danger" size="small" effect="dark">
+                  {{ t('破坏性变更') }}
+                </el-tag>
+                <span v-if="item.method" class="method-pill mono" :class="item.method.toLowerCase()">
+                  {{ item.method }}
+                </span>
+                <span class="api-name" :title="item.name">{{ item.name || t('未命名接口') }}</span>
+                <span v-if="item.path" class="api-path mono" :title="item.path">{{ item.path }}</span>
               </div>
-            </template>
-            <!-- 编辑文档 -->
-            <div v-if="item2.operation === 'editDoc'" class="doc-info">
-              <template v-for="(req) in validRequestMethods">
-                <span v-if="item2.recordInfo.method === req.value.toLowerCase()" :key="req.value" class="mr-1"
-                  :style="{ color: req.iconColor }">{{ req.name }}</span>
-              </template>
-              <span>{{ item2.recordInfo.nodeName }}</span>
-            </div>
-            <!-- 改变文档位置 -->
-            <div v-if="item2.operation === 'position'">
-              <div class="doc-info">
-                <span>{{ item2.recordInfo.nodeName }}</span>
-              </div>
-              <span>{{ t('拖拽到') }}</span>
-              <div class="ml-2 doc-info">
-                <span>{{ item2.recordInfo.dropNodeName }}</span>
-              </div>
-              <span v-if="item2.recordInfo.dropType === 'before'">{{ t('之前') }}</span>
-              <span v-else-if="item2.recordInfo.dropType === 'after'">{{ t('之后') }}</span>
-              <span v-else-if="item2.recordInfo.dropType === 'inner'">{{ t('里面') }}</span>
-            </div>
-            <!-- 重命名文档 -->
-            <div v-if="item2.operation === 'rename'" class="doc-info">
-              <div class="doc-info">
-                <span>{{ item2.recordInfo.orginNodeName }}</span>
-              </div>
-              <span>{{ t('重命名为') }}</span>
-              <div class="ml-2 doc-info">
-                <span>{{ item2.recordInfo.nodeName }}</span>
+
+              <div class="head-right">
+                <el-tag size="small" effect="plain" type="info">{{ sourceLabel(item.source) }}</el-tag>
+                <span v-if="item.folderName" class="meta-folder">{{ item.folderName }}</span>
+                <span class="meta-operator">{{ item.operator || 'system' }}</span>
+                <span class="meta-time">{{ formatTime(item.createdAt) }}</span>
+                <el-button
+                  v-if="item.action !== 'deleted' && item.docId"
+                  link
+                  type="primary"
+                  size="small"
+                  @click.stop="handleOpenDoc(item)"
+                >
+                  {{ t('打开接口') }}
+                </el-button>
               </div>
             </div>
-            <!-- 导入文档 -->
-            <div v-if="item2.operation === 'import'" class="doc-info">
+
+            <div class="card-summary-bar" @click="toggleExpand(item._id)">
+              <span class="summary-text">{{ item.summary }}</span>
+              <span v-if="item.fieldChangeCount > 0" class="field-count-pill">
+                {{ t('{n} 处字段变动', { n: item.fieldChangeCount }) }}
+              </span>
             </div>
-            <!-- 导出文档 -->
-            <div v-if="item2.operation === 'export'" class="doc-info">
+
+            <div v-if="expandedIds.has(item._id)" class="card-detail">
+              <FieldChangeTable
+                :changes="item.fieldChanges || []"
+                :truncated="item.fieldChangesTruncated"
+              />
             </div>
           </div>
         </div>
+
+        <div v-if="total > pageSize" class="pagination-wrap">
+          <el-pagination
+            v-model:current-page="pageNum"
+            v-model:page-size="pageSize"
+            :total="total"
+            :page-sizes="[10, 20, 50]"
+            layout="total, sizes, prev, pager, next"
+            @size-change="loadData"
+            @current-change="loadData"
+          />
+        </div>
       </div>
-    </SLoading>
-    <el-empty v-else></el-empty>
+    </template>
   </div>
 </template>
 
 <script lang="ts" setup>
-import { ref, Ref, watch, onMounted } from 'vue'
-import { useI18n } from 'vue-i18n'
-import dayjs from 'dayjs'
-import isToday from 'dayjs/plugin/isToday'
-import isYesterday from 'dayjs/plugin/isYesterday'
-import { ResponseTable, ApidocOperationRecord, ApidocProjectPermission } from '@src/types'
-import { formatDate } from '@/helper'
-import { debounce } from "lodash-es"
-import { request } from '@/api/api';
-import { router } from '@/router';
-import SFieldset from '@/components/common/fieldset/ClFieldset.vue'
-import SLoading from '@/components/common/loading/ClLoading.vue'
-import { requestMethods as validRequestMethods } from '@/data/data'
+import { computed, reactive, ref, watch } from 'vue';
+import { useRoute } from 'vue-router';
+import { useI18n } from 'vue-i18n';
+import dayjs from 'dayjs';
+import { ChevronDown, History, RefreshCw, Search } from 'lucide-vue-next';
+import { fetchDocChangeLogList } from '@/api/changeLog';
+import { useProjectWorkbench } from '@/store/projectWorkbench/projectWorkbenchStore';
+import { useProjectNav } from '@/store/projectWorkbench/projectNavStore';
+import { useSubscriptionStore } from '@/store/subscription/subscriptionStore';
+import FieldChangeTable from '@/components/common/changeLog/FieldChangeTable.vue';
+import SubscribeButton from '@/components/common/changeLog/SubscribeButton.vue';
+import type {
+  DocChangeAction,
+  DocChangeImpactLevel,
+  DocChangeLogItem,
+  DocChangeSource,
+} from '@src/types/changeLog/changeLog';
 
-const { t } = useI18n()
-const folderUrl = new URL('@/assets/imgs/apidoc/folder.png', import.meta.url).href;
+const { t } = useI18n();
+const route = useRoute();
+const projectWorkbenchStore = useProjectWorkbench();
+const projectNavStore = useProjectNav();
+const subscriptionStore = useSubscriptionStore();
 
+const projectId = computed(() => (route.query.id as string) || projectWorkbenchStore.projectId || '');
+const isOnlineAvailable = computed(() => subscriptionStore.isOnlineFeatureAvailable());
 
-dayjs.extend(isYesterday)
-dayjs.extend(isToday)
-dayjs.locale('zh-cn')
+const loading = ref(false);
+const rows = ref<DocChangeLogItem[]>([]);
+const total = ref(0);
+const pageNum = ref(1);
+const pageSize = ref(20);
+const expandedIds = ref<Set<string>>(new Set());
 
-type FormInfo = {
-  projectId: string, //项目id
-  startTime: number | null, //起始日期
-  endTime: number | null, //结束日期
-  docName: string, //请求名称
-  url: string, //请求url
-  operators: string[], //操作者信息
-  operationTypes: string[], //操作类型
-}
-/*
-|--------------------------------------------------------------------------
-| 搜索条件
-|--------------------------------------------------------------------------
-*/
-const formInfo: Ref<FormInfo> = ref({
-  projectId: '',
-  startTime: null,
-  endTime: null,
-  docName: '',
-  url: '',
-  operators: [],
-  operationTypes: [],
-})
-const memberEnum: Ref<{ name: string, permission: ApidocProjectPermission }[]> = ref([]); //操作人员
-const dateRange: Ref<string> = ref(''); //日期范围
-const customDateRange: Ref<[Date, Date] | []> = ref([]); //自定义日期范围
-// //获取操作人员枚举
-// const getOperatorEnum = () => {
-//   const params = {
-//     projectId: router.currentRoute.value.query.id as string,
-//   };
-//   request.get('/api/docs/docs_history_operator_enum', { params }).then((res) => {
-//     memberEnum.value = res.data as { name: string, permission: ApidocProjectPermission }[];
-//   }).catch((err) => {
-//     console.error(err);
-//   });
-// }
-//清空操作人员
-const handleClearOperator = () => {
-  formInfo.value.operators = [];
-}
-//清空日期范围
-const handleClearDate = () => {
-  dateRange.value = ''; //startTime和endTime会在watch中发送改变
-}
-//清空日志类型
-const handleClearType = () => {
-  formInfo.value.operationTypes = [];
-}
-//全部清空
-const clearAll = () => {
-  handleClearOperator();
-  handleClearDate();
-  formInfo.value.url = '';
-  formInfo.value.docName = '';
-}
-//自定义日期范围
-watch(() => dateRange.value, (val) => {
-  let startTime: number | null = new Date(new Date().setHours(0, 0, 0, 0)).valueOf();
-  let endTime: number | null = null;
-  switch (val) {
-    case '1d':
-      endTime = Date.now();
-      break;
-    case '2d':
-      endTime = Date.now();
-      startTime = endTime - 86400000;
-      break;
-    case '3d':
-      endTime = Date.now();
-      startTime = endTime - 3 * 86400000;
-      break;
-    case '7d':
-      endTime = Date.now();
-      startTime = endTime - 7 * 86400000;
-      break;
-    case 'yesterday':
-      endTime = startTime;
-      startTime -= 86400000;
-      break;
-    default: //自定义
-      startTime = null;
-      endTime = null;
-      customDateRange.value = [];
-      break;
+const filters = reactive<{
+  keyword: string;
+  source: '' | DocChangeSource;
+  action: '' | DocChangeAction;
+  impactLevel: '' | DocChangeImpactLevel;
+  breakingOnly: boolean;
+  syncLogId: string;
+}>({
+  keyword: '',
+  source: '',
+  action: '',
+  impactLevel: '',
+  breakingOnly: false,
+  syncLogId: String(route.query.syncLogId || ''),
+});
+
+const formatTime = (val?: string) => {
+  if (!val) return '-';
+  return dayjs(val).format('YYYY-MM-DD HH:mm:ss');
+};
+
+const actionTagType = (action: DocChangeAction) => {
+  if (action === 'added') return 'success';
+  if (action === 'deleted' || action === 'archived') return 'danger';
+  if (action === 'restored') return 'primary';
+  if (action === 'renamed') return 'info';
+  return 'warning';
+};
+
+const actionLabel = (action: DocChangeAction) => {
+  switch (action) {
+    case 'added':
+      return t('新增');
+    case 'updated':
+      return t('更新');
+    case 'deleted':
+      return t('删除');
+    case 'archived':
+      return t('归档');
+    case 'restored':
+      return t('恢复');
+    case 'renamed':
+      return t('重命名');
+    default:
+      return action;
   }
-  formInfo.value.startTime = startTime;
-  formInfo.value.endTime = endTime;
-})
-watch(() => customDateRange.value, (val) => {
-  if (!val || val.length === 0) {
-    formInfo.value.startTime = null;
-    formInfo.value.endTime = null;
-  } else {
-    formInfo.value.startTime = val[0].getTime();
-    formInfo.value.endTime = val[1].getTime();
+};
+
+const sourceLabel = (source: DocChangeSource) => {
+  if (source === 'openapi_sync') return t('OpenAPI 同步');
+  if (source === 'import') return t('文档导入');
+  return t('手工维护');
+};
+
+const toggleExpand = (id: string) => {
+  const next = new Set(expandedIds.value);
+  if (next.has(id)) next.delete(id);
+  else next.add(id);
+  expandedIds.value = next;
+};
+
+const loadData = async () => {
+  if (!projectId.value || !isOnlineAvailable.value) {
+    rows.value = [];
+    total.value = 0;
+    return;
   }
-})
-
-/*
-|--------------------------------------------------------------------------
-| 列表数据获取
-|--------------------------------------------------------------------------
-*/
-const loading = ref(false); //数据加载
-const historyList: Ref<ApidocOperationRecord[]> = ref([]); //历史记录数据
-const historyInfo: Ref<Record<string, { title: string, history: ApidocOperationRecord[] }>> = ref({});
-
-const getData = () => {
-  const params = {
-    ...formInfo.value,
-    projectId: router.currentRoute.value.query.id as string,
-  };
-  request.post<ResponseTable<ApidocOperationRecord[]>, ResponseTable<ApidocOperationRecord[]>>('/api/docs/docs_history', params).then((res) => {
-    historyInfo.value = {};
-    res.data.rows.forEach((item) => {
-      const { createdAt } = item;
-      const ymdString = dayjs(createdAt).format('YYYY-MM-DD');
-      if (!historyInfo.value[ymdString]) {
-        let title = '';
-        if (dayjs(createdAt).isToday()) {
-          title = '今天'
-        } else if (dayjs(createdAt).isYesterday()) {
-          title = '昨天'
-        } else {
-          title = dayjs(createdAt).format('YYYY年M月DD号');
-        }
-        historyInfo.value[ymdString] = {
-          title,
-          history: [item],
-        };
-      } else {
-        historyInfo.value[ymdString].history.push(item)
-      }
-    })
-    historyList.value = res.data.rows;
-  }).catch((err) => {
-    console.error(err);
-  }).finally(() => {
-    loading.value = false;
-  });
-}
-const debounceFn: Ref<(() => void) | null> = ref(null);
-watch(() => formInfo.value, () => {
-  if (!debounceFn.value) {
-    debounceFn.value = debounce(() => {
-      getData();
+  loading.value = true;
+  try {
+    const res = await fetchDocChangeLogList({
+      projectId: projectId.value,
+      syncLogId: filters.syncLogId || undefined,
+      source: filters.source || undefined,
+      action: filters.action || undefined,
+      impactLevel: filters.impactLevel || undefined,
+      breakingOnly: filters.breakingOnly || undefined,
+      keyword: filters.keyword.trim() || undefined,
+      pageNum: pageNum.value,
+      pageSize: pageSize.value,
     });
-  }
-  debounceFn.value?.();
-}, {
-  deep: true
-})
-onMounted(() => {
-  // getOperatorEnum();
-  // getData();
-})
+    rows.value = res.data?.rows || [];
+    total.value = res.data?.total || 0;
 
+    // 默认展开首条含字段变动的记录
+    const firstWithDiff = rows.value.find(r => (r.fieldChanges || []).length > 0);
+    expandedIds.value = firstWithDiff ? new Set([firstWithDiff._id]) : new Set();
+  } catch {
+    // 拦截器提示
+  } finally {
+    loading.value = false;
+  }
+};
+
+const handleSearch = () => {
+  pageNum.value = 1;
+  void loadData();
+};
+
+const handleReset = () => {
+  filters.keyword = '';
+  filters.source = '';
+  filters.action = '';
+  filters.impactLevel = '';
+  filters.breakingOnly = false;
+  filters.syncLogId = '';
+  pageNum.value = 1;
+  void loadData();
+};
+
+const clearSyncLogFilter = () => {
+  filters.syncLogId = '';
+  pageNum.value = 1;
+  void loadData();
+};
+
+const handleOpenDoc = (item: DocChangeLogItem) => {
+  if (!item.docId || !projectId.value) return;
+  projectNavStore.addNav({
+    _id: item.docId,
+    projectId: projectId.value,
+    tabType: item.docType === 'websocket' ? 'websocket' : 'http',
+    label: item.name || item.path || t('未命名接口'),
+    head: {
+      icon: item.method || 'GET',
+      color: '',
+    },
+    saved: true,
+    fixed: true,
+    selected: true,
+  });
+};
+
+watch(
+  () => [projectId.value, route.query.syncLogId],
+  ([pid, syncId]) => {
+    filters.syncLogId = String(syncId || '');
+    if (pid) {
+      pageNum.value = 1;
+      void loadData();
+    }
+  },
+  { immediate: true }
+);
 </script>
 
-<style lang='scss' scoped>
-.history {
-  padding: 0 20px 10px;
-  height: calc(100vh - 100px);
-  width: 100%;
+<style lang="scss" scoped>
+.module-change-history {
+  height: calc(100vh - var(--apikeel-doc-nav-height));
+  display: flex;
+  flex-direction: column;
+  padding: 16px 22px;
+  gap: 14px;
+  overflow: hidden;
+  background: var(--bg-primary);
+}
+
+.page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+.header-left {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.title-icon {
+  color: var(--el-color-primary);
+}
+
+.page-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.page-subtitle {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.offline-hint {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.filter-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--el-border-color-lighter);
+  background: var(--el-fill-color-blank);
+  flex-shrink: 0;
+
+  .filter-keyword {
+    width: 260px;
+  }
+
+  .filter-select {
+    width: 140px;
+  }
+
+  .filter-actions {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+}
+
+.list-container {
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
+  gap: 12px;
+}
 
-  // 搜索
-  .search {
-    flex: 0 0 auto;
+.change-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
 
-    .el-checkbox,
-    .el-radio {
-      margin-right: 15px;
-    }
+.timeline-card {
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 8px;
+  background: var(--bg-primary);
+  overflow: hidden;
 
-    .op-item {
-      min-height: 50px;
-      display: flex;
-      align-items: center;
-
-      &:not(:last-of-type) {
-        border-bottom: 1px dashed var(--gray-300);
-      }
-
-      .el-button--text {
-        padding-top: 5px;
-        padding-bottom: 5px;
-      }
-    }
+  &.is-breaking {
+    border-color: var(--el-color-danger-light-5);
   }
+}
 
-  // 列表展示
-  .list {
-    flex: 1;
-    overflow-y: auto;
+.card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  background: var(--el-fill-color-blank);
+  cursor: pointer;
+  flex-wrap: wrap;
 
-    .item {
-      display: flex;
-      align-items: center;
-      height: 40px;
-      overflow: hidden;
-
-      .head {
-        flex: 0 0 auto;
-        width: 80px;
-      }
-
-      .operator {
-        flex: 0 0 auto;
-      }
-
-      .operation {
-        flex: 0 0 auto;
-      }
-
-      .doc-wrap {
-        display: inline-flex;
-        max-width: 30%;
-        overflow-x: auto;
-
-        &::-webkit-scrollbar {
-          height: 0px;
-        }
-
-        .doc-info {
-          flex: 0 0 auto;
-          display: inline-flex;
-          align-items: center;
-          height: 25px;
-          padding: 2px 10px;
-          border: 1px solid var(--gray-300);
-
-          &:not(:last-child) {
-            margin-right: 10px;
-          }
-        }
-      }
-    }
+  &:hover {
+    background: var(--el-fill-color-lighter);
   }
+}
+
+.head-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+  flex-wrap: wrap;
+}
+
+.expand-icon {
+  color: var(--text-tertiary);
+  transform: rotate(-90deg);
+  transition: transform 0.15s ease;
+  flex-shrink: 0;
+
+  &.expanded {
+    transform: rotate(0deg);
+  }
+}
+
+.method-pill {
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--el-fill-color);
+  color: var(--text-secondary);
+
+  &.get { color: var(--el-color-success); }
+  &.post { color: var(--el-color-warning-dark-2); }
+  &.put { color: var(--el-color-primary); }
+  &.delete { color: var(--el-color-danger); }
+}
+
+.api-name {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.api-path {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.head-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--text-tertiary);
+  flex-shrink: 0;
+}
+
+.meta-folder {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--el-fill-color-light);
+  color: var(--text-secondary);
+}
+
+.meta-operator {
+  color: var(--text-secondary);
+}
+
+.card-summary-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 14px 8px 36px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  border-top: 1px solid var(--el-border-color-extra-light);
+  cursor: pointer;
+}
+
+.field-count-pill {
+  padding: 1px 8px;
+  border-radius: 10px;
+  font-size: 11.5px;
+  background: var(--el-color-primary-light-9);
+  color: var(--el-color-primary);
+  flex-shrink: 0;
+}
+
+.card-detail {
+  padding: 12px 14px;
+  border-top: 1px solid var(--el-border-color-lighter);
+}
+
+.pagination-wrap {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 4px;
+}
+
+.mono {
+  font-family: SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 </style>

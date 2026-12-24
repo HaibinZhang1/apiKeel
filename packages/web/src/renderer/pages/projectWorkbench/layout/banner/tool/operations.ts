@@ -72,14 +72,14 @@ export const originOperaions = [
     pin: true,
     viewOnly: true,
   },
-  // {
-  //   name: "操作审计",
-  //   icon: "#iconlishi",
-  //   op: "history",
-  //   shortcut: ["Ctrl", "H"],
-  //   pin: false,
-  //   viewOnly: true,
-  // },
+  {
+    name: '变更历史',
+    icon: '#iconlishi',
+    op: 'history',
+    shortcut: ['Ctrl', 'H'],
+    pin: true,
+    viewOnly: true,
+  },
   {
     name: '全局变量',
     icon: "variable",

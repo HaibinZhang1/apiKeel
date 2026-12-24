@@ -22,6 +22,12 @@ export class SyncChangeItem {
 
   @prop({ default: '' })
   public detail?: string;
+
+  @prop({ default: '' })
+  public changeLogId?: string;
+
+  @prop({ default: false })
+  public hasBreakingChange?: boolean;
 }
 
 @index({ projectId: 1, createdAt: -1 })

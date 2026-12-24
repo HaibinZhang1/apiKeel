@@ -32,6 +32,9 @@ import { SystemConfig } from '../entity/security/system_config.js';
 import { Announcement } from '../entity/announcement/announcement.js';
 import { AnnouncementAttachment } from '../entity/announcement/announcement_attachment.js';
 import { AnnouncementRead } from '../entity/announcement/announcement_read.js';
+import { DocChangeLog } from '../entity/doc/doc_change_log.js';
+import { ApiSubscription } from '../entity/subscription/api_subscription.js';
+import { UserInboxMessage } from '../entity/notification/user_inbox_message.js';
 
 export default (): MidwayConfig => {
   const mongooseOptions: Record<string, unknown> = {};
@@ -141,6 +144,9 @@ export default (): MidwayConfig => {
             Announcement,
             AnnouncementAttachment,
             AnnouncementRead,
+            DocChangeLog,
+            ApiSubscription,
+            UserInboxMessage,
           ],
         },
       },

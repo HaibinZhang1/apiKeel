@@ -346,7 +346,7 @@ const { projectName, ownerGroupName, isPublic, isReadOnly } = storeToRefs(projec
 const initCacheOperation = () => {
   const localPinToolbarOperations = projectWorkbenchCache.getProjectWorkbenchPinToolbarOperations();
   const availableOperations = originOperaions.filter((v) => {
-    if ((isStandalone.value || brandConfig.offlineOnly) && (v.op === 'generateLink' || v.op === 'openapiSync' || v.op === 'serverMock')) {
+    if ((isStandalone.value || brandConfig.offlineOnly) && (v.op === 'generateLink' || v.op === 'openapiSync' || v.op === 'serverMock' || v.op === 'history')) {
       return false;
     }
     return true;
@@ -506,12 +506,15 @@ const handleEmit = (op: ApidocOperations) => {
         selected: true,
       })
       break;
-    case 'history': //操作审计
+    case 'history': //变更历史
+      if (isStandalone.value || brandConfig.offlineOnly) {
+        break;
+      }
       projectNavStore.addNav({
         _id: 'history',
         projectId,
         tabType: 'history',
-        label: t('操作审计'),
+        label: t('变更历史'),
         head: {
           icon: '',
           color: ''

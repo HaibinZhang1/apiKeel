@@ -119,6 +119,7 @@ export interface UserAnnouncementListResponse {
 export interface NotificationSummaryResponse {
   totalUnread: number;
   announcementUnread: number;
+  apiChangeUnread?: number;
   hasUrgent: boolean;
   activeBanners: BannerAnnouncementItem[];
   pendingForcePopups: UserAnnouncementDetail[];

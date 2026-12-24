@@ -155,7 +155,101 @@ const ReadOnlyUrl = [
     url: '/api/project/global_common_headers',
     method: 'get',
   },
+  {
+    url: '/api/project/change_log/list',
+    method: 'get',
+  },
+  {
+    url: '/api/project/change_log/detail',
+    method: 'get',
+  },
+  {
+    url: '/api/project/subscription/status',
+    method: 'get',
+  },
+  {
+    url: '/api/project/subscription/toggle',
+    method: 'post',
+  },
+  {
+    url: '/api/project/subscription/preference',
+    method: 'put',
+  },
 ];
+
+export function resolveProjectPermissionPure(
+  project: Pick<Project, 'ownerGroupId' | 'isPublic' | 'users' | 'groups'>,
+  activeGroupsMap: Map<string, ActiveGroupInfo>,
+  tokenInfo: Pick<LoginTokenInfo, 'id' | 'role'>
+): {
+  permission: ProjectPermissionLevel | null;
+  isOwnerTeamMember: boolean;
+  isDirectOrExtraMember: boolean;
+  uniqueUsers: ProjectMemberLike[];
+} {
+  const directUsers: ProjectMemberLike[] = (project.users || []).map(u => ({
+    userId: u.userId,
+    userName: u.userName,
+    permission: u.permission,
+  }));
+  const ownerGroup = project.ownerGroupId ? activeGroupsMap.get(project.ownerGroupId) : undefined;
+  const ownerGroupMembers: ProjectMemberLike[] = ownerGroup?.members || [];
+
+  const extraGroupMembers: ProjectMemberLike[] = [];
+  const seenGroupIds = new Set<string>();
+  if (project.ownerGroupId) {
+    seenGroupIds.add(project.ownerGroupId);
+  }
+  (project.groups || []).forEach(groupRef => {
+    if (!groupRef?.groupId || seenGroupIds.has(groupRef.groupId)) {
+      return;
+    }
+    seenGroupIds.add(groupRef.groupId);
+    const liveGroup = activeGroupsMap.get(groupRef.groupId);
+    if (liveGroup) {
+      extraGroupMembers.push(...liveGroup.members);
+    }
+  });
+
+  const allUsers = [...directUsers, ...ownerGroupMembers, ...extraGroupMembers];
+  const uniqueUsers = lodash.uniqBy(allUsers, item => `${item.userId}-${item.permission}`);
+
+  const userId = tokenInfo.id;
+  const isOwnerTeamMember = ownerGroupMembers.some(m => m.userId === userId);
+  const isDirectOrExtraMember =
+    directUsers.some(u => u.userId === userId) ||
+    extraGroupMembers.some(m => m.userId === userId);
+
+  if (tokenInfo.role === 'admin') {
+    return {
+      permission: 'admin',
+      isOwnerTeamMember,
+      isDirectOrExtraMember,
+      uniqueUsers,
+    };
+  }
+
+  let resolved: ProjectPermissionLevel | null = null;
+  for (const member of allUsers) {
+    if (member.userId === userId) {
+      resolved = pickHigherPermission(resolved, member.permission);
+      if (resolved === 'admin') {
+        break;
+      }
+    }
+  }
+
+  if (!resolved && project.isPublic) {
+    resolved = 'readOnly';
+  }
+
+  return {
+    permission: resolved,
+    isOwnerTeamMember,
+    isDirectOrExtraMember,
+    uniqueUsers,
+  };
+}
 
 @Provide()
 export class CommonController {
@@ -205,68 +299,7 @@ export class CommonController {
     isDirectOrExtraMember: boolean;
     uniqueUsers: ProjectMemberLike[];
   } {
-    const directUsers: ProjectMemberLike[] = (project.users || []).map(u => ({
-      userId: u.userId,
-      userName: u.userName,
-      permission: u.permission,
-    }));
-    const ownerGroup = project.ownerGroupId ? activeGroupsMap.get(project.ownerGroupId) : undefined;
-    const ownerGroupMembers: ProjectMemberLike[] = ownerGroup?.members || [];
-
-    const extraGroupMembers: ProjectMemberLike[] = [];
-    const seenGroupIds = new Set<string>();
-    if (project.ownerGroupId) {
-      seenGroupIds.add(project.ownerGroupId);
-    }
-    (project.groups || []).forEach(groupRef => {
-      if (!groupRef?.groupId || seenGroupIds.has(groupRef.groupId)) {
-        return;
-      }
-      seenGroupIds.add(groupRef.groupId);
-      const liveGroup = activeGroupsMap.get(groupRef.groupId);
-      if (liveGroup) {
-        extraGroupMembers.push(...liveGroup.members);
-      }
-    });
-
-    const allUsers = [...directUsers, ...ownerGroupMembers, ...extraGroupMembers];
-    const uniqueUsers = lodash.uniqBy(allUsers, item => `${item.userId}-${item.permission}`);
-
-    const userId = tokenInfo.id;
-    const isOwnerTeamMember = ownerGroupMembers.some(m => m.userId === userId);
-    const isDirectOrExtraMember =
-      directUsers.some(u => u.userId === userId) ||
-      extraGroupMembers.some(m => m.userId === userId);
-
-    if (tokenInfo.role === 'admin') {
-      return {
-        permission: 'admin',
-        isOwnerTeamMember,
-        isDirectOrExtraMember,
-        uniqueUsers,
-      };
-    }
-
-    let resolved: ProjectPermissionLevel | null = null;
-    for (const member of allUsers) {
-      if (member.userId === userId) {
-        resolved = pickHigherPermission(resolved, member.permission);
-        if (resolved === 'admin') {
-          break;
-        }
-      }
-    }
-
-    if (!resolved && project.isPublic) {
-      resolved = 'readOnly';
-    }
-
-    return {
-      permission: resolved,
-      isOwnerTeamMember,
-      isDirectOrExtraMember,
-      uniqueUsers,
-    };
+    return resolveProjectPermissionPure(project, activeGroupsMap, tokenInfo);
   }
 
   // 检查权限是否满足

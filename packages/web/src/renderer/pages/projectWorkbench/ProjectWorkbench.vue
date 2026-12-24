@@ -21,17 +21,21 @@ import { useHttpNode } from '@/store/httpNode/httpNodeStore'
 import { useCommonHeader } from '@/store/projectWorkbench/commonHeaderStore'
 import { useProjectWorkbench } from '@/store/projectWorkbench/projectWorkbenchStore'
 import { useRoute } from 'vue-router';
+import { useI18n } from 'vue-i18n';
 import { useCookies } from '@/store/projectWorkbench/cookiesStore';
 import { useWebSocket } from '@/store/websocketNode/websocketNodeStore';
+import { useSubscriptionStore } from '@/store/subscription/subscriptionStore';
 import { useWindowEvent } from '@/hooks/useWindowEvent';
 import { eventEmitter } from '@/helper';
 
+const { t } = useI18n();
 const route = useRoute();
 const projectNavStore = useProjectNav();
 const httpNodeStore = useHttpNode()
 const websocketStore = useWebSocket()
 const commonHeaderStore = useCommonHeader();
 const projectWorkbenchStore = useProjectWorkbench();
+const subscriptionStore = useSubscriptionStore();
 const { initCookies } = useCookies();
 //当前选中的tab
 const currentSelectNav = computed(() => {
@@ -75,12 +79,34 @@ const bindShortcut = (e: KeyboardEvent) => {
   }
 }
 //=====================================基本数据获取====================================//
-//获取项目基本信息
+//获取项目基本信息与订阅状态
 watch(() => route.query.id, (projectId) => {
   if (typeof projectId !== 'string' || !projectId) return;
   void projectWorkbenchStore.initProjectBaseInfo({ projectId });
+  void subscriptionStore.loadProjectSubscriptions(projectId, true);
   initCookies(projectId);
 }, { immediate: true });
+
+//支持站内信/我的订阅通过 ?tab=history 深链接直达模块变更历史
+watch(
+  () => [route.query.id, route.query.tab],
+  ([projectId, tab]) => {
+    if (typeof projectId !== 'string' || !projectId) return;
+    if (tab === 'history' && subscriptionStore.isOnlineFeatureAvailable()) {
+      projectNavStore.addNav({
+        _id: 'history',
+        projectId,
+        tabType: 'history',
+        label: t('变更历史'),
+        head: { icon: '', color: '' },
+        saved: true,
+        fixed: true,
+        selected: true,
+      });
+    }
+  },
+  { immediate: true }
+);
 //初始化布局
 const initLayout = () => {
   projectWorkbenchStore.initLayout()

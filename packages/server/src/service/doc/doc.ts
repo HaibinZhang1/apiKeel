@@ -38,6 +38,32 @@ import {
   MOCK_FOLDER_NAME,
   resolveTargetPidForNewMock,
 } from '../mock/mock_folder.helper.js';
+import { DocDiffService } from './doc_diff.service.js';
+import {
+  CreateChangeLogEntry,
+  DocChangeLogService,
+} from './doc_change_log.service.js';
+
+const isTrackableApiDocType = (type?: string): boolean => {
+  return type === 'http' || type === 'websocket';
+};
+
+const getDocMethodAndPath = (doc: {
+  info?: { type?: string };
+  item?: { method?: string; url?: { path?: string } };
+  websocketItem?: { item?: { protocol?: string; url?: { path?: string } } };
+}): { method: string; path: string } => {
+  if (doc.info?.type === 'websocket') {
+    return {
+      method: (doc.websocketItem?.item?.protocol || 'ws').toUpperCase(),
+      path: doc.websocketItem?.item?.url?.path || '',
+    };
+  }
+  return {
+    method: (doc.item?.method || 'GET').toUpperCase(),
+    path: doc.item?.url?.path || '',
+  };
+};
 
 @Provide()
 export class DocService {
@@ -51,6 +77,10 @@ export class DocService {
     userModel: ReturnModelType<typeof User>;
   @Inject()
     commonControl: CommonController
+  @Inject()
+    docDiffService: DocDiffService;
+  @Inject()
+    docChangeLogService: DocChangeLogService;
   @Inject()
     ctx: Context & { tokenInfo: LoginTokenInfo };
 
@@ -314,6 +344,35 @@ export class DocService {
     if (type !== 'folder') {
       await this.projectModel.findByIdAndUpdate({ _id: projectId }, { $set: { docNum: docLen }});
     }
+    if (isTrackableApiDocType(type)) {
+      const { resolveFolderInfo } = await this.docChangeLogService.loadFolderLookup(projectId);
+      const folderInfo = resolveFolderInfo(effectivePid);
+      const { method, path } = getDocMethodAndPath(result);
+      await this.docChangeLogService.recordBatchAndNotify({
+        projectId,
+        source: 'manual',
+        operator: userInfo.loginName,
+        operatorId: userInfo.id,
+        entries: [{
+          docId: String(result._id),
+          docType: type,
+          action: 'added',
+          impactLevel: 'structural',
+          hasBreakingChange: false,
+          method,
+          path,
+          name: result.info?.name || name,
+          folderId: folderInfo.folderId,
+          folderName: folderInfo.folderName,
+          ancestorFolderIds: folderInfo.ancestorFolderIds,
+          isManaged: false,
+          summary: `新建接口「${result.info?.name || name}」`,
+          fieldChangeCount: 0,
+          fieldChangesTruncated: false,
+          fieldChanges: [],
+        }],
+      });
+    }
     //=========================================================================//
     
     // 根据类型返回不同的数据结构
@@ -447,6 +506,35 @@ export class DocService {
     const result = await this.docModel.create(copyDoc);
     if (!doc.isFolder) {
       await this.projectModel.findByIdAndUpdate({ _id: doc.projectId }, { $inc: { docNum: 1 }});
+    }
+    if (!result.isFolder && isTrackableApiDocType(result.info?.type)) {
+      const { resolveFolderInfo } = await this.docChangeLogService.loadFolderLookup(projectId);
+      const folderInfo = resolveFolderInfo(result.pid || '');
+      const { method, path } = getDocMethodAndPath(result);
+      await this.docChangeLogService.recordBatchAndNotify({
+        projectId,
+        source: 'manual',
+        operator: this.ctx.tokenInfo?.loginName || 'user',
+        operatorId: this.ctx.tokenInfo?.id || '',
+        entries: [{
+          docId: String(result._id),
+          docType: result.info.type,
+          action: 'added',
+          impactLevel: 'structural',
+          hasBreakingChange: false,
+          method,
+          path,
+          name: result.info.name,
+          folderId: folderInfo.folderId,
+          folderName: folderInfo.folderName,
+          ancestorFolderIds: folderInfo.ancestorFolderIds,
+          isManaged: false,
+          summary: `复制生成接口「${result.info.name}」`,
+          fieldChangeCount: 0,
+          fieldChangesTruncated: false,
+          fieldChanges: [],
+        }],
+      });
     }
     const baseReturn = {
       _id: result._id,
@@ -597,6 +685,41 @@ export class DocService {
     await this.docModel.insertMany(matchedDocs);
     const docLen = await this.docModel.countDocuments({ projectId, isFolder: false, isEnabled: true });
     await this.projectModel.findByIdAndUpdate({ _id: projectId }, { $set: { docNum: docLen } });
+    const pastedApiDocs = matchedDocs.filter(
+      d => !d.isFolder && isTrackableApiDocType(d.info?.type)
+    );
+    if (pastedApiDocs.length > 0) {
+      const { resolveFolderInfo } = await this.docChangeLogService.loadFolderLookup(projectId);
+      const entries: CreateChangeLogEntry[] = pastedApiDocs.map(d => {
+        const folderInfo = resolveFolderInfo(d.pid || '');
+        const { method, path } = getDocMethodAndPath(d);
+        return {
+          docId: String(d._id),
+          docType: d.info?.type || 'http',
+          action: 'added',
+          impactLevel: 'structural',
+          hasBreakingChange: false,
+          method,
+          path,
+          name: d.info?.name || '',
+          folderId: folderInfo.folderId,
+          folderName: folderInfo.folderName,
+          ancestorFolderIds: folderInfo.ancestorFolderIds,
+          isManaged: false,
+          summary: `粘贴新增接口「${d.info?.name || ''}」`,
+          fieldChangeCount: 0,
+          fieldChangesTruncated: false,
+          fieldChanges: [],
+        };
+      });
+      await this.docChangeLogService.recordBatchAndNotify({
+        projectId,
+        source: 'manual',
+        operator: this.ctx.tokenInfo?.loginName || 'user',
+        operatorId: this.ctx.tokenInfo?.id || '',
+        entries,
+      });
+    }
     return idMap;
   }
   /**
@@ -686,7 +809,64 @@ export class DocService {
     if (targetDoc?.isFolder && isMockContainerRole(targetDoc.mockMeta?.folderRole)) {
       throwError(4003, '系统 Mock 容器目录不支持重命名');
     }
+    const prevFullDoc = !targetDoc?.isFolder && isTrackableApiDocType(targetDoc?.info?.type)
+      ? await this.docModel
+        .findOne(
+          { _id, projectId },
+          {
+            pid: 1,
+            info: 1,
+            'item.method': 1,
+            'item.url.path': 1,
+            'websocketItem.item.protocol': 1,
+            'websocketItem.item.url.path': 1,
+          }
+        )
+        .lean()
+      : null;
+
     await this.docModel.findOneAndUpdate({ _id, projectId }, { $set: { 'info.name': name }});
+
+    const nextName = String(name ?? '');
+    if (prevFullDoc && (prevFullDoc.info?.name || '') !== nextName) {
+      const oldName = prevFullDoc.info?.name || '';
+      const { resolveFolderInfo } = await this.docChangeLogService.loadFolderLookup(projectId);
+      const folderInfo = resolveFolderInfo(prevFullDoc.pid || '');
+      const { method, path } = getDocMethodAndPath(prevFullDoc);
+      const fieldChange = {
+        location: 'basic' as const,
+        fieldPath: '接口名称',
+        changeType: 'description_changed' as const,
+        impactLevel: 'doc' as const,
+        before: oldName,
+        after: nextName,
+        detail: `接口名称由「${oldName || '-'}」重命名为「${nextName}」`,
+      };
+      await this.docChangeLogService.recordBatchAndNotify({
+        projectId,
+        source: 'manual',
+        operator: this.ctx.tokenInfo?.loginName || 'user',
+        operatorId: this.ctx.tokenInfo?.id || '',
+        entries: [{
+          docId: _id,
+          docType: prevFullDoc.info?.type || 'http',
+          action: 'renamed',
+          impactLevel: 'doc',
+          hasBreakingChange: false,
+          method,
+          path,
+          name: nextName,
+          folderId: folderInfo.folderId,
+          folderName: folderInfo.folderName,
+          ancestorFolderIds: folderInfo.ancestorFolderIds,
+          isManaged: false,
+          summary: fieldChange.detail,
+          fieldChangeCount: 1,
+          fieldChangesTruncated: false,
+          fieldChanges: [fieldChange],
+        }],
+      });
+    }
     return { _id };
   }
   /**
@@ -751,6 +931,55 @@ export class DocService {
     }
 
     await this.docModel.findByIdAndUpdate({ _id }, updateInfo);
+
+    if (docType === 'http' || docType === 'websocket') {
+      const diff =
+        docType === 'http'
+          ? this.docDiffService.diffManualHttpDoc(doc, {
+            info: { ...doc.info, description: info?.description ?? doc.info?.description },
+            item: updateInfo.$set.item || doc.item,
+            envelopeMode: updateInfo.$set.envelopeMode || doc.envelopeMode,
+          })
+          : this.docDiffService.diffWebsocketDoc(doc, {
+            info: { ...doc.info, description: info?.description ?? doc.info?.description },
+            websocketItem: updateInfo.$set.websocketItem || doc.websocketItem,
+          });
+
+      if (diff.changed) {
+        const { resolveFolderInfo } = await this.docChangeLogService.loadFolderLookup(projectId);
+        const folderInfo = resolveFolderInfo(doc.pid || '');
+        const nextSnapshotDoc = {
+          info: { ...doc.info, type: docType },
+          item: updateInfo.$set.item || doc.item,
+          websocketItem: updateInfo.$set.websocketItem || doc.websocketItem,
+        };
+        const { method, path } = getDocMethodAndPath(nextSnapshotDoc);
+        await this.docChangeLogService.recordBatchAndNotify({
+          projectId,
+          source: 'manual',
+          operator: tokenInfo.loginName,
+          operatorId: tokenInfo.id,
+          entries: [{
+            docId: _id,
+            docType,
+            action: 'updated',
+            impactLevel: diff.impactLevel,
+            hasBreakingChange: diff.hasBreakingChange,
+            method,
+            path,
+            name: doc.info?.name || '',
+            folderId: folderInfo.folderId,
+            folderName: folderInfo.folderName,
+            ancestorFolderIds: folderInfo.ancestorFolderIds,
+            isManaged: false,
+            summary: diff.summary,
+            fieldChangeCount: diff.fieldChangeCount,
+            fieldChangesTruncated: diff.fieldChangesTruncated,
+            fieldChanges: diff.fieldChanges,
+          }],
+        });
+      }
+    }
     return;
   }
   /**
@@ -780,6 +1009,35 @@ export class DocService {
     docInfo._id = _id;
     delete (docInfo as Record<string, any>).syncMeta;
     const result = await this.docModel.create(docInfo);
+    if (!result.isFolder && isTrackableApiDocType(result.info?.type)) {
+      const { resolveFolderInfo } = await this.docChangeLogService.loadFolderLookup(docInfo.projectId);
+      const folderInfo = resolveFolderInfo(result.pid || '');
+      const { method, path } = getDocMethodAndPath(result);
+      await this.docChangeLogService.recordBatchAndNotify({
+        projectId: docInfo.projectId,
+        source: 'manual',
+        operator: this.ctx.tokenInfo?.loginName || 'user',
+        operatorId: this.ctx.tokenInfo?.id || '',
+        entries: [{
+          docId: String(result._id),
+          docType: result.info.type,
+          action: 'added',
+          impactLevel: 'structural',
+          hasBreakingChange: false,
+          method,
+          path,
+          name: result.info.name,
+          folderId: folderInfo.folderId,
+          folderName: folderInfo.folderName,
+          ancestorFolderIds: folderInfo.ancestorFolderIds,
+          isManaged: false,
+          summary: `保存新建接口「${result.info.name}」`,
+          fieldChangeCount: 0,
+          fieldChangesTruncated: false,
+          fieldChanges: [],
+        }],
+      });
+    }
     return result._id;
   }
   /**
@@ -1010,6 +1268,29 @@ export class DocService {
       }
     }
 
+    const deletingApiDocs = validIds.length > 0
+      ? await this.docModel
+        .find(
+          {
+            projectId,
+            _id: { $in: validIds },
+            isEnabled: true,
+            isFolder: false,
+            'info.type': { $in: ['http', 'websocket'] },
+          },
+          {
+            _id: 1,
+            pid: 1,
+            info: 1,
+            'item.method': 1,
+            'item.url.path': 1,
+            'websocketItem.item.protocol': 1,
+            'websocketItem.item.url.path': 1,
+          }
+        )
+        .lean()
+      : [];
+
     const result = await this.docModel.updateMany({
       projectId,
       _id: { $in: ids }
@@ -1028,6 +1309,39 @@ export class DocService {
 
     const docLen = await this.docModel.find({ projectId, isFolder: false, isEnabled: true }).countDocuments();
     await this.projectModel.findByIdAndUpdate({ _id: projectId }, { $set: { docNum: docLen }});
+
+    if (deletingApiDocs.length > 0) {
+      const { resolveFolderInfo } = await this.docChangeLogService.loadFolderLookup(projectId);
+      const entries: CreateChangeLogEntry[] = deletingApiDocs.map(d => {
+        const folderInfo = resolveFolderInfo(d.pid || '');
+        const { method, path } = getDocMethodAndPath(d);
+        return {
+          docId: String(d._id),
+          docType: d.info?.type || 'http',
+          action: 'deleted',
+          impactLevel: 'breaking',
+          hasBreakingChange: true,
+          method,
+          path,
+          name: d.info?.name || '',
+          folderId: folderInfo.folderId,
+          folderName: folderInfo.folderName,
+          ancestorFolderIds: folderInfo.ancestorFolderIds,
+          isManaged: false,
+          summary: `删除接口「${d.info?.name || ''}」`,
+          fieldChangeCount: 0,
+          fieldChangesTruncated: false,
+          fieldChanges: [],
+        };
+      });
+      await this.docChangeLogService.recordBatchAndNotify({
+        projectId,
+        source: 'manual',
+        operator: tokenInfo.loginName,
+        operatorId: tokenInfo.id,
+        entries,
+      });
+    }
     return result;
   }
   /**
@@ -1615,6 +1929,61 @@ export class DocService {
 
     const docLen = await this.docModel.find({ projectId, isFolder: false, isEnabled: true }).countDocuments();
     await this.projectModel.findByIdAndUpdate({ _id: projectId }, { $set: { docNum: docLen }});
+
+    if (restoredIds.length > 0) {
+      const restoredApiDocs = await this.docModel
+        .find(
+          {
+            projectId,
+            _id: { $in: restoredIds },
+            isEnabled: true,
+            isFolder: false,
+            'info.type': { $in: ['http', 'websocket'] },
+          },
+          {
+            _id: 1,
+            pid: 1,
+            info: 1,
+            'item.method': 1,
+            'item.url.path': 1,
+            'websocketItem.item.protocol': 1,
+            'websocketItem.item.url.path': 1,
+          }
+        )
+        .lean();
+      if (restoredApiDocs.length > 0) {
+        const { resolveFolderInfo } = await this.docChangeLogService.loadFolderLookup(projectId);
+        const entries: CreateChangeLogEntry[] = restoredApiDocs.map(d => {
+          const folderInfo = resolveFolderInfo(d.pid || '');
+          const { method, path } = getDocMethodAndPath(d);
+          return {
+            docId: String(d._id),
+            docType: d.info?.type || 'http',
+            action: 'restored',
+            impactLevel: 'structural',
+            hasBreakingChange: false,
+            method,
+            path,
+            name: d.info?.name || '',
+            folderId: folderInfo.folderId,
+            folderName: folderInfo.folderName,
+            ancestorFolderIds: folderInfo.ancestorFolderIds,
+            isManaged: false,
+            summary: `从回收站恢复接口「${d.info?.name || ''}」`,
+            fieldChangeCount: 0,
+            fieldChangesTruncated: false,
+            fieldChanges: [],
+          };
+        });
+        await this.docChangeLogService.recordBatchAndNotify({
+          projectId,
+          source: 'manual',
+          operator: this.ctx.tokenInfo?.loginName || 'user',
+          operatorId: this.ctx.tokenInfo?.id || '',
+          entries,
+        });
+      }
+    }
     return restoredIds;
   }
 }

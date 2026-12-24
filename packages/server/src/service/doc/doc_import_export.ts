@@ -21,6 +21,10 @@ import {
   loadActiveProjectDocMap,
   migrateScatteredMockNodesForProject,
 } from '../mock/mock_folder.helper.js';
+import {
+  CreateChangeLogEntry,
+  DocChangeLogService,
+} from './doc_change_log.service.js';
 import { dirname } from 'path';
 import { fileURLToPath } from 'url';
 import type { OpenAPIResponse } from '../../types/doc/openapi.js';
@@ -42,6 +46,8 @@ export class DocImportAndExportService {
     docPrefixService: DocPrefixServer;
   @Inject()
     commonControl: CommonController;
+  @Inject()
+    docChangeLogService: DocChangeLogService;
   @Inject()
     ctx: Context & { tokenInfo: LoginTokenInfo };
   /**
@@ -1279,6 +1285,26 @@ export class DocImportAndExportService {
     const replacementTime = new Date();
     const replacedDocFilter = { ...activeProjectRecords, _id: { $in: replacedDocIds } };
     const replacedHostFilter = { ...activeProjectRecords, _id: { $in: replacedHostIds } };
+    const replacedApiSnapshots = replacedDocIds.length > 0
+      ? await this.docModel
+        .find(
+          {
+            ...replacedDocFilter,
+            isFolder: false,
+            'info.type': { $in: ['http', 'websocket'] },
+          },
+          {
+            _id: 1,
+            pid: 1,
+            info: 1,
+            'item.method': 1,
+            'item.url.path': 1,
+            'websocketItem.item.protocol': 1,
+            'websocketItem.item.url.path': 1,
+          }
+        )
+        .lean()
+      : [];
     try {
       await this.docPrefixModel.insertMany(convertHosts);
       await this.docModel.insertMany(convertDocs);
@@ -1301,6 +1327,73 @@ export class DocImportAndExportService {
       await migrateScatteredMockNodesForProject(this.docModel, projectId);
       const docNum = await this.docModel.countDocuments({ ...activeProjectRecords, isFolder: false });
       await this.projectModel.findByIdAndUpdate(projectId, { $set: { docNum } });
+
+      // 记录导入接口变更并聚合通知订阅者
+      const { resolveFolderInfo } = await this.docChangeLogService.loadFolderLookup(projectId);
+      const importChangeEntries: CreateChangeLogEntry[] = [];
+      for (const d of convertDocs) {
+        if (d.isFolder || (d.info?.type !== 'http' && d.info?.type !== 'websocket')) continue;
+        const rawDoc = d as Record<string, any>;
+        const folderInfo = resolveFolderInfo(d.pid || '');
+        const isWs = d.info?.type === 'websocket';
+        importChangeEntries.push({
+          docId: String(d._id),
+          docType: d.info?.type || 'http',
+          action: 'added',
+          impactLevel: 'structural',
+          hasBreakingChange: false,
+          method: isWs
+            ? String(rawDoc.websocketItem?.item?.protocol || 'ws').toUpperCase()
+            : String(rawDoc.item?.method || 'GET').toUpperCase(),
+          path: isWs
+            ? String(rawDoc.websocketItem?.item?.url?.path || '')
+            : String(rawDoc.item?.url?.path || ''),
+          name: d.info?.name || '',
+          folderId: folderInfo.folderId,
+          folderName: folderInfo.folderName,
+          ancestorFolderIds: folderInfo.ancestorFolderIds,
+          isManaged: false,
+          summary: `导入新增接口「${d.info?.name || ''}」`,
+          fieldChangeCount: 0,
+          fieldChangesTruncated: false,
+          fieldChanges: [],
+        });
+      }
+      for (const oldDoc of replacedApiSnapshots) {
+        const folderInfo = resolveFolderInfo(oldDoc.pid || '');
+        const isWs = oldDoc.info?.type === 'websocket';
+        importChangeEntries.push({
+          docId: String(oldDoc._id),
+          docType: oldDoc.info?.type || 'http',
+          action: 'deleted',
+          impactLevel: 'breaking',
+          hasBreakingChange: true,
+          method: isWs
+            ? (oldDoc.websocketItem?.item?.protocol || 'ws').toUpperCase()
+            : (oldDoc.item?.method || 'GET').toUpperCase(),
+          path: isWs
+            ? (oldDoc.websocketItem?.item?.url?.path || '')
+            : (oldDoc.item?.url?.path || ''),
+          name: oldDoc.info?.name || '',
+          folderId: folderInfo.folderId,
+          folderName: folderInfo.folderName,
+          ancestorFolderIds: folderInfo.ancestorFolderIds,
+          isManaged: false,
+          summary: `覆盖导入替换移除接口「${oldDoc.info?.name || ''}」`,
+          fieldChangeCount: 0,
+          fieldChangesTruncated: false,
+          fieldChanges: [],
+        });
+      }
+      if (importChangeEntries.length > 0) {
+        await this.docChangeLogService.recordBatchAndNotify({
+          projectId,
+          source: 'import',
+          operator: importUserName,
+          operatorId: this.ctx.tokenInfo?.id || '',
+          entries: importChangeEntries,
+        });
+      }
     } catch (error) {
       const rollback = await Promise.allSettled([
         this.docModel.deleteMany({ projectId, _id: { $in: convertDocs.map(doc => doc._id) } }),

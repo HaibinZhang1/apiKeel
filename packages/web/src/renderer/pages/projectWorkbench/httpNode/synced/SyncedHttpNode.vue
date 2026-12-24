@@ -22,6 +22,13 @@
         </div>
 
         <div class="header-meta">
+          <SubscribeButton
+            :project-id="projectId"
+            target-type="doc"
+            :target-id="doc._id"
+            :ancestor-folder-ids="ancestorFolderIds"
+            size="small"
+          />
           <span v-if="doc.syncMeta?.lastSyncedAt" class="sync-time">
             {{ t('最近同步') }} {{ formatSyncTime(doc.syncMeta.lastSyncedAt) }}
           </span>
@@ -55,6 +62,16 @@
             :title="t('接口定义已更新')"
           ></span>
         </button>
+        <button
+          v-if="showChangeHistoryTab"
+          type="button"
+          class="main-tab"
+          :class="{ active: activeTab === 'changes' }"
+          @click="activeTab = 'changes'"
+        >
+          <History :size="13" />
+          <span>{{ t('变更历史') }}</span>
+        </button>
       </div>
     </div>
 
@@ -74,20 +91,29 @@
 
     <!-- Tab 2: 调试（多用例 + 在线试调 + 响应示例） -->
     <SyncedApiDebugView
-      v-else
+      v-else-if="activeTab === 'debug'"
       ref="debugViewRef"
       :project-id="projectId"
       :doc="doc"
       :can-edit="canEdit"
       @go-doc="activeTab = 'doc'"
     />
+
+    <!-- Tab 3: 变更历史 -->
+    <DocChangeHistoryPanel
+      v-else
+      :project-id="projectId"
+      :doc-id="doc._id"
+      :highlight-change-id="highlightChangeId"
+    />
   </div>
 </template>
 
 <script lang="ts" setup>
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import { useRoute } from 'vue-router';
 import { useI18n } from 'vue-i18n';
-import { Lock, RefreshCw } from 'lucide-vue-next';
+import { History, Lock, RefreshCw } from 'lucide-vue-next';
 import { ElMessage } from 'element-plus';
 import { request } from '@/api/api';
 import { eventEmitter, getAllAncestorIds } from '@/helper';
@@ -96,8 +122,11 @@ import { useDocDebugCase } from '@/store/httpNode/docDebugCaseStore';
 import { useProjectWorkbench } from '@/store/projectWorkbench/projectWorkbenchStore';
 import { useBanner } from '@/store/projectWorkbench/bannerStore';
 import { useProjectNav } from '@/store/projectWorkbench/projectNavStore';
+import { useSubscriptionStore } from '@/store/subscription/subscriptionStore';
 import SyncedApiDocView from './SyncedApiDocView.vue';
 import SyncedApiDebugView from './SyncedApiDebugView.vue';
+import DocChangeHistoryPanel from '@/components/common/changeLog/DocChangeHistoryPanel.vue';
+import SubscribeButton from '@/components/common/changeLog/SubscribeButton.vue';
 import type { CommonResponse, DocManualNote, HttpNode } from '@src/types';
 
 const props = defineProps<{
@@ -106,19 +135,30 @@ const props = defineProps<{
 }>();
 
 const { t } = useI18n();
+const route = useRoute();
 const httpNodeStore = useHttpNode();
 const caseStore = useDocDebugCase();
 const projectWorkbenchStore = useProjectWorkbench();
 const bannerStore = useBanner();
 const projectNavStore = useProjectNav();
+const subscriptionStore = useSubscriptionStore();
 
-const activeTab = ref<'doc' | 'debug'>('doc');
+const activeTab = ref<'doc' | 'debug' | 'changes'>('doc');
+const highlightChangeId = ref('');
 const refreshing = ref(false);
 const creatingMock = ref(false);
 const debugViewRef = ref<InstanceType<typeof SyncedApiDebugView> | null>(null);
 
 const canEdit = computed(() => projectWorkbenchStore.canEdit);
 const isAdmin = computed(() => projectWorkbenchStore.isAdmin);
+const showChangeHistoryTab = computed(() => subscriptionStore.isOnlineFeatureAvailable());
+const ancestorFolderIds = computed(() => {
+  if (!props.doc._id) return [];
+  return getAllAncestorIds(bannerStore.banner, props.doc._id, {
+    childrenKey: 'children',
+    idKey: '_id',
+  });
+});
 const cases = computed(() => caseStore.getCases(props.doc._id));
 const latestContractHash = computed(() => props.doc.syncMeta?.lastOperationHash || caseStore.latestHashByDocId[props.doc._id] || '');
 const hasOutdatedCase = computed(() => {
@@ -142,10 +182,29 @@ const loadDocCases = async () => {
   }
 };
 
+const syncTabFromRouteQuery = () => {
+  const queryDocId = String(route.query.docId || '');
+  const subTab = String(route.query.subTab || '');
+  const changeId = String(route.query.changeLogId || '');
+  if (queryDocId && queryDocId === props.doc._id && subTab === 'changes' && showChangeHistoryTab.value) {
+    activeTab.value = 'changes';
+    highlightChangeId.value = changeId;
+  }
+};
+
 watch(() => props.doc._id, () => {
   activeTab.value = 'doc';
+  highlightChangeId.value = '';
+  syncTabFromRouteQuery();
   void loadDocCases();
 }, { immediate: true });
+
+watch(
+  () => [route.query.docId, route.query.subTab, route.query.changeLogId],
+  () => {
+    syncTabFromRouteQuery();
+  }
+);
 
 const handleUpdateManualNote = (note: DocManualNote) => {
   httpNodeStore.httpNodeInfo.manualNote = note;
