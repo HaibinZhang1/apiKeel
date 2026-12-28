@@ -16,6 +16,34 @@
         <div class="mt-1 pl-1 d-flex a-top">
           <span class="flex0 text-bold mr-1">Method:</span>
           <span class="f-sm">{{ responseInfo.requestData.method }}</span>
+          <el-tag
+            v-if="responseInfo.requestData.envelopeApplied"
+            type="success"
+            size="small"
+            class="ml-2"
+          >
+            {{
+              responseInfo.requestData.envelopeMode === 'customTemplate'
+                ? t('已应用公共报文封装（自由模板）')
+                : t('已应用公共报文封装')
+            }}
+          </el-tag>
+        </div>
+      </div>
+    </div>
+    <div v-if="envelopeVariables.length > 0" class="collapse-section">
+      <div class="collapse-header" @click="collapseStates.envelopeVars = !collapseStates.envelopeVars">
+        <span class="gray-700 icon-wrapper">
+          <ChevronDown v-if="collapseStates.envelopeVars" :size="16" />
+          <ChevronRight v-else :size="16" />
+        </span>
+        <span class="ml-1">{{ t('封装变量快照') }} ({{ envelopeVariables.length }})</span>
+      </div>
+      <div v-show="collapseStates.envelopeVars" class="collapse-content">
+        <div v-for="item in envelopeVariables" :key="item.key" class="pl-1 mt-1 d-flex a-top">
+          <div class="flex0 mr-1 text-bold">{{ item.key }}:</div>
+          <div class="mr-2">{{ item.value }}</div>
+          <el-tag size="small" type="info">{{ item.source }}</el-tag>
         </div>
       </div>
     </div>
@@ -46,7 +74,7 @@
         </span>
       </div>
       <div v-show="collapseStates.body" class="collapse-content no-padding-x">
-        <div v-if="contentType === 'application/json'" class="body-wrap">
+        <div v-if="effectiveContentType === 'application/json'" class="body-wrap">
           <SJsonEditor
             :modelValue="formatJsonStr(responseInfo.requestData.body as string)"
             read-only
@@ -54,7 +82,7 @@
           >
           </SJsonEditor>
         </div>
-        <div v-if="contentType === 'application/x-www-form-urlencoded'" class="body-wrap">
+        <div v-else-if="effectiveContentType === 'application/x-www-form-urlencoded'" class="body-wrap">
           <SJsonEditor
             :modelValue="formatJsonStr(responseInfo.requestData.body as string)"
             read-only
@@ -62,7 +90,7 @@
           >
           </SJsonEditor>
         </div>
-        <pre v-else-if="contentType?.includes('multipart/')" class="pl-1 pre pre-body">
+        <pre v-else-if="effectiveContentType?.includes('multipart/')" class="pl-1 pre pre-body">
           <div
             class="theme-color cursor-pointer d-flex j-end mb-2 download"
             @click="() => downloadStringAsText(responseInfo.requestData.body as string, 'multiPartBody.txt')"
@@ -71,10 +99,11 @@
             <span>({{ formatUnit((responseInfo.requestData.body as string).length, 'bytes') }})</span>
           </div>{{ safedMultipart((responseInfo.requestData.body as string)) }}
         </pre>
-        <pre v-else-if="contentType === 'text/html'" class="pre pre-body">{{ responseInfo.requestData.body }}</pre>
-        <pre v-else-if="contentType === 'text/javascript'" class="pre pre-body">{{ responseInfo.requestData.body }}</pre>
-        <pre v-else-if="contentType === 'text/plain'" class="pre pre-body">{{ responseInfo.requestData.body }}</pre>
-        <pre v-else-if="contentType === 'application/xml'" class="pre pre-body">{{ responseInfo.requestData.body }}</pre>
+        <pre v-else-if="effectiveContentType === 'text/html'" class="pre pre-body">{{ responseInfo.requestData.body }}</pre>
+        <pre v-else-if="effectiveContentType === 'text/javascript'" class="pre pre-body">{{ responseInfo.requestData.body }}</pre>
+        <pre v-else-if="effectiveContentType === 'text/plain'" class="pre pre-body">{{ responseInfo.requestData.body }}</pre>
+        <pre v-else-if="effectiveContentType === 'application/xml'" class="pre pre-body">{{ responseInfo.requestData.body }}</pre>
+        <pre v-else-if="responseInfo.requestData.body" class="pre pre-body">{{ responseInfo.requestData.body }}</pre>
       </div>
     </div>
   </div>
@@ -101,9 +130,12 @@ const { responseInfo } = storeToRefs(httpNodeResponseStore);
 const { t } = useI18n()
 const collapseStates = reactive({
   basicInfo: true,
+  envelopeVars: false,
   headers: true,
   body: true,
 })
+
+const envelopeVariables = computed(() => responseInfo.value.requestData.envelopeVariables || []);
 
 const headers = computed(() => {
   const requestHeaders = responseInfo.value.requestData.headers;
@@ -119,6 +151,13 @@ const headers = computed(() => {
 });
 
 const contentType = computed(() => httpNodeStore.httpNodeInfo.item.contentType); //contentType
+const effectiveContentType = computed(() => {
+  const headerCtKey = Object.keys(headers.value).find(k => k.toLowerCase() === 'content-type');
+  const headerCt = headerCtKey ? headers.value[headerCtKey].split(';')[0].trim().toLowerCase() : '';
+  if (headerCt) return headerCt;
+  if (responseInfo.value.requestData.envelopeApplied) return 'application/json';
+  return contentType.value;
+});
 const formatJsonStr = (code: string) => beautify(code, { indent_size: 4 });
 const safedMultipart = (strBody: string) => {
   const boundary = contentType.value.match(/boundary=(.*?);/)?.[1] as string;

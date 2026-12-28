@@ -3,8 +3,6 @@ import { Context } from '@midwayjs/koa';
 import { InjectEntityModel } from '@midwayjs/typegoose';
 import { ReturnModelType } from '@typegoose/typegoose';
 import { ILogger } from '@midwayjs/logger';
-import { randomUUID } from 'node:crypto';
-import dayjs from 'dayjs';
 import JSON5 from 'json5';
 import { Doc, HttpMockConditionRule } from '../../entity/doc/doc.js';
 import { DocDebugCase } from '../../entity/doc/doc_debug_case.js';
@@ -26,6 +24,15 @@ import { nanoid } from 'nanoid';
 import { Types } from 'mongoose';
 import { sleep, throwError } from '../../utils/utils.js';
 import { resolveTargetPidForMockFromDoc } from './mock_folder.helper.js';
+import {
+  applyEnhancedMockResponseEnvelope,
+  buildMockEnvelopeContextVars,
+  hasBizBodyToken,
+  MockEnvelopeRequestContext,
+  renderMockTemplateText,
+  validateMockCustomVariables,
+  validateMockTimezone,
+} from './mock_envelope.helper.js';
 
 const MASKED_TOKEN_VALUE = '******';
 const MAX_MOCK_DELAY_MS = 30000;
@@ -35,6 +42,10 @@ const FORBIDDEN_PATH_SEGMENTS = new Set(['__proto__', 'constructor', 'prototype'
 
 export const DEFAULT_MOCK_RESPONSE_ENVELOPE: MockResponseEnvelopeConfig = {
   enabled: false,
+  mode: 'threeLayer',
+  timezone: 'Asia/Shanghai',
+  commonHeaderField: 'commonHeader',
+  bizHeaderField: 'bizHeader',
   bodyField: 'bizBody',
   commonHeaderTemplate: JSON.stringify(
     {
@@ -54,6 +65,9 @@ export const DEFAULT_MOCK_RESPONSE_ENVELOPE: MockResponseEnvelopeConfig = {
     null,
     2
   ),
+  customEnvelopeTemplate: '',
+  httpHeaders: [],
+  customVariables: [],
   autoDetectWrapped: true,
 };
 
@@ -307,71 +321,6 @@ const evaluateRuleGroup = (
   return rules.every(rule => evaluateSingleRule(rule, reqData));
 };
 
-type MockRequestEvalContext = {
-  body: unknown;
-  query: Record<string, unknown>;
-  headers: Record<string, string>;
-  pathParams: Record<string, string>;
-};
-
-// 将动态入参值格式化为安全字符串（JSON 字符串上下文内自动转义双引号与换行）
-const formatDynamicPlaceholderValue = (val: unknown, escapeForJsonString: boolean): string => {
-  if (val === undefined || val === null) return '';
-  const raw = typeof val === 'object' ? JSON.stringify(val) : String(val);
-  if (!escapeForJsonString) return raw;
-  return JSON.stringify(raw).slice(1, -1);
-};
-
-// 内置动态占位符 + 任意入参动态回填渲染（支持 {{$body.xxx}} / {{$query.xxx}} / {{$header.xxx}} / {{$path.xxx}}，支持 | 默认值）
-const renderMockVariables = (
-  text: string,
-  vars: Record<string, string>,
-  reqData?: MockRequestEvalContext,
-  escapeForJsonString = false
-): string => {
-  if (!text || !text.includes('{{')) return text;
-  return text.replace(/\{\{\s*(\$[a-zA-Z0-9_.-]+)(?:\s*\|\s*([^}]*))?\s*\}\}/g, (_match, rawExpr: string, fallbackRaw?: string) => {
-    const expr = rawExpr.trim();
-    const fallback = typeof fallbackRaw === 'string' ? fallbackRaw.trim() : '';
-
-    if (expr === '$randomInt') {
-      return String(Math.floor(100000 + Math.random() * 900000));
-    }
-    if (expr === '$uuid') {
-      return randomUUID();
-    }
-    if (Object.prototype.hasOwnProperty.call(vars, expr)) {
-      return formatDynamicPlaceholderValue(vars[expr], escapeForJsonString);
-    }
-
-    if (reqData) {
-      let resolved: unknown;
-      let matchedDynamic = false;
-      if (expr.startsWith('$body.')) {
-        matchedDynamic = true;
-        resolved = getNestedFieldValue(reqData.body, expr.slice(6));
-      } else if (expr.startsWith('$query.')) {
-        matchedDynamic = true;
-        resolved = reqData.query[expr.slice(7).trim()];
-      } else if (expr.startsWith('$header.')) {
-        matchedDynamic = true;
-        resolved = reqData.headers[expr.slice(8).trim().toLowerCase()];
-      } else if (expr.startsWith('$path.')) {
-        matchedDynamic = true;
-        resolved = reqData.pathParams[expr.slice(6).trim()];
-      }
-      if (matchedDynamic) {
-        if (resolved !== undefined && resolved !== null && String(resolved) !== '') {
-          return formatDynamicPlaceholderValue(resolved, escapeForJsonString);
-        }
-        return formatDynamicPlaceholderValue(fallback, escapeForJsonString);
-      }
-    }
-
-    return _match;
-  });
-};
-
 // 安全解码 Header 中的场景名（支持 UTF-8 或 URL 编码中文）
 const decodeMockCaseHeader = (raw: unknown): string => {
   if (typeof raw !== 'string' || !raw.trim()) return '';
@@ -381,79 +330,6 @@ const decodeMockCaseHeader = (raw: unknown): string => {
   } catch {
     return trimmed;
   }
-};
-
-// 判断目标值是否已包含三层响应外框（防止调试保存的真实三层响应被二次包壳）
-const isAlreadyWrappedResponse = (parsed: unknown, bodyField: string): boolean => {
-  if (!isPlainObject(parsed)) return false;
-  const hasBodyField = Object.prototype.hasOwnProperty.call(parsed, bodyField);
-  const hasHeaderField =
-    Object.prototype.hasOwnProperty.call(parsed, 'commonHeader') ||
-    Object.prototype.hasOwnProperty.call(parsed, 'bizHeader');
-  return hasBodyField && hasHeaderField;
-};
-
-// 为 JSON 响应自动包三层响应外框
-const applyMockResponseEnvelope = (
-  rawJsonText: string,
-  envelopeConfig: MockResponseEnvelopeConfig,
-  envelopeMode: 'inherit' | 'disabled',
-  vars: Record<string, string>,
-  reqData?: MockRequestEvalContext
-): { outputText: string; envelopeApplied: boolean } => {
-  const renderedRaw = renderMockVariables(rawJsonText, vars, reqData, true);
-  let parsedBody: unknown;
-  let parsedOk = false;
-  if (renderedRaw.trim()) {
-    try {
-      parsedBody = JSON5.parse(renderedRaw);
-      parsedOk = true;
-    } catch {
-      parsedOk = false;
-    }
-  } else {
-    parsedBody = {};
-    parsedOk = true;
-  }
-
-  if (!parsedOk) {
-    return { outputText: renderedRaw, envelopeApplied: false };
-  }
-
-  const shouldWrap = Boolean(envelopeConfig?.enabled) && envelopeMode !== 'disabled';
-  const bodyField = (envelopeConfig?.bodyField || 'bizBody').trim() || 'bizBody';
-
-  if (!shouldWrap) {
-    return { outputText: JSON.stringify(parsedBody, null, 2), envelopeApplied: false };
-  }
-
-  if (envelopeConfig.autoDetectWrapped !== false && isAlreadyWrappedResponse(parsedBody, bodyField)) {
-    return { outputText: JSON.stringify(parsedBody, null, 2), envelopeApplied: false };
-  }
-
-  let commonHeader: Record<string, unknown> = {};
-  let bizHeader: Record<string, unknown> = {};
-  try {
-    const chStr = renderMockVariables((envelopeConfig.commonHeaderTemplate || '{}').trim() || '{}', vars, reqData, true);
-    const chParsed = JSON5.parse(chStr);
-    if (isPlainObject(chParsed)) commonHeader = chParsed;
-  } catch {
-    commonHeader = {};
-  }
-  try {
-    const bhStr = renderMockVariables((envelopeConfig.bizHeaderTemplate || '{}').trim() || '{}', vars, reqData, true);
-    const bhParsed = JSON5.parse(bhStr);
-    if (isPlainObject(bhParsed)) bizHeader = bhParsed;
-  } catch {
-    bizHeader = {};
-  }
-
-  const wrapped: Record<string, unknown> = {
-    commonHeader,
-    bizHeader,
-    [bodyField]: parsedBody,
-  };
-  return { outputText: JSON.stringify(wrapped, null, 2), envelopeApplied: true };
 };
 
 // 随机 JSON 生成器（用于 HttpMockNode jsonConfig.mode === 'random'）
@@ -470,27 +346,74 @@ const generateRandomMockJson = (fieldCount = 8): string => {
   return JSON.stringify(result, null, 2);
 };
 
+type MockResponseEnvelopeInput = Partial<Omit<MockResponseEnvelopeConfig, 'httpHeaders' | 'customVariables'>> & {
+  httpHeaders?: Array<Partial<NonNullable<MockResponseEnvelopeConfig['httpHeaders']>[number]>>;
+  customVariables?: Array<Partial<NonNullable<MockResponseEnvelopeConfig['customVariables']>[number]>>;
+};
+
+const normalizeMockResponseEnvelope = (rawEnv?: MockResponseEnvelopeInput | null): MockResponseEnvelopeConfig => {
+  const mode = rawEnv?.mode === 'customTemplate' ? 'customTemplate' : 'threeLayer';
+  const timezone = (rawEnv?.timezone || 'Asia/Shanghai').trim() || 'Asia/Shanghai';
+  const commonHeaderField = typeof rawEnv?.commonHeaderField === 'string'
+    ? rawEnv.commonHeaderField.trim()
+    : 'commonHeader';
+  const bizHeaderField = typeof rawEnv?.bizHeaderField === 'string'
+    ? rawEnv.bizHeaderField.trim()
+    : 'bizHeader';
+  const httpHeaders = Array.isArray(rawEnv?.httpHeaders)
+    ? rawEnv.httpHeaders
+      .map(item => ({
+        key: (item?.key || '').trim(),
+        value: item?.value ?? '',
+        enabled: item?.enabled !== false,
+      }))
+      .filter(item => item.key.length > 0)
+    : [];
+  const customVariables = Array.isArray(rawEnv?.customVariables)
+    ? rawEnv.customVariables
+      .map(item => ({
+        key: (item?.key || '').trim(),
+        mode: (item?.mode === 'static' ? 'static' : 'template') as 'static' | 'template',
+        value: item?.value ?? '',
+        valueType: (item?.valueType === 'number' || item?.valueType === 'boolean' || item?.valueType === 'json' || item?.valueType === 'auto'
+          ? item.valueType
+          : 'string') as 'string' | 'number' | 'boolean' | 'json' | 'auto',
+        enabled: item?.enabled !== false,
+        description: (item?.description || '').trim(),
+      }))
+      .filter(item => item.key.length > 0)
+    : [];
+
+  return {
+    enabled: Boolean(rawEnv?.enabled),
+    mode,
+    timezone,
+    commonHeaderField,
+    bizHeaderField,
+    bodyField: (rawEnv?.bodyField || 'bizBody').trim() || 'bizBody',
+    commonHeaderTemplate:
+      typeof rawEnv?.commonHeaderTemplate === 'string' && rawEnv.commonHeaderTemplate.trim()
+        ? rawEnv.commonHeaderTemplate
+        : DEFAULT_MOCK_RESPONSE_ENVELOPE.commonHeaderTemplate,
+    bizHeaderTemplate:
+      typeof rawEnv?.bizHeaderTemplate === 'string' && rawEnv.bizHeaderTemplate.trim()
+        ? rawEnv.bizHeaderTemplate
+        : DEFAULT_MOCK_RESPONSE_ENVELOPE.bizHeaderTemplate,
+    customEnvelopeTemplate: typeof rawEnv?.customEnvelopeTemplate === 'string' ? rawEnv.customEnvelopeTemplate : '',
+    httpHeaders,
+    customVariables,
+    autoDetectWrapped: rawEnv?.autoDetectWrapped !== false,
+  };
+};
+
 // 安全合并配置，补齐所有默认字段
 const normalizeProjectMockConfig = (raw?: Partial<ProjectMockConfig> | null): ProjectMockConfig => {
-  const rawEnv = raw?.responseEnvelope;
   return {
     enabled: Boolean(raw?.enabled),
     token: typeof raw?.token === 'string' ? raw.token : '',
     fallbackToDebugCase: raw?.fallbackToDebugCase !== false,
     fallbackToDocSchema: raw?.fallbackToDocSchema !== false,
-    responseEnvelope: {
-      enabled: Boolean(rawEnv?.enabled),
-      bodyField: (rawEnv?.bodyField || 'bizBody').trim() || 'bizBody',
-      commonHeaderTemplate:
-        typeof rawEnv?.commonHeaderTemplate === 'string' && rawEnv.commonHeaderTemplate.trim()
-          ? rawEnv.commonHeaderTemplate
-          : DEFAULT_MOCK_RESPONSE_ENVELOPE.commonHeaderTemplate,
-      bizHeaderTemplate:
-        typeof rawEnv?.bizHeaderTemplate === 'string' && rawEnv.bizHeaderTemplate.trim()
-          ? rawEnv.bizHeaderTemplate
-          : DEFAULT_MOCK_RESPONSE_ENVELOPE.bizHeaderTemplate,
-      autoDetectWrapped: rawEnv?.autoDetectWrapped !== false,
-    },
+    responseEnvelope: normalizeMockResponseEnvelope(raw?.responseEnvelope),
   };
 };
 
@@ -554,9 +477,34 @@ export class ServerMockService {
     const existing = await this.syncConfigModel.findOne({ projectId }).lean();
     const prev = normalizeProjectMockConfig(existing?.mockConfig);
 
-    const incomingEnv = params.responseEnvelope || prev.responseEnvelope;
-    validateJson5ObjectTemplate(incomingEnv.commonHeaderTemplate || '{}', '响应公共头模板 (commonHeader)');
-    validateJson5ObjectTemplate(incomingEnv.bizHeaderTemplate || '{}', '响应业务头模板 (bizHeader)');
+    const normalizedEnv = normalizeMockResponseEnvelope(params.responseEnvelope || prev.responseEnvelope);
+    validateMockTimezone(normalizedEnv.timezone || 'Asia/Shanghai');
+    validateMockCustomVariables(normalizedEnv.customVariables);
+    if (normalizedEnv.mode === 'customTemplate') {
+      const customTpl = (normalizedEnv.customEnvelopeTemplate || '').trim();
+      if (normalizedEnv.enabled && !customTpl) {
+        throwError(1001, '自由外壳模板模式下，响应外壳模板不能为空');
+      }
+      if (customTpl) {
+        validateJson5ObjectTemplate(customTpl, '自由响应外壳模板');
+        if (!hasBizBodyToken(customTpl)) {
+          throwError(1001, '自由响应外壳模板必须包含 {{$bizBody}} 或 {{__bizBody}} 业务体挂载占位符');
+        }
+      }
+    } else {
+      if (normalizedEnv.commonHeaderField) {
+        validateJson5ObjectTemplate(
+          normalizedEnv.commonHeaderTemplate || '{}',
+          `响应公共头模板 (${normalizedEnv.commonHeaderField})`
+        );
+      }
+      if (normalizedEnv.bizHeaderField) {
+        validateJson5ObjectTemplate(
+          normalizedEnv.bizHeaderTemplate || '{}',
+          `响应业务头模板 (${normalizedEnv.bizHeaderField})`
+        );
+      }
+    }
 
     let finalToken = prev.token;
     if (typeof params.token === 'string') {
@@ -571,13 +519,7 @@ export class ServerMockService {
       token: finalToken,
       fallbackToDebugCase: params.fallbackToDebugCase !== false,
       fallbackToDocSchema: params.fallbackToDocSchema !== false,
-      responseEnvelope: {
-        enabled: Boolean(incomingEnv.enabled),
-        bodyField: (incomingEnv.bodyField || 'bizBody').trim() || 'bizBody',
-        commonHeaderTemplate: (incomingEnv.commonHeaderTemplate || '{}').trim() || '{}',
-        bizHeaderTemplate: (incomingEnv.bizHeaderTemplate || '{}').trim() || '{}',
-        autoDetectWrapped: incomingEnv.autoDetectWrapped !== false,
-      },
+      responseEnvelope: normalizedEnv,
     };
 
     await this.syncConfigModel.findOneAndUpdate(
@@ -1085,20 +1027,26 @@ export class ServerMockService {
       decodeMockCaseHeader(headersLower['x-mock-case']) ||
       decodeMockCaseHeader(queryObj._mockCase);
 
-    // 准备内置模板变量（自动回显入参 commonHeader.reqSeqNo 与 bizHeader.sceneCode）
-    const incomingReqSeqNo = getNestedFieldValue(parsedReqBody, 'commonHeader.reqSeqNo');
-    const incomingSceneCode = getNestedFieldValue(parsedReqBody, 'bizHeader.sceneCode');
+    // 准备内置模板变量与安全自定义变量快照（统一按配置的 timezone 冻结时间戳）
     const now = Date.now();
-    const buildTemplateVars = (fallbackSceneCode: string): Record<string, string> => ({
-      $timestamp: String(now),
-      $timestampSec: String(Math.floor(now / 1000)),
-      $isoTime: new Date(now).toISOString(),
-      $date: dayjs(now).format('YYYY-MM-DD'),
-      $datetime: dayjs(now).format('YYYY-MM-DD HH:mm:ss'),
-      $reqSeqNo: incomingReqSeqNo ? String(incomingReqSeqNo) : `MOCK_${now}`,
-      $sceneCode: incomingSceneCode ? String(incomingSceneCode) : fallbackSceneCode,
-      $path: requestPath,
-    });
+    const mockEnvelopeTimezone = (mockConfig.responseEnvelope?.timezone || 'Asia/Shanghai').trim() || 'Asia/Shanghai';
+    const buildTypedVars = (fallbackSceneCode: string, reqCtx: MockEnvelopeRequestContext) =>
+      buildMockEnvelopeContextVars({
+        now,
+        timezone: mockEnvelopeTimezone,
+        requestPath,
+        method,
+        fallbackSceneCode,
+        reqCtx,
+        customVariables: mockConfig.responseEnvelope?.customVariables,
+      });
+    const applyEnvelopeHeadersIfAbsent = (headersMap: Record<string, string>) => {
+      for (const [key, val] of Object.entries(headersMap)) {
+        if (!ctx.response.get(key)) {
+          ctx.set(key, val);
+        }
+      }
+    };
 
     // ==================== 优先级 1：自定义 HTTP Mock 节点 ====================
     const mockNodes = await this.docModel
@@ -1143,6 +1091,14 @@ export class ServerMockService {
         headers: headersLower,
         pathParams: bestMockPathParams,
       };
+      const mockEnvReqCtx: MockEnvelopeRequestContext = {
+        body: parsedReqBody,
+        query: queryObj,
+        headers: headersLower,
+        pathParams: bestMockPathParams,
+        requestPath,
+        method,
+      };
 
       // 选择响应分支：x-mock-case 名称精确指定 > 声明式入参条件命中 > isDefault 默认分支 > 第一条
       let selectedResp = requestedCaseName
@@ -1167,7 +1123,7 @@ export class ServerMockService {
           await sleep(delayMs);
         }
 
-        const vars = buildTemplateVars(bestMockNode.info?.name || requestPath);
+        const vars = buildTypedVars(bestMockNode.info?.name || requestPath, mockEnvReqCtx);
         const envelopeMode = mockItem.config?.envelopeMode === 'disabled' ? 'disabled' : 'inherit';
 
         // 应用自定义响应头
@@ -1176,7 +1132,10 @@ export class ServerMockService {
             if (h && h.select !== false && h.key && h.key.trim()) {
               const keyLower = h.key.trim().toLowerCase();
               if (keyLower !== 'content-length' && keyLower !== 'transfer-encoding') {
-                ctx.set(h.key.trim(), renderMockVariables(String(h.value ?? ''), vars, reqMatchCtx, false));
+                ctx.set(
+                  h.key.trim(),
+                  renderMockTemplateText(String(h.value ?? ''), vars, now, mockEnvelopeTimezone, mockEnvReqCtx, false)
+                );
               }
             }
           }
@@ -1188,7 +1147,14 @@ export class ServerMockService {
 
         if (selectedResp.dataType === 'redirect') {
           finalStatus = Number(selectedResp.redirectConfig?.statusCode) || 302;
-          const location = renderMockVariables(selectedResp.redirectConfig?.location || '/', vars, reqMatchCtx, false);
+          const location = renderMockTemplateText(
+            selectedResp.redirectConfig?.location || '/',
+            vars,
+            now,
+            mockEnvelopeTimezone,
+            mockEnvReqCtx,
+            false
+          );
           ctx.status = finalStatus;
           ctx.set('Location', location);
           ctx.body = '';
@@ -1206,7 +1172,7 @@ export class ServerMockService {
             selectedResp.textConfig?.mode === 'random'
               ? `mock_text_${now}`
               : (selectedResp.textConfig?.fixedData || '');
-          responseBodyText = renderMockVariables(rawText, vars, reqMatchCtx, false);
+          responseBodyText = renderMockTemplateText(rawText, vars, now, mockEnvelopeTimezone, mockEnvReqCtx, false);
           ctx.status = finalStatus;
           if (!ctx.response.get('content-type')) {
             ctx.type = textTypeMap[selectedResp.textConfig?.textType || 'text/plain'] || 'text/plain; charset=utf-8';
@@ -1218,15 +1184,17 @@ export class ServerMockService {
             selectedResp.jsonConfig?.mode === 'random'
               ? generateRandomMockJson(selectedResp.jsonConfig?.randomSize)
               : (selectedResp.jsonConfig?.fixedData || '{}');
-          const envResult = applyMockResponseEnvelope(
-            rawJson,
-            mockConfig.responseEnvelope,
+          const envResult = applyEnhancedMockResponseEnvelope({
+            rawJsonText: rawJson,
+            envelopeConfig: mockConfig.responseEnvelope,
             envelopeMode,
-            vars,
-            reqMatchCtx
-          );
+            typedVars: vars,
+            now,
+            reqCtx: mockEnvReqCtx,
+          });
           responseBodyText = envResult.outputText;
           envelopeApplied = envResult.envelopeApplied;
+          applyEnvelopeHeadersIfAbsent(envResult.responseHeaders);
           ctx.status = finalStatus;
           if (!ctx.response.get('content-type')) {
             ctx.type = 'application/json; charset=utf-8';
@@ -1271,6 +1239,8 @@ export class ServerMockService {
             'item.method': 1,
             'item.url': 1,
             'item.responseParams': 1,
+            'syncMeta.rawSummary': 1,
+            'syncMeta.operationId': 1,
             'syncMeta.lastSyncedSummary': 1,
             envelopeMode: 1,
           }
@@ -1295,14 +1265,20 @@ export class ServerMockService {
       if (bestDoc) {
         const docId = String(bestDoc._id);
         const docName = bestDoc.info?.name || requestPath;
-        const sceneCodeFallback = bestDoc.syncMeta?.lastSyncedSummary || docName;
-        const vars = buildTemplateVars(sceneCodeFallback);
-        const docReqCtx: MockRequestEvalContext = {
+        const sceneCodeFallback =
+          bestDoc.syncMeta?.rawSummary ||
+          bestDoc.syncMeta?.operationId ||
+          bestDoc.syncMeta?.lastSyncedSummary ||
+          docName;
+        const docReqCtx: MockEnvelopeRequestContext = {
           body: parsedReqBody,
           query: queryObj,
           headers: headersLower,
           pathParams: bestDocPathParams,
+          requestPath,
+          method,
         };
+        const vars = buildTypedVars(sceneCodeFallback, docReqCtx);
 
         // 优先级 2：已保存的调试用例响应示例
         if (mockConfig.fallbackToDebugCase) {
@@ -1344,17 +1320,19 @@ export class ServerMockService {
 
             if (isJsonCt) {
               const envMode = chosenCase.envelopeMode === 'disabled' ? 'disabled' : 'inherit';
-              const envRes = applyMockResponseEnvelope(
-                respEx.body,
-                mockConfig.responseEnvelope,
-                envMode,
-                vars,
-                docReqCtx
-              );
+              const envRes = applyEnhancedMockResponseEnvelope({
+                rawJsonText: respEx.body,
+                envelopeConfig: mockConfig.responseEnvelope,
+                envelopeMode: envMode,
+                typedVars: vars,
+                now,
+                reqCtx: docReqCtx,
+              });
               responseBodyText = envRes.outputText;
               envelopeApplied = envRes.envelopeApplied;
+              applyEnvelopeHeadersIfAbsent(envRes.responseHeaders);
             } else {
-              responseBodyText = renderMockVariables(respEx.body, vars, docReqCtx, false);
+              responseBodyText = renderMockTemplateText(respEx.body, vars, now, mockEnvelopeTimezone, docReqCtx, false);
             }
 
             const finalStatus = Number(respEx.statusCode) || 200;
@@ -1400,18 +1378,20 @@ export class ServerMockService {
 
           if (dataType.includes('json') || rawStrJson.trim()) {
             const docEnvMode = bestDoc.envelopeMode === 'disabled' ? 'disabled' : 'inherit';
-            const envRes = applyMockResponseEnvelope(
-              rawStrJson || '{}',
-              mockConfig.responseEnvelope,
-              docEnvMode,
-              vars,
-              docReqCtx
-            );
+            const envRes = applyEnhancedMockResponseEnvelope({
+              rawJsonText: rawStrJson || '{}',
+              envelopeConfig: mockConfig.responseEnvelope,
+              envelopeMode: docEnvMode,
+              typedVars: vars,
+              now,
+              reqCtx: docReqCtx,
+            });
             responseBodyText = envRes.outputText;
             envelopeApplied = envRes.envelopeApplied;
+            applyEnvelopeHeadersIfAbsent(envRes.responseHeaders);
             ctx.type = 'application/json; charset=utf-8';
           } else {
-            responseBodyText = renderMockVariables(rawText || '', vars, docReqCtx, false);
+            responseBodyText = renderMockTemplateText(rawText || '', vars, now, mockEnvelopeTimezone, docReqCtx, false);
             ctx.type = `${dataType || 'text/plain'}; charset=utf-8`;
           }
 

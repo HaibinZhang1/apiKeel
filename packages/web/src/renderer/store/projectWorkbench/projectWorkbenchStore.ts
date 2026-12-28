@@ -9,6 +9,7 @@ import { projectCache } from '@/cache/project/projectCache';
 import { nodeVariableCache } from '@/cache/variable/nodeVariableCache';
 import { useRuntime } from '../runtime/runtimeStore';
 import { useEnvironment } from './environmentStore';
+import { DEFAULT_PROJECT_ENVELOPE_CONFIG, normalizeProjectEnvelopeConfig } from '@/server/request/envelope';
 
 export const useProjectWorkbench = defineStore('projectWorkbench', () => {
   const projectId = ref('');
@@ -25,12 +26,7 @@ export const useProjectWorkbench = defineStore('projectWorkbench', () => {
   const userPreferredLayout = ref<'vertical' | 'horizontal'>('horizontal');
   const responseHeight = ref(350);
   const envelopeConfig = ref<ProjectEnvelopeConfig>({
-    enabled: false,
-    bodyField: 'bizBody',
-    commonHeaderTemplate: '{}',
-    bizHeaderTemplate: '{}',
-    onlyMethods: ['POST'],
-    autoDetectWrapped: true,
+    ...DEFAULT_PROJECT_ENVELOPE_CONFIG,
   });
   const syncStatus = ref<ProjectSyncStatusSummary>({
     enabled: false,
@@ -49,14 +45,7 @@ export const useProjectWorkbench = defineStore('projectWorkbench', () => {
     pendingServerMockTab.value = tab;
   };
   const setEnvelopeConfig = (cfg?: Partial<ProjectEnvelopeConfig> | null): void => {
-    envelopeConfig.value = {
-      enabled: Boolean(cfg?.enabled),
-      bodyField: cfg?.bodyField || 'bizBody',
-      commonHeaderTemplate: cfg?.commonHeaderTemplate ?? '{}',
-      bizHeaderTemplate: cfg?.bizHeaderTemplate ?? '{}',
-      onlyMethods: Array.isArray(cfg?.onlyMethods) && cfg.onlyMethods.length > 0 ? cfg.onlyMethods : ['POST'],
-      autoDetectWrapped: cfg?.autoDetectWrapped !== false,
-    };
+    envelopeConfig.value = normalizeProjectEnvelopeConfig(cfg);
   };
   const setSyncStatus = (status?: Partial<ProjectSyncStatusSummary> | null): void => {
     syncStatus.value = {

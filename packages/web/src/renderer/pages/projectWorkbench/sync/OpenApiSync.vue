@@ -252,18 +252,52 @@
       <el-tab-pane :label="t('公共报文封装')" name="envelope">
         <el-form
           label-width="150px"
-          class="sync-form"
+          class="sync-form envelope-form"
           :disabled="!permissions.canEditConfig"
         >
           <el-form-item :label="t('启用报文封装')">
             <el-switch v-model="form.envelopeConfig.enabled" />
             <span class="form-hint ml-3">
-              {{ t('调试发送时自动按模板将编辑区 JSON 封装至业务体字段，不影响接口文档内容') }}
+              {{ t('调试发送时自动按项目模板封装业务体并附加联动请求头，不影响接口文档内容') }}
             </span>
           </el-form-item>
 
-          <el-form-item :label="t('业务体字段名')">
-            <el-input v-model="form.envelopeConfig.bodyField" class="short-input" placeholder="bizBody" />
+          <el-form-item v-if="permissions.canEditConfig" :label="t('常用规范预设')">
+            <div class="preset-row">
+              <el-tooltip
+                v-for="preset in ENVELOPE_PRESETS"
+                :key="preset.id"
+                :content="t(preset.descKey)"
+                placement="top"
+              >
+                <el-button size="small" plain @click="handleApplyPreset(preset.id)">
+                  {{ t(preset.labelKey) }}
+                </el-button>
+              </el-tooltip>
+            </div>
+          </el-form-item>
+
+          <el-form-item :label="t('外框结构模式')">
+            <el-radio-group v-model="form.envelopeConfig.mode">
+              <el-radio-button value="threeLayer">{{ t('经典多层（可改字段名 / 留空省略）') }}</el-radio-button>
+              <el-radio-button value="customTemplate">{{ t('自由外壳模板（任意嵌套结构）') }}</el-radio-button>
+            </el-radio-group>
+          </el-form-item>
+
+          <el-form-item :label="t('默认时区')">
+            <el-select
+              v-model="form.envelopeConfig.timezone"
+              filterable
+              allow-create
+              default-first-option
+              class="short-input"
+              placeholder="Asia/Shanghai"
+            >
+              <el-option v-for="tz in TIMEZONE_OPTIONS" :key="tz" :label="tz" :value="tz" />
+            </el-select>
+            <span class="form-hint ml-3">
+              {{ t('用于 __date / __datetime / __dateCompact / __formatDate 等日期时间占位符') }}
+            </span>
           </el-form-item>
 
           <el-form-item :label="t('生效请求方法')">
@@ -271,55 +305,339 @@
               <el-checkbox value="POST">POST</el-checkbox>
               <el-checkbox value="PUT">PUT</el-checkbox>
               <el-checkbox value="PATCH">PATCH</el-checkbox>
+              <el-checkbox value="DELETE">DELETE</el-checkbox>
             </el-checkbox-group>
           </el-form-item>
 
           <el-form-item :label="t('跳过已封装报文')">
             <el-switch v-model="form.envelopeConfig.autoDetectWrapped" />
             <span class="form-hint ml-3">
-              {{ t('若编辑区顶层已包含 commonHeader 与业务体字段，自动跳过封装') }}
+              {{ t('若编辑区顶层已包含外框与业务体字段，自动跳过二次封装') }}
             </span>
           </el-form-item>
 
-          <el-form-item :label="t('可用变量占位符')">
+          <!-- 内置占位符与函数速查（点击一键复制） -->
+          <el-form-item :label="t('内置占位符与函数')">
             <div class="placeholder-hint-box">
-              <code v-pre>{{token}}</code> {{ t('项目/环境变量') }} ·
-              <code v-pre>{{__sceneCode}}</code> {{ t('OpenAPI 原始英文场景码') }} ·
-              <code v-pre>{{__apiPath}}</code> {{ t('请求路径') }} ·
-              <code v-pre>{{__uuid}}</code> {{ t('随机 UUID') }} ·
-              <code v-pre>{{__timestamp}}</code> {{ t('毫秒时间戳') }} ·
-              <code v-pre>{{__isoTime}}</code> {{ t('ISO 时间') }} ·
-              <code v-pre>{{@guid}}</code> MockJS
+              <div class="placeholder-group">
+                <span class="group-label">{{ t('接口上下文') }}：</span>
+                <button
+                  v-for="item in BUILTIN_CONTEXT_TOKENS"
+                  :key="item.token"
+                  type="button"
+                  class="token-chip"
+                  :title="t(item.desc)"
+                  @click="handleCopyPlaceholder(item.token)"
+                >
+                  <code>{{ item.token }}</code>
+                  <span>{{ t(item.desc) }}</span>
+                </button>
+              </div>
+              <div class="placeholder-group">
+                <span class="group-label">{{ t('时间与日期') }}：</span>
+                <button
+                  v-for="item in BUILTIN_TIME_TOKENS"
+                  :key="item.token"
+                  type="button"
+                  class="token-chip"
+                  :title="t(item.desc)"
+                  @click="handleCopyPlaceholder(item.token)"
+                >
+                  <code>{{ item.token }}</code>
+                  <span>{{ t(item.desc) }}</span>
+                </button>
+              </div>
+              <div class="placeholder-group">
+                <span class="group-label">{{ t('随机与标识') }}：</span>
+                <button
+                  v-for="item in BUILTIN_RANDOM_TOKENS"
+                  :key="item.token"
+                  type="button"
+                  class="token-chip"
+                  :title="t(item.desc)"
+                  @click="handleCopyPlaceholder(item.token)"
+                >
+                  <code>{{ item.token }}</code>
+                  <span>{{ t(item.desc) }}</span>
+                </button>
+              </div>
+              <div class="placeholder-tip">
+                {{ t('点击任意标签即可复制；同时可直接引用项目/环境变量（如') }}
+                <code v-pre>{{token}}</code>{{ t('）与下方自定义变量。') }}
+              </div>
             </div>
           </el-form-item>
 
-          <el-form-item label="commonHeader">
-            <div class="template-editor-wrap">
-              <SJsonEditor
-                v-model="form.envelopeConfig.commonHeaderTemplate"
-                :read-only="!permissions.canEditConfig"
-                :config="{ fontSize: 13, language: 'json' }"
-              />
+          <!-- 自定义变量表 -->
+          <el-form-item :label="t('自定义变量')">
+            <div class="sub-table-wrap">
+              <div class="sub-table-hint">
+                {{ t('按自上而下顺序在单次请求前求值一次并冻结快照，后续变量可引用前面定义的变量；HTTP 联动请求头、报文头与业务体共享同一份值，确保全链路一致。') }}
+              </div>
+              <el-table
+                :data="form.envelopeConfig.customVariables"
+                border
+                size="small"
+                :empty-text="t('暂未配置自定义变量，点击下方按钮添加')"
+              >
+                <el-table-column :label="t('启用')" width="56" align="center">
+                  <template #default="{ row }">
+                    <el-switch v-model="row.enabled" size="small" />
+                  </template>
+                </el-table-column>
+                <el-table-column :label="t('排序')" width="70" align="center">
+                  <template #default="{ $index }">
+                    <el-button
+                      link
+                      size="small"
+                      :disabled="$index === 0"
+                      @click="moveCustomVariable($index, -1)"
+                    >↑</el-button>
+                    <el-button
+                      link
+                      size="small"
+                      :disabled="$index === form.envelopeConfig.customVariables.length - 1"
+                      @click="moveCustomVariable($index, 1)"
+                    >↓</el-button>
+                  </template>
+                </el-table-column>
+                <el-table-column :label="t('变量名')" width="145">
+                  <template #default="{ row }">
+                    <el-input v-model="row.key" size="small" placeholder="traceId" />
+                  </template>
+                </el-table-column>
+                <el-table-column :label="t('生成模式')" width="115">
+                  <template #default="{ row }">
+                    <el-select v-model="row.mode" size="small">
+                      <el-option value="template" :label="t('模板组合')" />
+                      <el-option value="static" :label="t('固定值')" />
+                      <el-option value="script" :label="t('脚本表达式')" />
+                    </el-select>
+                  </template>
+                </el-table-column>
+                <el-table-column :label="t('表达式 / 值')" min-width="220">
+                  <template #default="{ row }">
+                    <el-input
+                      v-model="row.value"
+                      size="small"
+                      :placeholder="getCustomVarPlaceholder(row.mode)"
+                    />
+                  </template>
+                </el-table-column>
+                <el-table-column :label="t('输出类型')" width="102">
+                  <template #default="{ row }">
+                    <el-select v-model="row.valueType" size="small">
+                      <el-option value="string" label="string" />
+                      <el-option value="number" label="number" />
+                      <el-option value="boolean" label="boolean" />
+                      <el-option value="json" label="json" />
+                      <el-option value="auto" label="auto" />
+                    </el-select>
+                  </template>
+                </el-table-column>
+                <el-table-column :label="t('环境覆盖')" width="76" align="center">
+                  <template #default="{ row }">
+                    <el-tooltip
+                      :content="t('开启后若当前激活环境存在同名非空变量，则优先使用环境变量值')"
+                      placement="top"
+                    >
+                      <el-checkbox v-model="row.allowEnvOverride" size="small" />
+                    </el-tooltip>
+                  </template>
+                </el-table-column>
+                <el-table-column :label="t('说明')" width="130">
+                  <template #default="{ row }">
+                    <el-input v-model="row.description" size="small" :placeholder="t('可选备注')" />
+                  </template>
+                </el-table-column>
+                <el-table-column :label="t('操作')" width="62" align="center">
+                  <template #default="{ $index }">
+                    <el-button link type="danger" size="small" @click="removeCustomVariable($index)">
+                      {{ t('删除') }}
+                    </el-button>
+                  </template>
+                </el-table-column>
+              </el-table>
+              <el-button
+                v-if="permissions.canEditConfig"
+                size="small"
+                class="mt-2"
+                @click="addCustomVariable"
+              >
+                + {{ t('添加自定义变量') }}
+              </el-button>
             </div>
           </el-form-item>
 
-          <el-form-item label="bizHeader">
-            <div class="template-editor-wrap">
-              <SJsonEditor
-                v-model="form.envelopeConfig.bizHeaderTemplate"
-                :read-only="!permissions.canEditConfig"
-                :config="{ fontSize: 13, language: 'json' }"
-              />
+          <!-- 联动 HTTP 请求头 -->
+          <el-form-item :label="t('联动 HTTP 请求头')">
+            <div class="sub-table-wrap">
+              <div class="sub-table-hint">
+                {{ t('发送命中封装规则的请求时自动附加这些 HTTP Headers，可直接引用上方自定义变量，例如') }}
+                <code v-pre>x-trace-id: {{traceId}}</code>{{ t('。') }}
+              </div>
+              <el-table
+                :data="form.envelopeConfig.httpHeaders"
+                border
+                size="small"
+                :empty-text="t('暂未配置联动 HTTP 请求头')"
+              >
+                <el-table-column :label="t('启用')" width="56" align="center">
+                  <template #default="{ row }">
+                    <el-switch v-model="row.enabled" size="small" />
+                  </template>
+                </el-table-column>
+                <el-table-column label="Header Key" width="200">
+                  <template #default="{ row }">
+                    <el-input v-model="row.key" size="small" placeholder="x-trace-id" />
+                  </template>
+                </el-table-column>
+                <el-table-column label="Header Value" min-width="240">
+                  <template #default="{ row }">
+                    <el-input v-model="row.value" size="small" placeholder="{{traceId}}" />
+                  </template>
+                </el-table-column>
+                <el-table-column :label="t('覆盖已有')" width="84" align="center">
+                  <template #default="{ row }">
+                    <el-tooltip
+                      :content="t('默认不覆盖接口手写的同名请求头；勾选后将强制覆盖')"
+                      placement="top"
+                    >
+                      <el-checkbox v-model="row.overrideExisting" size="small" />
+                    </el-tooltip>
+                  </template>
+                </el-table-column>
+                <el-table-column :label="t('操作')" width="68" align="center">
+                  <template #default="{ $index }">
+                    <el-button link type="danger" size="small" @click="removeEnvelopeHeader($index)">
+                      {{ t('删除') }}
+                    </el-button>
+                  </template>
+                </el-table-column>
+              </el-table>
+              <el-button
+                v-if="permissions.canEditConfig"
+                size="small"
+                class="mt-2"
+                @click="addEnvelopeHeader"
+              >
+                + {{ t('添加联动请求头') }}
+              </el-button>
             </div>
           </el-form-item>
+
+          <!-- 经典多层模式字段名与模板 -->
+          <template v-if="form.envelopeConfig.mode !== 'customTemplate'">
+            <el-form-item :label="t('外层字段名')">
+              <div class="field-names-grid">
+                <div class="field-name-item">
+                  <span class="field-name-label">{{ t('公共头字段名') }}</span>
+                  <el-input
+                    v-model="form.envelopeConfig.commonHeaderField"
+                    size="small"
+                    :placeholder="t('留空则不输出该节点')"
+                    clearable
+                  />
+                </div>
+                <div class="field-name-item">
+                  <span class="field-name-label">{{ t('业务头字段名') }}</span>
+                  <el-input
+                    v-model="form.envelopeConfig.bizHeaderField"
+                    size="small"
+                    :placeholder="t('留空则不输出该节点')"
+                    clearable
+                  />
+                </div>
+                <div class="field-name-item">
+                  <span class="field-name-label">{{ t('业务体字段名') }} *</span>
+                  <el-input
+                    v-model="form.envelopeConfig.bodyField"
+                    size="small"
+                    placeholder="bizBody"
+                  />
+                </div>
+              </div>
+              <div class="form-hint mt-1">
+                {{ t('适配不同内网规范：如 SYS_HEAD / APP_HEAD / BODY，或将业务头留空以仅输出 head + body 两层。') }}
+              </div>
+            </el-form-item>
+
+            <el-form-item
+              v-if="form.envelopeConfig.commonHeaderField.trim()"
+              :label="form.envelopeConfig.commonHeaderField.trim()"
+            >
+              <div class="template-editor-wrap">
+                <SJsonEditor
+                  v-model="form.envelopeConfig.commonHeaderTemplate"
+                  :read-only="!permissions.canEditConfig"
+                  :config="{ fontSize: 13, language: 'json' }"
+                />
+              </div>
+            </el-form-item>
+
+            <el-form-item
+              v-if="form.envelopeConfig.bizHeaderField.trim()"
+              :label="form.envelopeConfig.bizHeaderField.trim()"
+            >
+              <div class="template-editor-wrap">
+                <SJsonEditor
+                  v-model="form.envelopeConfig.bizHeaderTemplate"
+                  :read-only="!permissions.canEditConfig"
+                  :config="{ fontSize: 13, language: 'json' }"
+                />
+              </div>
+            </el-form-item>
+          </template>
+
+          <!-- 自由外壳模板模式 -->
+          <template v-else>
+            <el-form-item :label="t('自由外壳模板')">
+              <div class="sub-table-wrap">
+                <div class="sub-table-hint">
+                  {{ t('编写完整 JSON5 外壳结构，并在业务体挂载位置写') }}
+                  <code v-pre>"{{$bizBody}}"</code>
+                  {{ t('（或') }}
+                  <code v-pre>"{{__bizBody}}"</code>{{ t('），发送时将自动替换为接口业务体对象。') }}
+                </div>
+                <div class="template-editor-wrap template-editor-tall">
+                  <SJsonEditor
+                    v-model="form.envelopeConfig.customEnvelopeTemplate"
+                    :read-only="!permissions.canEditConfig"
+                    :config="{ fontSize: 13, language: 'json' }"
+                  />
+                </div>
+              </div>
+            </el-form-item>
+          </template>
         </el-form>
 
         <div class="preview-section">
           <div class="preview-bar">
-            <el-button size="small" type="primary" plain @click="handlePreviewEnvelope">
+            <el-select
+              v-model="previewSampleDocId"
+              size="small"
+              filterable
+              clearable
+              class="preview-doc-select"
+              :placeholder="t('使用内置示例接口 (/acmp/base_common_holidayQry)')"
+            >
+              <el-option
+                v-for="item in projectHttpDocs"
+                :key="item._id"
+                :label="`${item.method.toUpperCase()} ${item.path} · ${item.name}`"
+                :value="item._id"
+              />
+            </el-select>
+            <el-button
+              size="small"
+              type="primary"
+              plain
+              :loading="envelopePreviewLoading"
+              @click="handlePreviewEnvelope"
+            >
               {{ t('预览最终发送报文') }}
             </el-button>
-            <span class="form-hint ml-2">{{ t('使用当前项目/环境变量实时渲染三层结构') }}</span>
+            <span class="form-hint">{{ t('实时渲染自定义变量、联动请求头与完整报文体') }}</span>
           </div>
           <el-alert
             v-if="envelopePreviewError"
@@ -329,7 +647,47 @@
             class="mt-2"
             :title="envelopePreviewError"
           />
-          <pre v-if="envelopePreviewText" class="envelope-preview-code">{{ envelopePreviewText }}</pre>
+          <div v-if="envelopePreviewResult" class="preview-result-box">
+            <div class="preview-meta-strip">
+              <span><strong>{{ t('示例路径') }}：</strong><code>{{ envelopePreviewResult.samplePath }}</code></span>
+              <span><strong>{{ t('解析场景码') }} (__sceneCode)：</strong><code>{{ envelopePreviewResult.resolvedSceneCode }}</code></span>
+            </div>
+
+            <div v-if="envelopePreviewResult.variableSnapshots.length > 0" class="preview-block">
+              <div class="preview-block-title">{{ t('自定义变量求值明细') }} ({{ envelopePreviewResult.variableSnapshots.length }})</div>
+              <el-table :data="envelopePreviewResult.variableSnapshots" border size="small">
+                <el-table-column prop="key" :label="t('变量名')" width="160" />
+                <el-table-column prop="source" :label="t('来源')" width="95" align="center">
+                  <template #default="{ row }">
+                    <el-tag size="small" :type="row.source === 'env' ? 'success' : 'info'">{{ row.source }}</el-tag>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="valueType" :label="t('类型')" width="85" align="center" />
+                <el-table-column prop="value" :label="t('求值结果')" min-width="240" show-overflow-tooltip />
+              </el-table>
+            </div>
+
+            <div v-if="envelopePreviewResult.headers.length > 0" class="preview-block">
+              <div class="preview-block-title">{{ t('最终联动 HTTP 请求头') }} ({{ envelopePreviewResult.headers.length }})</div>
+              <div class="preview-headers-list">
+                <div v-for="h in envelopePreviewResult.headers" :key="h.key" class="preview-header-row">
+                  <span class="preview-header-key">{{ h.key }}:</span>
+                  <span class="preview-header-val">{{ h.value }}</span>
+                  <el-tag v-if="h.overrideExisting" size="small" type="warning">{{ t('强制覆盖') }}</el-tag>
+                </div>
+              </div>
+            </div>
+
+            <div class="preview-block">
+              <div class="preview-block-head">
+                <span class="preview-block-title">{{ t('最终封装 JSON Body') }}</span>
+                <el-button link type="primary" size="small" @click="handleCopyText(envelopePreviewResult.bodyText)">
+                  {{ t('复制报文') }}
+                </el-button>
+              </div>
+              <pre class="envelope-preview-code">{{ envelopePreviewResult.bodyText }}</pre>
+            </div>
+          </div>
         </div>
       </el-tab-pane>
 
@@ -504,7 +862,9 @@ import { computed, defineAsyncComponent, onMounted, reactive, ref, watch } from 
 import { useRoute } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { ElMessage } from 'element-plus';
+import { ClConfirm } from '@/components/ui/cleanDesign/clConfirm/ClConfirm2';
 import { request } from '@/api/api';
+import { copyTextToClipboard, forEachForest } from '@/helper';
 import { fetchDocChangeLogDetail } from '@/api/changeLog';
 import FieldChangeTable from '@/components/common/changeLog/FieldChangeTable.vue';
 import type { DocChangeLogItem } from '@src/types/changeLog/changeLog';
@@ -513,9 +873,20 @@ import { useBanner } from '@/store/projectWorkbench/bannerStore';
 import { useEnvironment } from '@/store/projectWorkbench/environmentStore';
 import { useVariable } from '@/store/projectWorkbench/variablesStore';
 import { useProjectNav } from '@/store/projectWorkbench/projectNavStore';
-import { previewProjectEnvelopeJson } from '@/server/request/envelope';
+import {
+  DEFAULT_PROJECT_ENVELOPE_CONFIG,
+  ENVELOPE_PRESETS,
+  normalizeProjectEnvelopeConfig,
+  previewProjectEnvelope,
+  type PreviewEnvelopeResult,
+} from '@/server/request/envelope';
 import type {
+  ApidocBannerOfHttpNode,
   CommonResponse,
+  EnvelopeCustomVariable,
+  EnvelopeHttpHeaderItem,
+  EnvelopeVariableMode,
+  HttpNode,
   ProjectSyncChangeItem,
   ProjectSyncConfigData,
   ProjectSyncHeaderItem,
@@ -556,6 +927,47 @@ const syncMeta = reactive({
   nextRunAt: null as string | null,
 });
 
+const TIMEZONE_OPTIONS = [
+  'Asia/Shanghai',
+  'UTC',
+  'Asia/Tokyo',
+  'Asia/Singapore',
+  'America/New_York',
+  'Europe/London',
+];
+
+const BUILTIN_CONTEXT_TOKENS = [
+  { token: '{{__sceneCode}}', desc: '英文场景码' },
+  { token: '{{__pathLastSegment}}', desc: '路径末段' },
+  { token: '{{__pathSegment(-1)}}', desc: '按索引取路径段' },
+  { token: '{{__operationId}}', desc: 'OpenAPI operationId' },
+  { token: '{{__apiPath}}', desc: '请求路径' },
+  { token: '{{__apiName}}', desc: '接口名称' },
+  { token: '{{__method}}', desc: '请求方法' },
+];
+
+const BUILTIN_TIME_TOKENS = [
+  { token: '{{__timestampSec}}', desc: '10位秒级时间戳' },
+  { token: '{{__timestampMs}}', desc: '13位毫秒时间戳' },
+  { token: '{{__date}}', desc: 'YYYY-MM-DD' },
+  { token: '{{__datetime}}', desc: 'YYYY-MM-DD HH:mm:ss' },
+  { token: '{{__time}}', desc: 'HH:mm:ss' },
+  { token: '{{__dateCompact}}', desc: 'YYYYMMDD' },
+  { token: '{{__dateShort}}', desc: 'yyMMdd' },
+  { token: '{{__formatDate("YYYY-MM-DD", 30)}}', desc: '自定义格式/偏移天数' },
+  { token: '{{__isoTime}}', desc: 'ISO UTC 时间' },
+];
+
+const BUILTIN_RANDOM_TOKENS = [
+  { token: '{{__hex(32)}}', desc: '32位小写Hex' },
+  { token: '{{__hex(16)}}', desc: '16位小写Hex' },
+  { token: '{{__uuid32}}', desc: '32位无横杠UUID' },
+  { token: '{{__uuid}}', desc: '标准36位UUID' },
+  { token: '{{__randNum(10)}}', desc: '10位随机数字' },
+  { token: '{{__randStr(12)}}', desc: '12位随机字母数字' },
+  { token: '{{@guid}}', desc: 'MockJS GUID' },
+];
+
 const form = reactive({
   enabled: false,
   sourceUrl: '',
@@ -568,12 +980,10 @@ const form = reactive({
   defaultFolderName: '未分组',
   archiveFolderName: '已下线/待清理',
   envelopeConfig: {
-    enabled: false,
-    bodyField: 'bizBody',
-    commonHeaderTemplate: '{\n  "traceId": "{{__uuid}}",\n  "timestamp": "{{__timestamp}}"\n}',
-    bizHeaderTemplate: '{\n  "sceneCode": "{{__sceneCode}}"\n}',
-    onlyMethods: ['POST'],
-    autoDetectWrapped: true,
+    ...DEFAULT_PROJECT_ENVELOPE_CONFIG,
+    httpHeaders: [] as EnvelopeHttpHeaderItem[],
+    customVariables: [] as EnvelopeCustomVariable[],
+    onlyMethods: ['POST'] as string[],
   },
 });
 
@@ -592,8 +1002,26 @@ type TestConnectionResult = {
 
 const testResult = ref<TestConnectionResult | null>(null);
 
-const envelopePreviewText = ref('');
+const previewSampleDocId = ref('');
+const envelopePreviewLoading = ref(false);
+const envelopePreviewResult = ref<PreviewEnvelopeResult | null>(null);
 const envelopePreviewError = ref('');
+
+const projectHttpDocs = computed(() => {
+  const list: Array<{ _id: string; name: string; method: string; path: string }> = [];
+  forEachForest(bannerStore.banner, (node) => {
+    if (node.type === 'http') {
+      const httpNode = node as ApidocBannerOfHttpNode;
+      list.push({
+        _id: httpNode._id,
+        name: httpNode.name || '',
+        method: httpNode.method || 'GET',
+        path: httpNode.url || '',
+      });
+    }
+  });
+  return list;
+});
 
 const logs = ref<ProjectSyncLogItem[]>([]);
 const logsTotal = ref(0);
@@ -660,14 +1088,20 @@ const applyServerConfig = (data: ProjectSyncConfigData) => {
   form.defaultFolderName = data.defaultFolderName || '未分组';
   form.archiveFolderName = data.archiveFolderName || '已下线/待清理';
   if (data.envelopeConfig) {
-    form.envelopeConfig.enabled = Boolean(data.envelopeConfig.enabled);
-    form.envelopeConfig.bodyField = data.envelopeConfig.bodyField || 'bizBody';
-    form.envelopeConfig.commonHeaderTemplate = data.envelopeConfig.commonHeaderTemplate ?? '{}';
-    form.envelopeConfig.bizHeaderTemplate = data.envelopeConfig.bizHeaderTemplate ?? '{}';
-    form.envelopeConfig.onlyMethods = data.envelopeConfig.onlyMethods?.length
-      ? [...data.envelopeConfig.onlyMethods]
-      : ['POST'];
-    form.envelopeConfig.autoDetectWrapped = data.envelopeConfig.autoDetectWrapped !== false;
+    const normalized = normalizeProjectEnvelopeConfig(data.envelopeConfig);
+    form.envelopeConfig.enabled = normalized.enabled;
+    form.envelopeConfig.mode = normalized.mode;
+    form.envelopeConfig.timezone = normalized.timezone;
+    form.envelopeConfig.commonHeaderField = normalized.commonHeaderField;
+    form.envelopeConfig.bizHeaderField = normalized.bizHeaderField;
+    form.envelopeConfig.bodyField = normalized.bodyField;
+    form.envelopeConfig.commonHeaderTemplate = normalized.commonHeaderTemplate;
+    form.envelopeConfig.bizHeaderTemplate = normalized.bizHeaderTemplate;
+    form.envelopeConfig.customEnvelopeTemplate = normalized.customEnvelopeTemplate;
+    form.envelopeConfig.httpHeaders = normalized.httpHeaders.map(h => ({ ...h }));
+    form.envelopeConfig.customVariables = normalized.customVariables.map(v => ({ ...v }));
+    form.envelopeConfig.onlyMethods = [...normalized.onlyMethods];
+    form.envelopeConfig.autoDetectWrapped = normalized.autoDetectWrapped;
   }
 
   headersMasked.value = Boolean(data.headersMasked);
@@ -746,7 +1180,12 @@ const handleSaveConfig = async () => {
         excludePathPrefixes: form.excludePathPrefixes,
         defaultFolderName: form.defaultFolderName,
         archiveFolderName: form.archiveFolderName,
-        envelopeConfig: { ...form.envelopeConfig },
+        envelopeConfig: {
+          ...form.envelopeConfig,
+          httpHeaders: form.envelopeConfig.httpHeaders.map(h => ({ ...h })),
+          customVariables: form.envelopeConfig.customVariables.map(v => ({ ...v })),
+          onlyMethods: [...form.envelopeConfig.onlyMethods],
+        },
       }
     );
     if (res.data) {
@@ -861,18 +1300,132 @@ const removeHeader = (idx: number) => {
   form.headers.splice(idx, 1);
 };
 
+const getCustomVarPlaceholder = (mode: EnvelopeVariableMode): string => {
+  if (mode === 'static') return t('固定默认值，如 ADIB');
+  if (mode === 'script') return `${t('JS 表达式，例如')} senderId + "_" + hex(8)`;
+  return `${t('模板组合，例如')} {{__dateShort}}{{__randNum(10)}}`;
+};
+
+const addCustomVariable = () => {
+  form.envelopeConfig.customVariables.push({
+    key: '',
+    mode: 'template',
+    value: '',
+    valueType: 'string',
+    allowEnvOverride: false,
+    enabled: true,
+    description: '',
+  });
+};
+
+const removeCustomVariable = (idx: number) => {
+  form.envelopeConfig.customVariables.splice(idx, 1);
+};
+
+const moveCustomVariable = (idx: number, delta: number) => {
+  const target = idx + delta;
+  const list = form.envelopeConfig.customVariables;
+  if (target < 0 || target >= list.length) return;
+  const [item] = list.splice(idx, 1);
+  list.splice(target, 0, item);
+};
+
+const addEnvelopeHeader = () => {
+  form.envelopeConfig.httpHeaders.push({
+    key: '',
+    value: '',
+    enabled: true,
+    overrideExisting: false,
+  });
+};
+
+const removeEnvelopeHeader = (idx: number) => {
+  form.envelopeConfig.httpHeaders.splice(idx, 1);
+};
+
+const handleCopyPlaceholder = async (token: string) => {
+  const ok = await copyTextToClipboard(token);
+  if (ok) {
+    ElMessage.success(t('已复制 {token}', { token }));
+  }
+};
+
+const handleCopyText = async (text: string) => {
+  const ok = await copyTextToClipboard(text);
+  if (ok) {
+    ElMessage.success(t('复制成功'));
+  }
+};
+
+const handleApplyPreset = async (presetId: string) => {
+  const preset = ENVELOPE_PRESETS.find(item => item.id === presetId);
+  if (!preset) return;
+  try {
+    await ClConfirm({
+      title: t('应用规范预设'),
+      content: t('应用「{name}」将覆盖当前自定义变量、联动请求头与报文模板（保存前不会写入服务端），是否继续？', {
+        name: t(preset.labelKey),
+      }),
+      type: 'warning',
+      confirmButtonText: t('确认应用'),
+      cancelButtonText: t('取消'),
+    });
+  } catch {
+    return;
+  }
+  const normalized = normalizeProjectEnvelopeConfig({
+    ...preset.config,
+    enabled: true,
+  });
+  form.envelopeConfig.enabled = true;
+  form.envelopeConfig.mode = normalized.mode;
+  form.envelopeConfig.timezone = normalized.timezone;
+  form.envelopeConfig.commonHeaderField = normalized.commonHeaderField;
+  form.envelopeConfig.bizHeaderField = normalized.bizHeaderField;
+  form.envelopeConfig.bodyField = normalized.bodyField;
+  form.envelopeConfig.commonHeaderTemplate = normalized.commonHeaderTemplate;
+  form.envelopeConfig.bizHeaderTemplate = normalized.bizHeaderTemplate;
+  form.envelopeConfig.customEnvelopeTemplate = normalized.customEnvelopeTemplate;
+  form.envelopeConfig.httpHeaders = normalized.httpHeaders.map(h => ({ ...h }));
+  form.envelopeConfig.customVariables = normalized.customVariables.map(v => ({ ...v }));
+  form.envelopeConfig.onlyMethods = [...normalized.onlyMethods];
+  form.envelopeConfig.autoDetectWrapped = normalized.autoDetectWrapped;
+  ElMessage.success(t('已套用预设，点击右上角「保存配置」生效'));
+  void handlePreviewEnvelope();
+};
+
 const handlePreviewEnvelope = async () => {
   envelopePreviewError.value = '';
-  envelopePreviewText.value = '';
+  envelopePreviewResult.value = null;
+  envelopePreviewLoading.value = true;
   try {
+    let sampleNode: HttpNode | null = null;
+    if (previewSampleDocId.value && projectId.value) {
+      const detailRes = await request.get<CommonResponse<HttpNode>, CommonResponse<HttpNode>>(
+        '/api/project/doc_detail',
+        { params: { _id: previewSampleDocId.value, projectId: projectId.value } }
+      );
+      if (detailRes.data) {
+        sampleNode = detailRes.data;
+      }
+    }
     const envVars = environmentStore.buildCurrentEnvironmentApidocVariables();
     const mergedVars = variableStore.variables.concat(envVars);
-    envelopePreviewText.value = await previewProjectEnvelopeJson({
-      envelopeConfig: { ...form.envelopeConfig },
+    envelopePreviewResult.value = await previewProjectEnvelope({
+      envelopeConfig: {
+        ...form.envelopeConfig,
+        httpHeaders: form.envelopeConfig.httpHeaders.map(h => ({ ...h })),
+        customVariables: form.envelopeConfig.customVariables.map(v => ({ ...v })),
+        onlyMethods: [...form.envelopeConfig.onlyMethods],
+      },
       variables: mergedVars,
+      envVariableMap: environmentStore.buildCurrentEnvironmentVariableObject(),
+      sampleNode,
     });
   } catch (error) {
     envelopePreviewError.value = (error as Error).message || t('模板预览失败');
+  } finally {
+    envelopePreviewLoading.value = false;
   }
 };
 
@@ -933,7 +1486,8 @@ onMounted(() => {
 watch(projectId, (nextId, prevId) => {
   if (nextId && nextId !== prevId) {
     testResult.value = null;
-    envelopePreviewText.value = '';
+    previewSampleDocId.value = '';
+    envelopePreviewResult.value = null;
     envelopePreviewError.value = '';
     void fetchConfig();
     void fetchLogs();
@@ -998,6 +1552,54 @@ watch(projectId, (nextId, prevId) => {
 .sync-form {
   max-width: 880px;
   padding-top: 8px;
+
+  &.envelope-form {
+    max-width: 1060px;
+  }
+}
+
+.preset-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sub-table-wrap {
+  width: 100%;
+}
+
+.sub-table-hint {
+  font-size: 12px;
+  color: var(--gray-500);
+  margin-bottom: 8px;
+  line-height: 1.5;
+
+  code {
+    background: var(--gray-100);
+    border: 1px solid var(--gray-200);
+    border-radius: 3px;
+    padding: 0 4px;
+    font-family: monospace;
+    color: var(--el-color-primary);
+  }
+}
+
+.field-names-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  width: 100%;
+}
+
+.field-name-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.field-name-label {
+  font-size: 12px;
+  color: var(--gray-600);
 }
 
 .form-hint {
@@ -1050,11 +1652,14 @@ watch(projectId, (nextId, prevId) => {
 .placeholder-hint-box {
   font-size: 12px;
   color: var(--gray-600);
-  line-height: 1.8;
+  line-height: 1.7;
   background: var(--gray-100);
-  padding: 8px 12px;
-  border-radius: 4px;
+  padding: 10px 12px;
+  border-radius: 6px;
   width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 
   code {
     background: var(--white);
@@ -1066,16 +1671,62 @@ watch(projectId, (nextId, prevId) => {
   }
 }
 
+.placeholder-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.group-label {
+  font-weight: 600;
+  color: var(--gray-700);
+  flex-shrink: 0;
+}
+
+.token-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid var(--gray-200);
+  background: var(--white);
+  border-radius: 4px;
+  padding: 2px 6px;
+  font-size: 11px;
+  color: var(--gray-600);
+  cursor: pointer;
+  transition: border-color 0.15s ease;
+
+  &:hover {
+    border-color: var(--el-color-primary);
+  }
+
+  code {
+    border: none;
+    padding: 0;
+    background: transparent;
+  }
+}
+
+.placeholder-tip {
+  color: var(--gray-500);
+  font-size: 11px;
+}
+
 .template-editor-wrap {
   width: 100%;
-  height: 170px;
+  height: 185px;
   border: 1px solid var(--gray-300);
   border-radius: 4px;
   overflow: hidden;
+
+  &.template-editor-tall {
+    height: 260px;
+  }
 }
 
 .preview-section {
-  max-width: 880px;
+  max-width: 1060px;
   margin-top: 12px;
   padding-left: 150px;
 }
@@ -1083,10 +1734,86 @@ watch(projectId, (nextId, prevId) => {
 .preview-bar {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.preview-doc-select {
+  width: 320px;
+}
+
+.preview-result-box {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.preview-meta-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--gray-100);
+  font-size: 12px;
+  color: var(--gray-700);
+
+  code {
+    color: var(--el-color-primary);
+    font-family: SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+}
+
+.preview-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.preview-block-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.preview-block-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--gray-700);
+}
+
+.preview-headers-list {
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--gray-100);
+  border: 1px solid var(--gray-200);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-family: SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+}
+
+.preview-header-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  word-break: break-all;
+}
+
+.preview-header-key {
+  font-weight: 600;
+  color: var(--gray-700);
+  flex-shrink: 0;
+}
+
+.preview-header-val {
+  color: var(--gray-800);
 }
 
 .envelope-preview-code {
-  margin-top: 10px;
+  margin: 0;
   padding: 12px 14px;
   border-radius: 6px;
   background: var(--gray-100);

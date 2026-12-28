@@ -358,12 +358,39 @@ export type ApidocProjectCommonHeader = {
   children: ApidocProjectCommonHeader[]
 }
 
-// 项目三层报文加壳配置
+export type EnvelopeVariableMode = 'static' | 'template' | 'script';
+export type EnvelopeVariableValueType = 'string' | 'number' | 'boolean' | 'json' | 'auto';
+
+export type EnvelopeHttpHeaderItem = {
+  key: string;
+  value: string;
+  enabled: boolean;
+  overrideExisting?: boolean;
+};
+
+export type EnvelopeCustomVariable = {
+  key: string;
+  mode: EnvelopeVariableMode;
+  value: string;
+  valueType: EnvelopeVariableValueType;
+  allowEnvOverride?: boolean;
+  enabled: boolean;
+  description?: string;
+};
+
+// 项目公共报文加壳配置（支持三层/双层可改字段名与自由外壳模板）
 export type ProjectEnvelopeConfig = {
   enabled: boolean;
+  mode?: 'threeLayer' | 'customTemplate';
+  timezone?: string;
+  commonHeaderField?: string;
+  bizHeaderField?: string;
   bodyField: string;
   commonHeaderTemplate: string;
   bizHeaderTemplate: string;
+  customEnvelopeTemplate?: string;
+  httpHeaders?: EnvelopeHttpHeaderItem[];
+  customVariables?: EnvelopeCustomVariable[];
   onlyMethods: string[];
   autoDetectWrapped: boolean;
 };
@@ -443,12 +470,34 @@ export type ProjectSyncLogItem = {
   createdAt: string;
 };
 
+export type MockResponseHeaderItem = {
+  key: string;
+  value: string;
+  enabled: boolean;
+};
+
+export type MockResponseCustomVariable = {
+  key: string;
+  mode: 'static' | 'template';
+  value: string;
+  valueType: EnvelopeVariableValueType;
+  enabled: boolean;
+  description?: string;
+};
+
 // 项目服务端 Mock 响应外框配置
 export type ProjectMockResponseEnvelopeConfig = {
   enabled: boolean;
+  mode?: 'threeLayer' | 'customTemplate';
+  timezone?: string;
+  commonHeaderField?: string;
+  bizHeaderField?: string;
   bodyField: string;
   commonHeaderTemplate: string;
   bizHeaderTemplate: string;
+  customEnvelopeTemplate?: string;
+  httpHeaders?: MockResponseHeaderItem[];
+  customVariables?: MockResponseCustomVariable[];
   autoDetectWrapped: boolean;
 };
 

@@ -11,9 +11,58 @@ export class SyncHeaderItemDto {
     enabled?: boolean;
 }
 
+export class EnvelopeHttpHeaderItemDto {
+  @Rule(RuleType.string().allow('').max(128))
+    key: string;
+
+  @Rule(RuleType.string().allow('').max(2048))
+    value: string;
+
+  @Rule(RuleType.boolean().default(true))
+    enabled?: boolean;
+
+  @Rule(RuleType.boolean().default(false))
+    overrideExisting?: boolean;
+}
+
+export class EnvelopeCustomVariableDto {
+  @Rule(RuleType.string().allow('').max(64))
+    key: string;
+
+  @Rule(RuleType.string().valid('static', 'template', 'script').default('template'))
+    mode?: 'static' | 'template' | 'script';
+
+  @Rule(RuleType.string().allow('').max(4000))
+    value: string;
+
+  @Rule(RuleType.string().valid('string', 'number', 'boolean', 'json', 'auto').default('string'))
+    valueType?: 'string' | 'number' | 'boolean' | 'json' | 'auto';
+
+  @Rule(RuleType.boolean().default(false))
+    allowEnvOverride?: boolean;
+
+  @Rule(RuleType.boolean().default(true))
+    enabled?: boolean;
+
+  @Rule(RuleType.string().allow('').max(200).default(''))
+    description?: string;
+}
+
 export class EnvelopeConfigDto {
   @Rule(RuleType.boolean().default(false))
     enabled: boolean;
+
+  @Rule(RuleType.string().valid('threeLayer', 'customTemplate').default('threeLayer'))
+    mode?: 'threeLayer' | 'customTemplate';
+
+  @Rule(RuleType.string().trim().allow('').max(64).default('Asia/Shanghai'))
+    timezone?: string;
+
+  @Rule(RuleType.string().trim().allow('').max(64).default('commonHeader'))
+    commonHeaderField?: string;
+
+  @Rule(RuleType.string().trim().allow('').max(64).default('bizHeader'))
+    bizHeaderField?: string;
 
   @Rule(RuleType.string().trim().min(1).max(64).default('bizBody'))
     bodyField: string;
@@ -23,6 +72,15 @@ export class EnvelopeConfigDto {
 
   @Rule(RuleType.string().allow('').max(20000).default('{}'))
     bizHeaderTemplate: string;
+
+  @Rule(RuleType.string().allow('').max(40000).default(''))
+    customEnvelopeTemplate?: string;
+
+  @Rule(RuleType.array().items(getSchema(EnvelopeHttpHeaderItemDto)).max(50).default([]))
+    httpHeaders?: EnvelopeHttpHeaderItemDto[];
+
+  @Rule(RuleType.array().items(getSchema(EnvelopeCustomVariableDto)).max(60).default([]))
+    customVariables?: EnvelopeCustomVariableDto[];
 
   @Rule(RuleType.array().items(RuleType.string().trim().uppercase()).default(['POST']))
     onlyMethods: string[];

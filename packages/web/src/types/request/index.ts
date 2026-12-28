@@ -110,6 +110,14 @@ export type ResponseInfo = {
     headers: OutgoingHttpHeaders;
     host: string;
     body: string | FormData;
+    envelopeApplied?: boolean;
+    envelopeMode?: 'threeLayer' | 'customTemplate';
+    envelopeVariables?: Array<{
+      key: string;
+      value: string;
+      valueType: string;
+      source: string;
+    }>;
   },
   responseData: {
     canApiKeelParseType: CanApiKeelParseType,

@@ -220,7 +220,9 @@ export type HttpNode = {
     deprecated?: boolean;
     requestBodyRequired?: boolean;
     lastOperationHash?: string;
+    rawSummary?: string;
     lastSyncedSummary?: string;
+    lastSyncedDescription?: string;
     archived?: boolean;
     legacyCaseMigrated?: boolean;
     pathFields?: DocSchemaField[];

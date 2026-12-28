@@ -214,7 +214,7 @@
             <!-- 简洁报文封装开关（开启项目封装且当前为 Body 时显示） -->
             <div v-if="activeReqTab === 'body' && showEnvelopeControl" class="pane-right-tools">
               <el-tooltip
-                :content="t('开启后发送时自动按项目模板将当前内容封装至 {field} 字段；取消则本用例直接发送原始内容', { field: envelopeBodyField })"
+                :content="envelopeTooltipText"
                 placement="top"
               >
                 <el-checkbox
@@ -222,7 +222,7 @@
                   size="small"
                   @update:model-value="handleToggleEnvelope"
                 >
-                  {{ t('报文封装') }} ({{ envelopeBodyField }})
+                  {{ envelopeToggleLabel }}
                 </el-checkbox>
               </el-tooltip>
               <el-button
@@ -429,13 +429,56 @@
               <div v-else class="pane-empty">{{ t('点击「发送」获取实时响应') }}</div>
             </template>
 
-            <!-- Tab: 实际请求（含公共报文封装后完整请求体） -->
+            <!-- Tab: 实际请求（含公共报文封装后完整请求头、变量快照与请求体） -->
             <template v-else-if="activeRespTab === 'request'">
               <div v-if="responseInfo.requestData?.url" class="actual-request-wrap">
                 <div class="actual-meta">
                   <div class="actual-line">
                     <span class="actual-label">URL</span>
                     <span class="mono">{{ responseInfo.requestData.method }} {{ responseInfo.requestData.url }}</span>
+                    <el-tag
+                      v-if="responseInfo.requestData.envelopeApplied"
+                      type="success"
+                      size="small"
+                      class="ml-auto"
+                    >
+                      {{
+                        responseInfo.requestData.envelopeMode === 'customTemplate'
+                          ? t('已封装（自由模板）')
+                          : t('已应用公共报文封装')
+                      }}
+                    </el-tag>
+                  </div>
+                </div>
+                <div v-if="actualRequestHeaderList.length > 0" class="actual-collapsible">
+                  <button
+                    type="button"
+                    class="actual-collapsible-head"
+                    @click="actualShowHeaders = !actualShowHeaders"
+                  >
+                    <span>{{ actualShowHeaders ? '▾' : '▸' }} {{ t('实际请求头') }} ({{ actualRequestHeaderList.length }})</span>
+                  </button>
+                  <div v-show="actualShowHeaders" class="actual-kv-list mono">
+                    <div v-for="item in actualRequestHeaderList" :key="item.key" class="actual-kv-row">
+                      <span class="actual-kv-key">{{ item.key }}:</span>
+                      <span class="actual-kv-val">{{ item.value }}</span>
+                    </div>
+                  </div>
+                </div>
+                <div v-if="actualEnvelopeVariables.length > 0" class="actual-collapsible">
+                  <button
+                    type="button"
+                    class="actual-collapsible-head"
+                    @click="actualShowEnvelopeVars = !actualShowEnvelopeVars"
+                  >
+                    <span>{{ actualShowEnvelopeVars ? '▾' : '▸' }} {{ t('封装变量快照') }} ({{ actualEnvelopeVariables.length }})</span>
+                  </button>
+                  <div v-show="actualShowEnvelopeVars" class="actual-kv-list mono">
+                    <div v-for="item in actualEnvelopeVariables" :key="item.key" class="actual-kv-row">
+                      <span class="actual-kv-key">{{ item.key }}:</span>
+                      <span class="actual-kv-val">{{ item.value }}</span>
+                      <el-tag size="small" type="info">{{ item.source }}</el-tag>
+                    </div>
                   </div>
                 </div>
                 <div class="editor-fill">
@@ -550,6 +593,28 @@ const responseInfo = computed(() => httpNodeResponseStore.responseInfo);
 const requestState = computed(() => httpNodeResponseStore.requestState);
 
 const envelopeBodyField = computed(() => projectWorkbenchStore.envelopeConfig.bodyField || 'bizBody');
+const envelopeToggleLabel = computed(() => {
+  if (projectWorkbenchStore.envelopeConfig.mode === 'customTemplate') {
+    return `${t('报文封装')} (${t('自由模板')})`;
+  }
+  return `${t('报文封装')} (${envelopeBodyField.value})`;
+});
+const envelopeTooltipText = computed(() => {
+  if (projectWorkbenchStore.envelopeConfig.mode === 'customTemplate') {
+    return t('开启后发送时自动按项目自由外壳模板封装当前业务体并附加联动请求头；取消则本用例直接发送原始内容');
+  }
+  return t('开启后发送时自动按项目模板将当前内容封装至 {field} 字段；取消则本用例直接发送原始内容', { field: envelopeBodyField.value });
+});
+const actualShowHeaders = ref(true);
+const actualShowEnvelopeVars = ref(false);
+const actualRequestHeaderList = computed(() => {
+  const rawHeaders = responseInfo.value.requestData?.headers || {};
+  return Object.entries(rawHeaders).map(([key, val]) => ({
+    key,
+    value: Array.isArray(val) ? val.join('; ') : String(val ?? ''),
+  }));
+});
+const actualEnvelopeVariables = computed(() => responseInfo.value.requestData?.envelopeVariables || []);
 const showEnvelopeControl = computed(() => {
   const cfg = projectWorkbenchStore.envelopeConfig;
   if (!cfg.enabled || !activeDraft.value) return false;
@@ -1340,6 +1405,57 @@ defineExpose({
   color: var(--gray-500);
   font-weight: 500;
   flex-shrink: 0;
+}
+
+.actual-collapsible {
+  border: 1px solid var(--gray-200);
+  border-radius: 4px;
+  background: var(--white);
+  flex-shrink: 0;
+}
+
+.actual-collapsible-head {
+  width: 100%;
+  border: none;
+  background: var(--gray-100);
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--gray-700);
+  text-align: left;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--gray-200);
+  }
+}
+
+.actual-kv-list {
+  max-height: 140px;
+  overflow-y: auto;
+  padding: 6px 10px;
+  font-size: 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.actual-kv-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  word-break: break-all;
+}
+
+.actual-kv-key {
+  color: var(--gray-600);
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.actual-kv-val {
+  color: var(--gray-800);
+  flex: 1;
 }
 
 .mono {

@@ -32,7 +32,13 @@ import { trackEvent } from '@/utils/analytics';
 import { webRequest } from './request.web';
 import { executeHttpAfterScript } from './executeAfterScript';
 import { useEnvironment } from '@/store/projectWorkbench/environmentStore';
-import { applyProjectEnvelope } from './envelope';
+import {
+  applyProjectEnvelope,
+  createRequestEnvelopeContext,
+  type RenderedEnvelopeHttpHeader,
+  type RequestEnvelopeContext,
+} from './envelope';
+import type { BuiltInFunctionContext } from '@shared/envelopeBuiltins';
 import { ElMessage } from 'element-plus';
 /*
 |--------------------------------------------------------------------------
@@ -114,9 +120,15 @@ const shouldAutoConvertLocalhostToIp = (): boolean => {
   const httpNodeConfigStore = useHttpNodeConfig();
   return httpNodeConfigStore.currentHttpNodeConfig.autoConvertLocalhostToIp;
 }
-const convertStringValueAsync = (data: JsonData, temporaryVariables?: Record<string, unknown> | null, nodeId?: string) => {
+const convertStringValueAsync = (
+  data: JsonData,
+  temporaryVariables?: Record<string, unknown> | null,
+  nodeId?: string,
+  overrideVariables?: ApidocVariable[],
+  builtInContext?: BuiltInFunctionContext
+) => {
   const needConvertList: Promise<void>[] = [];
-  const variables = getMergedTemplateVariables(temporaryVariables, nodeId);
+  const variables = overrideVariables || getMergedTemplateVariables(temporaryVariables, nodeId);
   const loop = (jsonData: JsonData) => {
     const isSimpleValue = (typeof jsonData === 'string' || typeof jsonData === 'number' || typeof jsonData === 'boolean' || jsonData === null);
     const isArray = Array.isArray(jsonData);
@@ -130,7 +142,7 @@ const convertStringValueAsync = (data: JsonData, temporaryVariables?: Record<str
           loop(item);
         } else if (typeof item === 'string') {
           needConvertList.push(new Promise(resolve => {
-            getCompiledTemplate(item, variables).then((replacedValue) => {
+            getCompiledTemplate(item, variables, builtInContext).then((replacedValue) => {
               jsonData[i] = replacedValue;
               resolve()
             });
@@ -146,7 +158,7 @@ const convertStringValueAsync = (data: JsonData, temporaryVariables?: Record<str
           loop(value);
         } else if (typeof value === 'string') {
           needConvertList.push(new Promise(resolve => {
-            getCompiledTemplate(value, variables).then((replacedValue) => {
+            getCompiledTemplate(value, variables, builtInContext).then((replacedValue) => {
               jsonData[key] = replacedValue;
               resolve()
             });
@@ -177,11 +189,16 @@ const joinUrlPath = (prefix: string, path: string): string => {
   }
   return prefix + path;
 }
-export const getUrl = async (httpNode: HttpNode, temporaryVariables?: Record<string, unknown> | null) => {
+export const getUrl = async (
+  httpNode: HttpNode,
+  temporaryVariables?: Record<string, unknown> | null,
+  overrideVariables?: ApidocVariable[],
+  builtInContext?: BuiltInFunctionContext
+) => {
   if (!httpNode.item.url.path || httpNode.item.url.path.trim() === '') {
     return '';
   }
-  const variables = getMergedTemplateVariables(temporaryVariables, httpNode._id);
+  const variables = overrideVariables || getMergedTemplateVariables(temporaryVariables, httpNode._id);
   const environmentStore = useEnvironment();
   const objectVariable = await getObjectVariable(variables);
   const { url, queryParams, paths, } = httpNode.item;
@@ -190,10 +207,10 @@ export const getUrl = async (httpNode: HttpNode, temporaryVariables?: Record<str
   const replacedPathParamsString = url.path.replace(/(?<!\{)\{([^{}]+)\}(?!\})/g, (_, variableName) => {
     return objectPathParams[variableName] || ''
   }); // 替换路径参数
-  const pathString = String(await getCompiledTemplate(replacedPathParamsString, variables));
+  const pathString = String(await getCompiledTemplate(replacedPathParamsString, variables, builtInContext));
   const environmentBaseUrl = environmentStore.activeEnvironment?.baseUrl?.trim() || '';
   const prefixTemplate = environmentBaseUrl || url.prefix || '';
-  const prefixString = prefixTemplate ? String(await getCompiledTemplate(prefixTemplate, variables)) : '';
+  const prefixString = prefixTemplate ? String(await getCompiledTemplate(prefixTemplate, variables, builtInContext)) : '';
   let fullUrl = isAbsoluteHttpUrl(pathString)
     ? pathString + queryString
     : joinUrlPath(prefixString, pathString) + queryString;
@@ -208,7 +225,7 @@ export const getUrl = async (httpNode: HttpNode, temporaryVariables?: Record<str
   if (shouldAutoConvertLocalhostToIp() && fullUrl.includes('localhost')) {
     fullUrl = fullUrl.replace('localhost', '127.0.0.1')
   }
-  fullUrl = await getCompiledTemplate(fullUrl, variables);
+  fullUrl = await getCompiledTemplate(fullUrl, variables, builtInContext);
   return fullUrl;
 }
 export const getWebSocketUrl = async (websocketNode: WebSocketNode, temporaryVariables?: Record<string, unknown> | null) => {
@@ -354,9 +371,14 @@ export const getWebSocketHeaders = async (websocketNode: WebSocketNode, defaultH
   // console.log('最终WebSocket请求头', headersObject);
   return headersObject;
 };
-const getBody = async (apidoc: HttpNode, temporaryVariables?: Record<string, unknown> | null): Promise<HttpRequestOptions['body']> => {
+const getBody = async (
+  apidoc: HttpNode,
+  temporaryVariables?: Record<string, unknown> | null,
+  overrideVariables?: ApidocVariable[],
+  builtInContext?: BuiltInFunctionContext
+): Promise<HttpRequestOptions['body']> => {
   const { changeResponseInfo, changeRequestState } = useHttpNodeResponse()
-  const variables = getMergedTemplateVariables(temporaryVariables, apidoc._id);
+  const variables = overrideVariables || getMergedTemplateVariables(temporaryVariables, apidoc._id);
   const objectVariable = await getObjectVariable(variables)
   const { changeFormDataErrorInfoById } = useHttpNode()
   const { mode, urlencoded } = apidoc.item.requestBody;
@@ -381,7 +403,7 @@ const getBody = async (apidoc: HttpNode, temporaryVariables?: Record<string, unk
     })
     try {
       const jsonObject = json5.parse(replacedRawJson || 'null');
-      await Promise.all(convertStringValueAsync(jsonObject, temporaryVariables, apidoc._id));
+      await Promise.all(convertStringValueAsync(jsonObject, temporaryVariables, apidoc._id, variables, builtInContext));
       const stringBody = JSON.stringify(jsonObject).replace(/"([+-]?\d+n)"(?=\s*[,}\]])/g, (_, $2) => {
         return bigNumberMap[$2];
       })
@@ -422,7 +444,7 @@ const getBody = async (apidoc: HttpNode, temporaryVariables?: Record<string, unk
   }
   if (mode === 'raw') {
     const { data } = apidoc.item.requestBody.raw;
-    const realData = await getCompiledTemplate(data, variables);
+    const realData = await getCompiledTemplate(data, variables, builtInContext);
     return {
       type: 'raw',
       value: realData
@@ -431,7 +453,7 @@ const getBody = async (apidoc: HttpNode, temporaryVariables?: Record<string, unk
   if (mode === 'binary') {
     const { mode, varValue, binaryValue } = apidoc.item.requestBody.binary;
     if (mode === 'var') {
-      const filePath = await getCompiledTemplate(varValue, variables);
+      const filePath = await getCompiledTemplate(varValue, variables, builtInContext);
       return {
         type: 'binary',
         value: {
@@ -457,12 +479,16 @@ const getBody = async (apidoc: HttpNode, temporaryVariables?: Record<string, unk
   return undefined;
 }
 /*
-  * 1.从用户定义请求头中获取请求头
-  * 2.从公共请求头中获取请求头 
-  * 3.从cookie中读取请求头
+  * 1.默认请求头 -> 2.公共请求头 -> 3.封装联动请求头（不覆盖已有） -> 4.接口手写请求头 -> 5.封装联动请求头（强制覆盖）
  */
-const getHeaders = async (apidoc: HttpNode, temporaryVariables?: Record<string, unknown> | null) => {
-  const variables = getMergedTemplateVariables(temporaryVariables, apidoc._id);
+const getHeaders = async (
+  apidoc: HttpNode,
+  temporaryVariables?: Record<string, unknown> | null,
+  overrideVariables?: ApidocVariable[],
+  builtInContext?: BuiltInFunctionContext,
+  envelopeHeaders?: RenderedEnvelopeHttpHeader[]
+) => {
+  const variables = overrideVariables || getMergedTemplateVariables(temporaryVariables, apidoc._id);
   const commonHeaderStore = useCommonHeader();
   const { defaultHeaders } = useHttpNode();
   const projectNavStore = useProjectNav();
@@ -485,36 +511,47 @@ const getHeaders = async (apidoc: HttpNode, temporaryVariables?: Record<string, 
     if (!header.disabled && !header.select) { //当前请求头可以被取消
       setHeaderValue(headersObject, header.key, null);
     } else if (!header._disableValue && header.value) {
-      const realValue = await getCompiledTemplate(header.value, variables);
+      const realValue = await getCompiledTemplate(header.value, variables, builtInContext);
       setHeaderValue(headersObject, header.key, realValue);
     }
   }
   for (let i = 0; i < commonHeaders.length; i++) {
     const header = commonHeaders[i];
-    const realKey = await getCompiledTemplate(header.key, variables);
+    const realKey = await getCompiledTemplate(header.key, variables, builtInContext);
     if (realKey.trim() === '') {
       continue;
     }
-    const realValue = await getCompiledTemplate(header.value, variables);
+    const realValue = await getCompiledTemplate(header.value, variables, builtInContext);
     setHeaderValue(headersObject, realKey, realValue)
   }
-  // const matchedCookies = getMachtedCookies(url);
-  // if (matchedCookies.length > 0) {
-  //   const cookieHeader = matchedCookies.map(c => `${c.name}=${c.value}`).join('; ');
-  //   headersObject['cookie'] = cookieHeader;
-  // }
-  //用户填写的请求头会覆盖公共请求头
+  // 封装联动请求头（未勾选强制覆盖：位于公共头之后、接口显式头之前）
+  if (Array.isArray(envelopeHeaders)) {
+    for (const eh of envelopeHeaders) {
+      if (!eh.overrideExisting && eh.key.trim()) {
+        setHeaderValue(headersObject, eh.key, eh.value);
+      }
+    }
+  }
+  //用户填写的请求头会覆盖公共请求头与普通封装联动头
   for (let i = 0; i < headers.length; i++) {
     const header = headers[i];
     if (!header.disabled && !header.select) {
       continue
     }
-    const realKey = await getCompiledTemplate(header.key, variables);
+    const realKey = await getCompiledTemplate(header.key, variables, builtInContext);
     if (realKey.trim() === '') {
       continue;
     }
-    const realValue = await getCompiledTemplate(header.value, variables);
+    const realValue = await getCompiledTemplate(header.value, variables, builtInContext);
     setHeaderValue(headersObject, realKey, realValue)
+  }
+  // 封装联动请求头（勾选强制覆盖：覆盖接口已有同名头）
+  if (Array.isArray(envelopeHeaders)) {
+    for (const eh of envelopeHeaders) {
+      if (eh.overrideExisting && eh.key.trim()) {
+        setHeaderValue(headersObject, eh.key, eh.value);
+      }
+    }
   }
   return headersObject;
 }
@@ -685,21 +722,82 @@ export const sendRequest = async (options?: { abortSignal?: AbortSignal; overrid
   //实际发送请求
   const invokeRequest = async () => {
     if (options?.abortSignal?.aborted) { cleanup(); return; }
-    if (!isHeaderEditedByPreRequest) {
-      finalSendHeaders = await getHeaders(copiedApidoc, requestTemporaryVariables);
-    }
-    const method = getMethod(copiedApidoc);
-    const url = await getUrl(copiedApidoc, requestTemporaryVariables);
-    let body = await getBody(copiedApidoc, requestTemporaryVariables);
-    // 项目级三层报文自动加壳（发送前将业务体包入 bizBody，不污染编辑区）
+    const envStore = useEnvironment();
+    // 1. 统一构建单次请求的封装上下文快照（一次求值，HTTP Header / 报文头 / 业务体全局共享）
+    let envelopeContext: RequestEnvelopeContext;
     try {
-      const mergedVars = getMergedTemplateVariables(requestTemporaryVariables, copiedApidoc._id);
+      const baseVars = variableStore.variables.concat(envStore.buildCurrentEnvironmentApidocVariables());
+      const reqTempVars = buildTemporaryApidocVariables(variableStore.getRequestTemporaryVariables(copiedApidoc._id));
+      const preScriptTempVars = buildTemporaryApidocVariables(requestTemporaryVariables || {});
+      envelopeContext = await createRequestEnvelopeContext({
+        apidoc: copiedApidoc,
+        envelopeConfig: projectWorkbenchStore.envelopeConfig,
+        baseVariables: baseVars,
+        envVariableMap: envStore.buildCurrentEnvironmentVariableObject(),
+        temporaryVariables: reqTempVars.concat(preScriptTempVars),
+      });
+    } catch (error) {
+      cleanup();
+      const errMsg = (error as Error).message || '公共报文变量求值失败';
+      ElMessage.error(errMsg);
+      changeResponseInfo({
+        responseData: {
+          canApiKeelParseType: 'error',
+          errorData: errMsg,
+        },
+      });
+      changeRequestState('finish');
+      return;
+    }
+
+    if (!isHeaderEditedByPreRequest) {
+      finalSendHeaders = await getHeaders(
+        copiedApidoc,
+        requestTemporaryVariables,
+        envelopeContext.mergedVariables,
+        envelopeContext.builtInContext,
+        envelopeContext.envelopeHttpHeaders
+      );
+    } else if (envelopeContext.envelopeHttpHeaders.length > 0) {
+      // 前置脚本改过头时，仅补充尚未存在的封装联动头，避免覆盖前置脚本逻辑
+      for (const eh of envelopeContext.envelopeHttpHeaders) {
+        if (eh.key.trim() && getHeaderValue(finalSendHeaders, eh.key) === undefined) {
+          setHeaderValue(finalSendHeaders, eh.key, eh.value);
+        }
+      }
+    }
+
+    const method = getMethod(copiedApidoc);
+    const url = await getUrl(
+      copiedApidoc,
+      requestTemporaryVariables,
+      envelopeContext.mergedVariables,
+      envelopeContext.builtInContext
+    );
+    let body = await getBody(
+      copiedApidoc,
+      requestTemporaryVariables,
+      envelopeContext.mergedVariables,
+      envelopeContext.builtInContext
+    );
+    // 2. 应用项目级公共报文自动加壳（复用同一份 envelopeContext 快照，不污染编辑区）
+    let envelopeApplied = false;
+    let envelopeVariableSnapshots: Array<{ key: string; value: string; valueType: string; source: string }> = [];
+    try {
       const envelopeRes = await applyProjectEnvelope({
         apidoc: copiedApidoc,
         body,
         envelopeConfig: projectWorkbenchStore.envelopeConfig,
-        variables: mergedVars,
+        variables: envelopeContext.mergedVariables,
+        context: envelopeContext,
       });
+      envelopeApplied = envelopeRes.wrapped;
+      envelopeVariableSnapshots = envelopeRes.variableSnapshots.map(item => ({
+        key: item.key,
+        value: item.value,
+        valueType: item.valueType,
+        source: item.source,
+      }));
       if (envelopeRes.wrapped) {
         body = envelopeRes.body;
         if (!getHeaderValue(finalSendHeaders, 'content-type')) {
@@ -708,7 +806,7 @@ export const sendRequest = async (options?: { abortSignal?: AbortSignal; overrid
       }
     } catch (error) {
       cleanup();
-      const errMsg = (error as Error).message || '三层报文加壳失败';
+      const errMsg = (error as Error).message || '公共报文加壳失败';
       ElMessage.error(errMsg);
       changeResponseInfo({
         responseData: {
@@ -751,6 +849,51 @@ export const sendRequest = async (options?: { abortSignal?: AbortSignal; overrid
     if (!getHeaderValue(finalSendHeaders, 'user-agent') && httpNodeConfigData.userAgent) {
       setHeaderValue(finalSendHeaders, 'User-Agent', httpNodeConfigData.userAgent);
     }
+
+    // 发包前记录完整的实际请求快照（含封装后的真实 Headers / Body / 变量求值明细，确保报错也能查看）
+    const cleanSnapshotHeaders: Record<string, string> = {};
+    for (const [hKey, hVal] of Object.entries(finalSendHeaders)) {
+      if (hVal !== null && hVal !== undefined) {
+        cleanSnapshotHeaders[hKey] = String(hVal);
+      }
+    }
+    let snapshotHost = '';
+    try {
+      snapshotHost = new URL(url).host;
+    } catch {
+      snapshotHost = '';
+    }
+    const snapshotBodyStr = body && (body.type === 'json' || body.type === 'urlencoded' || body.type === 'raw')
+      ? body.value
+      : '';
+    const actualRequestSnapshot: ResponseInfo['requestData'] = {
+      url,
+      method: method.toUpperCase(),
+      headers: cleanSnapshotHeaders,
+      host: snapshotHost,
+      body: snapshotBodyStr,
+      envelopeApplied,
+      envelopeMode: envelopeContext.envelopeConfig.mode,
+      envelopeVariables: envelopeVariableSnapshots,
+    };
+    changeResponseInfo({ requestData: actualRequestSnapshot });
+    const attachEnvelopeSnapshot = (target: Partial<ResponseInfo>) => {
+      if (!target.requestData) {
+        target.requestData = { ...actualRequestSnapshot };
+        return;
+      }
+      target.requestData = {
+        ...actualRequestSnapshot,
+        ...target.requestData,
+        headers: Object.keys(target.requestData.headers || {}).length > 0
+          ? target.requestData.headers
+          : actualRequestSnapshot.headers,
+        body: target.requestData.body || actualRequestSnapshot.body,
+        envelopeApplied: actualRequestSnapshot.envelopeApplied,
+        envelopeMode: actualRequestSnapshot.envelopeMode,
+        envelopeVariables: actualRequestSnapshot.envelopeVariables,
+      };
+    };
 
     //构建请求参数
     const requestOptions: HttpRequestOptions = {
@@ -841,6 +984,7 @@ export const sendRequest = async (options?: { abortSignal?: AbortSignal; overrid
         changeRequestState('finish');
       },
       onResponse(responseInfo) {
+        attachEnvelopeSnapshot(responseInfo);
         changeResponseInfo(responseInfo);
         changeRequestState('response');
       },
@@ -882,6 +1026,7 @@ export const sendRequest = async (options?: { abortSignal?: AbortSignal; overrid
         changeResponseBody(responseInfo.body)
         responseInfo.body = null; // 不存储body防止数据量过大
         responseInfo.redirectList = cloneDeep(redirectList.value); // 记录重定向列表
+        attachEnvelopeSnapshot(responseInfo);
         changeResponseInfo(responseInfo);
         changeFileBlobUrl(rawBody as Uint8Array, responseInfo.contentType);
         updateCookiesBySetCookieHeader(setCookieStrList, url, projectId);

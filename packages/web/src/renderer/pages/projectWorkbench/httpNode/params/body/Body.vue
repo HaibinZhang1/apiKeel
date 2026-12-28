@@ -16,7 +16,7 @@
       </div>
       <div v-if="showEnvelopeBanner" class="envelope-banner">
         <el-tooltip
-          :content="t('开启后发送时自动按项目模板将当前内容封装至 {field} 字段；取消则直接发送原始内容', { field: envelopeBodyField })"
+          :content="envelopeTooltipText"
           placement="top"
         >
           <el-checkbox
@@ -24,7 +24,7 @@
             size="small"
             @update:model-value="handleEnvelopeCheckboxChange"
           >
-            {{ t('报文封装') }} ({{ envelopeBodyField }})
+            {{ envelopeToggleLabel }}
           </el-checkbox>
         </el-tooltip>
       </div>
@@ -246,6 +246,18 @@ const requestBody = computed<HttpNodeBodyParams>(() => {
   return httpNodeStore.httpNodeInfo.item.requestBody
 })
 const envelopeBodyField = computed(() => projectWorkbenchStore.envelopeConfig.bodyField || 'bizBody')
+const envelopeToggleLabel = computed(() => {
+  if (projectWorkbenchStore.envelopeConfig.mode === 'customTemplate') {
+    return `${t('报文封装')} (${t('自由模板')})`
+  }
+  return `${t('报文封装')} (${envelopeBodyField.value})`
+})
+const envelopeTooltipText = computed(() => {
+  if (projectWorkbenchStore.envelopeConfig.mode === 'customTemplate') {
+    return t('开启后发送时自动按项目自由外壳模板封装当前业务体并附加联动请求头；取消则直接发送原始内容')
+  }
+  return t('开启后发送时自动按项目模板将当前内容封装至 {field} 字段；取消则直接发送原始内容', { field: envelopeBodyField.value })
+})
 const showEnvelopeBanner = computed(() => {
   const cfg = projectWorkbenchStore.envelopeConfig
   if (!cfg.enabled) return false

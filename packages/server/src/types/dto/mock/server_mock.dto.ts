@@ -1,8 +1,51 @@
 import { Rule, RuleType, getSchema } from '@midwayjs/validate';
 
+export class MockResponseHeaderItemDto {
+  @Rule(RuleType.string().allow('').max(128))
+    key: string;
+
+  @Rule(RuleType.string().allow('').max(2048))
+    value: string;
+
+  @Rule(RuleType.boolean().default(true))
+    enabled?: boolean;
+}
+
+export class MockResponseCustomVariableDto {
+  @Rule(RuleType.string().allow('').max(64))
+    key: string;
+
+  @Rule(RuleType.string().valid('static', 'template').default('template'))
+    mode?: 'static' | 'template';
+
+  @Rule(RuleType.string().allow('').max(4000))
+    value: string;
+
+  @Rule(RuleType.string().valid('string', 'number', 'boolean', 'json', 'auto').default('string'))
+    valueType?: 'string' | 'number' | 'boolean' | 'json' | 'auto';
+
+  @Rule(RuleType.boolean().default(true))
+    enabled?: boolean;
+
+  @Rule(RuleType.string().allow('').max(200).default(''))
+    description?: string;
+}
+
 export class MockResponseEnvelopeConfigDto {
   @Rule(RuleType.boolean().default(false))
     enabled: boolean;
+
+  @Rule(RuleType.string().valid('threeLayer', 'customTemplate').default('threeLayer'))
+    mode?: 'threeLayer' | 'customTemplate';
+
+  @Rule(RuleType.string().trim().allow('').max(64).default('Asia/Shanghai'))
+    timezone?: string;
+
+  @Rule(RuleType.string().trim().allow('').max(64).default('commonHeader'))
+    commonHeaderField?: string;
+
+  @Rule(RuleType.string().trim().allow('').max(64).default('bizHeader'))
+    bizHeaderField?: string;
 
   @Rule(RuleType.string().trim().min(1).max(64).default('bizBody'))
     bodyField: string;
@@ -12,6 +55,15 @@ export class MockResponseEnvelopeConfigDto {
 
   @Rule(RuleType.string().allow('').max(20000).default('{}'))
     bizHeaderTemplate: string;
+
+  @Rule(RuleType.string().allow('').max(40000).default(''))
+    customEnvelopeTemplate?: string;
+
+  @Rule(RuleType.array().items(getSchema(MockResponseHeaderItemDto)).max(50).default([]))
+    httpHeaders?: MockResponseHeaderItemDto[];
+
+  @Rule(RuleType.array().items(getSchema(MockResponseCustomVariableDto)).max(60).default([]))
+    customVariables?: MockResponseCustomVariableDto[];
 
   @Rule(RuleType.boolean().default(true))
     autoDetectWrapped: boolean;

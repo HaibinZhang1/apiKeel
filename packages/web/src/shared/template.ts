@@ -2,6 +2,7 @@ import type { ApidocVariable } from '@src/types';
 import Mock from 'mockjs';
 import { faker } from '@faker-js/faker';
 import { execCode } from '@shared/execCode';
+import { evaluateBuiltInFunction, type BuiltInFunctionContext } from '@shared/envelopeBuiltins';
 
 // 将 ApidocVariable[] 转换为 Record<string, any>
 export const getObjectVariable = async (variables: ApidocVariable[]) => {
@@ -75,10 +76,20 @@ const evaluateMock = (mockExpr: string): any => {
 }
 
 // 表达式求值函数
-const evaluateExpression = async (expr: string, scope: Record<string, any>): Promise<any> => {
+const evaluateExpression = async (
+  expr: string,
+  scope: Record<string, any>,
+  builtInCtx?: BuiltInFunctionContext
+): Promise<any> => {
   const trimmed = expr.trim();
   if (trimmed.startsWith('@')) {
     return evaluateMock(trimmed);
+  }
+  if (trimmed.startsWith('__') && trimmed.includes('(')) {
+    const fnRes = evaluateBuiltInFunction(trimmed, builtInCtx);
+    if (fnRes.matched) {
+      return fnRes.value;
+    }
   }
   if (/^[a-zA-Z_$][\w.$]*$/.test(trimmed)) {
     return getNestedValue(trimmed, scope);
@@ -103,10 +114,15 @@ export const getCompiledTemplate = async (
   try {
     const objectVariable = await getObjectVariable(variables);
     const context = Context || {};
+    const builtInCtx: BuiltInFunctionContext = {
+      now: typeof context.now === 'number' ? context.now : undefined,
+      timezone: typeof context.timezone === 'string' ? context.timezone : undefined,
+      apiPath: typeof context.apiPath === 'string' ? context.apiPath : undefined,
+    };
     const scope = { ...objectVariable, _: context };
     const pureMatch = template.match(/^\s*\{\{\s*(.+?)\s*\}\}\s*$/);
     if (pureMatch) {
-      const result = await evaluateExpression(pureMatch[1], scope);
+      const result = await evaluateExpression(pureMatch[1], scope, builtInCtx);
       if (result === undefined) {
         return template;
       }
@@ -117,7 +133,7 @@ export const getCompiledTemplate = async (
     for (const match of matches) {
       try {
         const expr = match[1];
-        const value = await evaluateExpression(expr, scope);
+        const value = await evaluateExpression(expr, scope, builtInCtx);
         let replacement: string;
         if (value === undefined) {
           replacement = match[0];
@@ -135,7 +151,7 @@ export const getCompiledTemplate = async (
     }
     let result = template;
     for (const { match, value } of replacements) {
-      result = result.replaceAll(match, value);
+      result = result.replace(match, () => value);
     }
     return result;
   } catch (error) {

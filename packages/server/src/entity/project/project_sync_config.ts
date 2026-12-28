@@ -12,9 +12,61 @@ export class SyncHeaderItem {
   public enabled: boolean;
 }
 
+export class EnvelopeHttpHeaderItem {
+  @prop({ default: '' })
+  public key: string;
+
+  @prop({ default: '' })
+  public value: string;
+
+  @prop({ default: true })
+  public enabled: boolean;
+
+  @prop({ default: false })
+  public overrideExisting?: boolean;
+}
+
+export type EnvelopeVariableMode = 'static' | 'template' | 'script';
+export type EnvelopeVariableValueType = 'string' | 'number' | 'boolean' | 'json' | 'auto';
+
+export class EnvelopeCustomVariable {
+  @prop({ default: '' })
+  public key: string;
+
+  @prop({ enum: ['static', 'template', 'script'], default: 'template' })
+  public mode: EnvelopeVariableMode;
+
+  @prop({ default: '' })
+  public value: string;
+
+  @prop({ enum: ['string', 'number', 'boolean', 'json', 'auto'], default: 'string' })
+  public valueType: EnvelopeVariableValueType;
+
+  @prop({ default: false })
+  public allowEnvOverride?: boolean;
+
+  @prop({ default: true })
+  public enabled: boolean;
+
+  @prop({ default: '' })
+  public description?: string;
+}
+
 export class EnvelopeConfig {
   @prop({ default: false })
   public enabled: boolean;
+
+  @prop({ enum: ['threeLayer', 'customTemplate'], default: 'threeLayer' })
+  public mode?: 'threeLayer' | 'customTemplate';
+
+  @prop({ default: 'Asia/Shanghai' })
+  public timezone?: string;
+
+  @prop({ default: 'commonHeader' })
+  public commonHeaderField?: string;
+
+  @prop({ default: 'bizHeader' })
+  public bizHeaderField?: string;
 
   @prop({ default: 'bizBody' })
   public bodyField: string;
@@ -24,6 +76,15 @@ export class EnvelopeConfig {
 
   @prop({ default: '{}' })
   public bizHeaderTemplate: string;
+
+  @prop({ default: '' })
+  public customEnvelopeTemplate?: string;
+
+  @prop({ type: () => [EnvelopeHttpHeaderItem], _id: false, default: [] })
+  public httpHeaders?: EnvelopeHttpHeaderItem[];
+
+  @prop({ type: () => [EnvelopeCustomVariable], _id: false, default: [] })
+  public customVariables?: EnvelopeCustomVariable[];
 
   @prop({ type: () => [String], default: ['POST'] })
   public onlyMethods: string[];
@@ -43,9 +104,54 @@ export class SyncAlertConfig {
   public failureThreshold: number;
 }
 
+export class MockResponseHeaderItem {
+  @prop({ default: '' })
+  public key: string;
+
+  @prop({ default: '' })
+  public value: string;
+
+  @prop({ default: true })
+  public enabled: boolean;
+}
+
+export type MockCustomVariableMode = 'static' | 'template';
+
+export class MockResponseCustomVariable {
+  @prop({ default: '' })
+  public key: string;
+
+  @prop({ enum: ['static', 'template'], default: 'template' })
+  public mode: MockCustomVariableMode;
+
+  @prop({ default: '' })
+  public value: string;
+
+  @prop({ enum: ['string', 'number', 'boolean', 'json', 'auto'], default: 'string' })
+  public valueType: EnvelopeVariableValueType;
+
+  @prop({ default: true })
+  public enabled: boolean;
+
+  @prop({ default: '' })
+  public description?: string;
+}
+
 export class MockResponseEnvelopeConfig {
   @prop({ default: false })
   public enabled: boolean;
+
+  @prop({ enum: ['threeLayer', 'customTemplate'], default: 'threeLayer' })
+  public mode?: 'threeLayer' | 'customTemplate';
+
+  @prop({ default: 'Asia/Shanghai' })
+  public timezone?: string;
+
+  @prop({ default: 'commonHeader' })
+  public commonHeaderField?: string;
+
+  @prop({ default: 'bizHeader' })
+  public bizHeaderField?: string;
 
   @prop({ default: 'bizBody' })
   public bodyField: string;
@@ -55,6 +161,15 @@ export class MockResponseEnvelopeConfig {
 
   @prop({ default: '{}' })
   public bizHeaderTemplate: string;
+
+  @prop({ default: '' })
+  public customEnvelopeTemplate?: string;
+
+  @prop({ type: () => [MockResponseHeaderItem], _id: false, default: [] })
+  public httpHeaders?: MockResponseHeaderItem[];
+
+  @prop({ type: () => [MockResponseCustomVariable], _id: false, default: [] })
+  public customVariables?: MockResponseCustomVariable[];
 
   @prop({ default: true })
   public autoDetectWrapped: boolean;

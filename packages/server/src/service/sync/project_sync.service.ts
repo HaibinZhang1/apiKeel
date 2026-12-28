@@ -55,11 +55,110 @@ const clampDocName = (name: string): string => {
 
 export const DEFAULT_ENVELOPE_CONFIG: EnvelopeConfig = {
   enabled: false,
+  mode: 'threeLayer',
+  timezone: 'Asia/Shanghai',
+  commonHeaderField: 'commonHeader',
+  bizHeaderField: 'bizHeader',
   bodyField: 'bizBody',
   commonHeaderTemplate: '{}',
   bizHeaderTemplate: '{}',
+  customEnvelopeTemplate: '',
+  httpHeaders: [],
+  customVariables: [],
   onlyMethods: ['POST'],
   autoDetectWrapped: true,
+};
+
+const VALID_CUSTOM_VAR_KEY_REGEX = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
+const BIZ_BODY_TOKEN_REGEX = /\{\{\s*(\$bizBody|__bizBody)\s*\}\}/;
+
+const validateTimezone = (tz: string): void => {
+  const trimmed = (tz || '').trim();
+  if (!trimmed) return;
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: trimmed }).format(new Date());
+  } catch {
+    throwError(1001, `无效的时区标识: ${trimmed}`);
+  }
+};
+
+type EnvelopeConfigInput = Partial<Omit<EnvelopeConfig, 'httpHeaders' | 'customVariables'>> & {
+  httpHeaders?: Array<Partial<NonNullable<EnvelopeConfig['httpHeaders']>[number]>>;
+  customVariables?: Array<Partial<NonNullable<EnvelopeConfig['customVariables']>[number]>>;
+};
+
+const normalizeEnvelopeConfig = (raw?: EnvelopeConfigInput | null): EnvelopeConfig => {
+  const mode = raw?.mode === 'customTemplate' ? 'customTemplate' : 'threeLayer';
+  const timezone = (raw?.timezone || 'Asia/Shanghai').trim() || 'Asia/Shanghai';
+  const commonHeaderField = typeof raw?.commonHeaderField === 'string'
+    ? raw.commonHeaderField.trim()
+    : DEFAULT_ENVELOPE_CONFIG.commonHeaderField!;
+  const bizHeaderField = typeof raw?.bizHeaderField === 'string'
+    ? raw.bizHeaderField.trim()
+    : DEFAULT_ENVELOPE_CONFIG.bizHeaderField!;
+  const bodyField = (raw?.bodyField || 'bizBody').trim() || 'bizBody';
+  const httpHeaders = Array.isArray(raw?.httpHeaders)
+    ? raw.httpHeaders
+      .map(item => ({
+        key: (item?.key || '').trim(),
+        value: item?.value ?? '',
+        enabled: item?.enabled !== false,
+        overrideExisting: Boolean(item?.overrideExisting),
+      }))
+      .filter(item => item.key.length > 0)
+    : [];
+  const customVariables = Array.isArray(raw?.customVariables)
+    ? raw.customVariables
+      .map(item => ({
+        key: (item?.key || '').trim(),
+        mode: (item?.mode === 'static' || item?.mode === 'script' ? item.mode : 'template') as 'static' | 'template' | 'script',
+        value: item?.value ?? '',
+        valueType: (item?.valueType === 'number' || item?.valueType === 'boolean' || item?.valueType === 'json' || item?.valueType === 'auto'
+          ? item.valueType
+          : 'string') as 'string' | 'number' | 'boolean' | 'json' | 'auto',
+        allowEnvOverride: Boolean(item?.allowEnvOverride),
+        enabled: item?.enabled !== false,
+        description: (item?.description || '').trim(),
+      }))
+      .filter(item => item.key.length > 0)
+    : [];
+
+  return {
+    enabled: Boolean(raw?.enabled),
+    mode,
+    timezone,
+    commonHeaderField,
+    bizHeaderField,
+    bodyField,
+    commonHeaderTemplate: raw?.commonHeaderTemplate ?? '{}',
+    bizHeaderTemplate: raw?.bizHeaderTemplate ?? '{}',
+    customEnvelopeTemplate: raw?.customEnvelopeTemplate ?? '',
+    httpHeaders,
+    customVariables,
+    onlyMethods: Array.isArray(raw?.onlyMethods) && raw.onlyMethods.length > 0
+      ? Array.from(new Set(raw.onlyMethods.map(m => String(m).trim().toUpperCase()).filter(Boolean)))
+      : ['POST'],
+    autoDetectWrapped: raw?.autoDetectWrapped !== false,
+  };
+};
+
+const validateCustomVariables = (variables: EnvelopeConfig['customVariables']): void => {
+  if (!Array.isArray(variables)) return;
+  const seen = new Set<string>();
+  for (const item of variables) {
+    const key = (item.key || '').trim();
+    if (!key) continue;
+    if (key.startsWith('__') || key.startsWith('$')) {
+      throwError(1001, `自定义变量名 "${key}" 不能以 __ 或 $ 开头（保留给内置占位符）`);
+    }
+    if (!VALID_CUSTOM_VAR_KEY_REGEX.test(key)) {
+      throwError(1001, `自定义变量名 "${key}" 不合法，仅支持字母、数字和下划线且不能以数字开头`);
+    }
+    if (seen.has(key)) {
+      throwError(1001, `自定义变量名 "${key}" 重复，请保持唯一`);
+    }
+    seen.add(key);
+  }
 };
 
 // 严格校验标准 5 位 Cron 且相邻触发间隔 ≥ 5 分钟
@@ -160,10 +259,7 @@ export class ProjectSyncService {
       };
     }
     return {
-      envelopeConfig: {
-        ...DEFAULT_ENVELOPE_CONFIG,
-        ...(cfg.envelopeConfig || {}),
-      },
+      envelopeConfig: normalizeEnvelopeConfig(cfg.envelopeConfig),
       syncStatus: {
         enabled: Boolean(cfg.enabled),
         lastSyncStatus: cfg.lastSyncStatus || 'idle',
@@ -231,10 +327,7 @@ export class ProjectSyncService {
       nextRunAt,
       canEditConfig,
       canTriggerSync,
-      envelopeConfig: {
-        ...DEFAULT_ENVELOPE_CONFIG,
-        ...(cfg?.envelopeConfig || {}),
-      },
+      envelopeConfig: normalizeEnvelopeConfig(cfg?.envelopeConfig),
     };
   }
 
@@ -279,19 +372,29 @@ export class ProjectSyncService {
       throwError(1001, cronCheck.error || 'Cron 表达式不合法');
     }
 
-    const normalizedEnvelope: EnvelopeConfig = {
-      enabled: Boolean(envelopeConfig?.enabled),
-      bodyField: (envelopeConfig?.bodyField || 'bizBody').trim() || 'bizBody',
-      commonHeaderTemplate: envelopeConfig?.commonHeaderTemplate ?? '{}',
-      bizHeaderTemplate: envelopeConfig?.bizHeaderTemplate ?? '{}',
-      onlyMethods: Array.isArray(envelopeConfig?.onlyMethods) && envelopeConfig.onlyMethods.length > 0
-        ? Array.from(new Set(envelopeConfig.onlyMethods.map(m => m.trim().toUpperCase()).filter(Boolean)))
-        : ['POST'],
-      autoDetectWrapped: envelopeConfig?.autoDetectWrapped !== false,
-    };
+    const normalizedEnvelope = normalizeEnvelopeConfig(envelopeConfig);
 
-    validateEnvelopeTemplate(normalizedEnvelope.commonHeaderTemplate, 'commonHeader 模板');
-    validateEnvelopeTemplate(normalizedEnvelope.bizHeaderTemplate, 'bizHeader 模板');
+    validateTimezone(normalizedEnvelope.timezone || 'Asia/Shanghai');
+    validateCustomVariables(normalizedEnvelope.customVariables);
+    if (normalizedEnvelope.mode === 'customTemplate') {
+      const tpl = (normalizedEnvelope.customEnvelopeTemplate || '').trim();
+      if (normalizedEnvelope.enabled && !tpl) {
+        throwError(1001, '自由外壳模板模式下，外壳模板不能为空');
+      }
+      if (tpl) {
+        validateEnvelopeTemplate(tpl, '自由外壳模板');
+        if (!BIZ_BODY_TOKEN_REGEX.test(tpl)) {
+          throwError(1001, '自由外壳模板必须包含 {{$bizBody}} 或 {{__bizBody}} 业务体挂载占位符');
+        }
+      }
+    } else {
+      if (normalizedEnvelope.commonHeaderField) {
+        validateEnvelopeTemplate(normalizedEnvelope.commonHeaderTemplate, `${normalizedEnvelope.commonHeaderField} 模板`);
+      }
+      if (normalizedEnvelope.bizHeaderField) {
+        validateEnvelopeTemplate(normalizedEnvelope.bizHeaderTemplate, `${normalizedEnvelope.bizHeaderField} 模板`);
+      }
+    }
 
     const cleanedHeaders = (headers || [])
       .map(h => ({
@@ -954,7 +1057,9 @@ export class ProjectSyncService {
         const opChanged = prevMeta.lastOperationHash !== op.operationHash;
         const hostChanged = (existingDoc.item?.url?.host || '') !== effectiveBaseUrl;
         const folderChanged = existingDoc.pid !== targetTagFolderId;
+        const rawSummaryMissing = Boolean(op.rawSummary) && !prevMeta.rawSummary;
         const fieldsMissing =
+          rawSummaryMissing ||
           (op.bodyMode === 'json' && op.requestFields.length > 0 && (!Array.isArray(prevMeta.requestFields) || prevMeta.requestFields.length === 0)) ||
           (op.responseFields.some(r => r.fields.length > 0) && (!Array.isArray(prevMeta.responseFields) || prevMeta.responseFields.length === 0));
 
@@ -1010,6 +1115,7 @@ export class ProjectSyncService {
                 deprecated: op.deprecated,
                 requestBodyRequired: op.requestBodyRequired,
                 lastOperationHash: op.operationHash,
+                rawSummary: op.rawSummary,
                 lastSyncedSummary: op.summary,
                 lastSyncedDescription: op.description,
                 lastSyncedFolderId: targetTagFolderId,
@@ -1617,6 +1723,7 @@ export class ProjectSyncService {
         deprecated: op.deprecated,
         requestBodyRequired: op.requestBodyRequired,
         lastOperationHash: op.operationHash,
+        rawSummary: op.rawSummary,
         lastSyncedSummary: op.summary,
         lastSyncedDescription: op.description,
         lastSyncedFolderId: pid,

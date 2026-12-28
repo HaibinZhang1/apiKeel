@@ -89,63 +89,277 @@
             </el-form-item>
 
             <el-divider />
-            <div class="section-heading">{{ t('响应报文封装（三层结构）') }}</div>
+            <div class="section-heading">{{ t('响应报文封装（多系统适配）') }}</div>
 
             <el-form-item :label="t('自动封装业务响应体')">
               <el-switch v-model="form.responseEnvelope.enabled" />
-              <span class="field-hint">{{ t('开启后，Mock 返回 JSON 时自动将业务体包入 commonHeader / bizHeader / bizBody') }}</span>
+              <span class="field-hint">{{ t('开启后，Mock 返回 JSON 时自动按外框模板封装并附加联动响应头') }}</span>
             </el-form-item>
 
             <template v-if="form.responseEnvelope.enabled">
-              <el-form-item :label="t('业务体字段名')">
-                <el-input v-model="form.responseEnvelope.bodyField" style="max-width: 240px" placeholder="bizBody" />
+              <el-form-item v-if="permissions.canEditConfig" :label="t('常用规范预设')">
+                <div class="preset-row">
+                  <el-button
+                    v-for="preset in MOCK_ENVELOPE_PRESETS"
+                    :key="preset.id"
+                    size="small"
+                    plain
+                    @click="handleApplyMockPreset(preset.id)"
+                  >
+                    {{ t(preset.labelKey) }}
+                  </el-button>
+                </div>
+              </el-form-item>
+
+              <el-form-item :label="t('外框结构模式')">
+                <el-radio-group v-model="form.responseEnvelope.mode">
+                  <el-radio-button value="threeLayer">{{ t('经典多层（可改字段名 / 留空省略）') }}</el-radio-button>
+                  <el-radio-button value="customTemplate">{{ t('自由外壳模板（任意嵌套结构）') }}</el-radio-button>
+                </el-radio-group>
+              </el-form-item>
+
+              <el-form-item :label="t('默认时区')">
+                <el-select
+                  v-model="form.responseEnvelope.timezone"
+                  filterable
+                  allow-create
+                  default-first-option
+                  style="width: 240px"
+                  placeholder="Asia/Shanghai"
+                >
+                  <el-option v-for="tz in MOCK_TIMEZONE_OPTIONS" :key="tz" :label="tz" :value="tz" />
+                </el-select>
               </el-form-item>
 
               <el-form-item :label="t('防重复封装')">
                 <el-checkbox v-model="form.responseEnvelope.autoDetectWrapped">
-                  {{ t('若响应体已包含 commonHeader 与业务体字段（如真实联调保存的响应示例），自动跳过二次封装') }}
+                  {{ t('若响应体已包含外框与业务体字段（如真实联调保存的响应示例），自动跳过二次封装') }}
                 </el-checkbox>
               </el-form-item>
 
-              <el-form-item :label="t('公共头模板 (commonHeader)')">
-                <div class="template-editor-wrap">
-                  <el-input
-                    v-model="form.responseEnvelope.commonHeaderTemplate"
-                    type="textarea"
-                    :rows="6"
-                    spellcheck="false"
-                    class="mono-textarea"
-                  />
+              <el-form-item :label="t('内置占位符与函数')">
+                <div class="placeholder-hint-box">
+                  <div class="placeholder-group">
+                    <span class="group-label">{{ t('入参回显') }}：</span>
+                    <button
+                      v-for="item in MOCK_ECHO_TOKENS"
+                      :key="item.token"
+                      type="button"
+                      class="token-chip"
+                      @click="handleCopyPlaceholder(item.token)"
+                    >
+                      <code>{{ item.token }}</code>
+                      <span>{{ t(item.desc) }}</span>
+                    </button>
+                  </div>
+                  <div class="placeholder-group">
+                    <span class="group-label">{{ t('时间与随机') }}：</span>
+                    <button
+                      v-for="item in MOCK_DYNAMIC_TOKENS"
+                      :key="item.token"
+                      type="button"
+                      class="token-chip"
+                      @click="handleCopyPlaceholder(item.token)"
+                    >
+                      <code>{{ item.token }}</code>
+                      <span>{{ t(item.desc) }}</span>
+                    </button>
+                  </div>
                 </div>
               </el-form-item>
 
-              <el-form-item :label="t('业务头模板 (bizHeader)')">
-                <div class="template-editor-wrap">
-                  <el-input
-                    v-model="form.responseEnvelope.bizHeaderTemplate"
-                    type="textarea"
-                    :rows="4"
-                    spellcheck="false"
-                    class="mono-textarea"
-                  />
-                </div>
-                <div class="field-hint">
-                  {{ t('支持内置变量：') }}
-                  <code>&#123;&#123;$isoTime&#125;&#125;</code>、
-                  <code>&#123;&#123;$timestamp&#125;&#125;</code>、
-                  <code>&#123;&#123;$date&#125;&#125;</code>、
-                  <code>&#123;&#123;$datetime&#125;&#125;</code>、
-                  <code>&#123;&#123;$uuid&#125;&#125;</code>、
-                  <code>&#123;&#123;$randomInt&#125;&#125;</code>、
-                  <code>&#123;&#123;$reqSeqNo&#125;&#125;</code>（回显入参流水号）、
-                  <code>&#123;&#123;$sceneCode&#125;&#125;</code>（回显场景码）；
-                  {{ t('支持动态回填任意入参：') }}
-                  <code>&#123;&#123;$body.bizBody.xxx&#125;&#125;</code>、
-                  <code>&#123;&#123;$query.xxx&#125;&#125;</code>、
-                  <code>&#123;&#123;$header.xxx&#125;&#125;</code>、
-                  <code>&#123;&#123;$path.xxx&#125;&#125;</code>（{{ t('支持写默认值，如') }} <code>&#123;&#123;$body.bizBody.name | 匿名&#125;&#125;</code>）
+              <el-form-item :label="t('自定义响应变量')">
+                <div class="sub-table-wrap">
+                  <div class="sub-table-hint">
+                    {{ t('按顺序单次求值，服务端仅支持安全的「固定值」与「模板组合」模式（不执行任意脚本），可在响应头与外框模板间共享。') }}
+                  </div>
+                  <el-table
+                    :data="form.responseEnvelope.customVariables"
+                    border
+                    size="small"
+                    :empty-text="t('暂未配置自定义响应变量')"
+                  >
+                    <el-table-column :label="t('启用')" width="56" align="center">
+                      <template #default="{ row }">
+                        <el-switch v-model="row.enabled" size="small" />
+                      </template>
+                    </el-table-column>
+                    <el-table-column :label="t('排序')" width="70" align="center">
+                      <template #default="{ $index }">
+                        <el-button link size="small" :disabled="$index === 0" @click="moveMockVariable($index, -1)">↑</el-button>
+                        <el-button
+                          link
+                          size="small"
+                          :disabled="$index === form.responseEnvelope.customVariables.length - 1"
+                          @click="moveMockVariable($index, 1)"
+                        >↓</el-button>
+                      </template>
+                    </el-table-column>
+                    <el-table-column :label="t('变量名')" width="135">
+                      <template #default="{ row }">
+                        <el-input v-model="row.key" size="small" placeholder="traceId" />
+                      </template>
+                    </el-table-column>
+                    <el-table-column :label="t('模式')" width="105">
+                      <template #default="{ row }">
+                        <el-select v-model="row.mode" size="small">
+                          <el-option value="template" :label="t('模板组合')" />
+                          <el-option value="static" :label="t('固定值')" />
+                        </el-select>
+                      </template>
+                    </el-table-column>
+                    <el-table-column :label="t('模板 / 值')" min-width="210">
+                      <template #default="{ row }">
+                        <el-input v-model="row.value" size="small" placeholder="{{$body.commonHeader.traceId | __hex(32)}}" />
+                      </template>
+                    </el-table-column>
+                    <el-table-column :label="t('类型')" width="96">
+                      <template #default="{ row }">
+                        <el-select v-model="row.valueType" size="small">
+                          <el-option value="string" label="string" />
+                          <el-option value="number" label="number" />
+                          <el-option value="boolean" label="boolean" />
+                          <el-option value="json" label="json" />
+                          <el-option value="auto" label="auto" />
+                        </el-select>
+                      </template>
+                    </el-table-column>
+                    <el-table-column :label="t('操作')" width="62" align="center">
+                      <template #default="{ $index }">
+                        <el-button link type="danger" size="small" @click="removeMockVariable($index)">
+                          {{ t('删除') }}
+                        </el-button>
+                      </template>
+                    </el-table-column>
+                  </el-table>
+                  <el-button v-if="permissions.canEditConfig" size="small" class="mt-2" @click="addMockVariable">
+                    + {{ t('添加自定义变量') }}
+                  </el-button>
                 </div>
               </el-form-item>
+
+              <el-form-item :label="t('联动响应 HTTP 头')">
+                <div class="sub-table-wrap">
+                  <div class="sub-table-hint">
+                    {{ t('响应封装生效时自动写入这些响应头（若 Mock 节点已显式配置同名头，则以节点配置优先）。') }}
+                  </div>
+                  <el-table
+                    :data="form.responseEnvelope.httpHeaders"
+                    border
+                    size="small"
+                    :empty-text="t('暂未配置联动响应头')"
+                  >
+                    <el-table-column :label="t('启用')" width="56" align="center">
+                      <template #default="{ row }">
+                        <el-switch v-model="row.enabled" size="small" />
+                      </template>
+                    </el-table-column>
+                    <el-table-column label="Header Key" width="190">
+                      <template #default="{ row }">
+                        <el-input v-model="row.key" size="small" placeholder="X-trace-id" />
+                      </template>
+                    </el-table-column>
+                    <el-table-column label="Header Value" min-width="220">
+                      <template #default="{ row }">
+                        <el-input v-model="row.value" size="small" placeholder="{{traceId}}" />
+                      </template>
+                    </el-table-column>
+                    <el-table-column :label="t('操作')" width="68" align="center">
+                      <template #default="{ $index }">
+                        <el-button link type="danger" size="small" @click="removeMockHeader($index)">
+                          {{ t('删除') }}
+                        </el-button>
+                      </template>
+                    </el-table-column>
+                  </el-table>
+                  <el-button v-if="permissions.canEditConfig" size="small" class="mt-2" @click="addMockHeader">
+                    + {{ t('添加联动响应头') }}
+                  </el-button>
+                </div>
+              </el-form-item>
+
+              <template v-if="form.responseEnvelope.mode !== 'customTemplate'">
+                <el-form-item :label="t('外层字段名')">
+                  <div class="field-names-grid">
+                    <div class="field-name-item">
+                      <span class="field-name-label">{{ t('公共头字段名') }}</span>
+                      <el-input
+                        v-model="form.responseEnvelope.commonHeaderField"
+                        size="small"
+                        :placeholder="t('留空则不输出该节点')"
+                        clearable
+                      />
+                    </div>
+                    <div class="field-name-item">
+                      <span class="field-name-label">{{ t('业务头字段名') }}</span>
+                      <el-input
+                        v-model="form.responseEnvelope.bizHeaderField"
+                        size="small"
+                        :placeholder="t('留空则不输出该节点')"
+                        clearable
+                      />
+                    </div>
+                    <div class="field-name-item">
+                      <span class="field-name-label">{{ t('业务体字段名') }} *</span>
+                      <el-input
+                        v-model="form.responseEnvelope.bodyField"
+                        size="small"
+                        placeholder="bizBody"
+                      />
+                    </div>
+                  </div>
+                </el-form-item>
+
+                <el-form-item
+                  v-if="form.responseEnvelope.commonHeaderField.trim()"
+                  :label="`${t('公共头模板')} (${form.responseEnvelope.commonHeaderField.trim()})`"
+                >
+                  <div class="template-editor-wrap">
+                    <el-input
+                      v-model="form.responseEnvelope.commonHeaderTemplate"
+                      type="textarea"
+                      :rows="6"
+                      spellcheck="false"
+                      class="mono-textarea"
+                    />
+                  </div>
+                </el-form-item>
+
+                <el-form-item
+                  v-if="form.responseEnvelope.bizHeaderField.trim()"
+                  :label="`${t('业务头模板')} (${form.responseEnvelope.bizHeaderField.trim()})`"
+                >
+                  <div class="template-editor-wrap">
+                    <el-input
+                      v-model="form.responseEnvelope.bizHeaderTemplate"
+                      type="textarea"
+                      :rows="5"
+                      spellcheck="false"
+                      class="mono-textarea"
+                    />
+                  </div>
+                </el-form-item>
+              </template>
+
+              <template v-else>
+                <el-form-item :label="t('自由响应外壳模板')">
+                  <div class="sub-table-wrap">
+                    <div class="sub-table-hint">
+                      {{ t('编写完整 JSON5 响应外框，并在业务体位置写') }}
+                      <code v-pre>"{{$bizBody}}"</code>{{ t('（或') }}<code v-pre>"{{__bizBody}}"</code>{{ t('）。') }}
+                    </div>
+                    <div class="template-editor-wrap">
+                      <el-input
+                        v-model="form.responseEnvelope.customEnvelopeTemplate"
+                        type="textarea"
+                        :rows="10"
+                        spellcheck="false"
+                        class="mono-textarea"
+                      />
+                    </div>
+                  </div>
+                </el-form-item>
+              </template>
             </template>
 
             <el-form-item v-if="permissions.canEditConfig" class="mt-4">
@@ -306,7 +520,13 @@ import { copyTextToClipboard } from '@/helper';
 import { appSettingsCache } from '@/cache/settings/appSettingsCache';
 import { useProjectWorkbench } from '@/store/projectWorkbench/projectWorkbenchStore';
 import MockGuidePanel from './MockGuidePanel.vue';
-import type { CommonResponse, ProjectMockConfigData, ServerMockLogItem } from '@src/types';
+import type {
+  CommonResponse,
+  MockResponseCustomVariable,
+  MockResponseHeaderItem,
+  ProjectMockConfigData,
+  ServerMockLogItem,
+} from '@src/types';
 
 const { t } = useI18n();
 const route = useRoute();
@@ -324,6 +544,153 @@ const permissions = reactive({
   canClearLogs: false,
 });
 
+const MOCK_TIMEZONE_OPTIONS = [
+  'Asia/Shanghai',
+  'UTC',
+  'Asia/Tokyo',
+  'Asia/Singapore',
+];
+
+const MOCK_ECHO_TOKENS = [
+  { token: '{{$body.commonHeader.traceId | __hex(32)}}', desc: '回显入参(带默认值)' },
+  { token: '{{$header.x-trace-id}}', desc: '回显请求头' },
+  { token: '{{$query.xxx}}', desc: '回显Query' },
+  { token: '{{$path.id}}', desc: '回显Path' },
+  { token: '{{$sceneCode}}', desc: '回显场景码' },
+  { token: '{{$reqSeqNo}}', desc: '回显流水号' },
+  { token: '{{__pathLastSegment}}', desc: '路径末段' },
+];
+
+const MOCK_DYNAMIC_TOKENS = [
+  { token: '{{__timestampSec}}', desc: '10位秒级时间戳' },
+  { token: '{{__date}}', desc: 'YYYY-MM-DD' },
+  { token: '{{__datetime}}', desc: 'YYYY-MM-DD HH:mm:ss' },
+  { token: '{{__dateShort}}', desc: 'yyMMdd' },
+  { token: '{{__formatDate("YYYYMMDDHHmmss")}}', desc: '自定义日期格式' },
+  { token: '{{__hex(32)}}', desc: '32位Hex' },
+  { token: '{{__hex(16)}}', desc: '16位Hex' },
+  { token: '{{__randNum(10)}}', desc: '10位随机数字' },
+  { token: '{{__uuid32}}', desc: '32位无横杠UUID' },
+];
+
+const MOCK_ENVELOPE_PRESETS = [
+  {
+    id: 'acmp_response',
+    labelKey: 'ACMP 三层响应 + 响应头规范',
+    apply: () => {
+      form.responseEnvelope.mode = 'threeLayer';
+      form.responseEnvelope.timezone = 'Asia/Shanghai';
+      form.responseEnvelope.commonHeaderField = 'commonHeader';
+      form.responseEnvelope.bizHeaderField = 'bizHeader';
+      form.responseEnvelope.bodyField = 'bizBody';
+      form.responseEnvelope.customVariables = [
+        { key: 'traceId', mode: 'template', value: '{{$body.commonHeader.traceId | __hex(32)}}', valueType: 'string', enabled: true, description: '回显或生成链路号' },
+        { key: 'spanId', mode: 'template', value: '{{__hex(16)}}', valueType: 'string', enabled: true, description: '响应 Span 编号' },
+        { key: 'respTimestamp', mode: 'template', value: '{{__timestampSec}}', valueType: 'string', enabled: true, description: '秒级响应时间戳' },
+        { key: 'requestSn', mode: 'template', value: '{{__dateShort}}{{__randNum(10)}}', valueType: 'string', enabled: true, description: '响应请求流水' },
+        { key: 'platSeqNo', mode: 'template', value: 'BASE{{__dateShort}}{{__randNum(10)}}', valueType: 'string', enabled: true, description: '平台流水号' },
+      ];
+      form.responseEnvelope.httpHeaders = [
+        { key: 'X-trace-id', value: '{{traceId}}', enabled: true },
+        { key: 'x-code', value: '0000000', enabled: true },
+        { key: 'x-timestamp', value: '{{respTimestamp}}', enabled: true },
+      ];
+      form.responseEnvelope.commonHeaderTemplate = JSON.stringify(
+        {
+          acmpId: 'BASE',
+          callerApp: '{{$body.commonHeader.callerApp | ADIB}}',
+          deviceId: '{{$body.commonHeader.deviceId | __hex(32)}}',
+          globalSeq: '{{$body.commonHeader.globalSeq | }}',
+          locale: 'zh-CN',
+          parentSpanId: '{{$body.commonHeader.spanId | }}',
+          procStatus: '',
+          procStatusMessage: '',
+          requestSn: '{{requestSn}}',
+          requestUrl: '{{__apiPath}}',
+          respTimestamp: '{{respTimestamp}}',
+          sceneCode: '{{$sceneCode}}',
+          senderId: '{{$body.commonHeader.senderId | XXXXXXXX}}',
+          spanId: '{{spanId}}',
+          traceId: '{{traceId}}',
+        },
+        null,
+        2
+      );
+      form.responseEnvelope.bizHeaderTemplate = JSON.stringify(
+        {
+          platSeqNo: '{{platSeqNo}}',
+          respInfoArray: [
+            {
+              respCode: '0000000',
+              respMsg: '交易成功',
+            },
+          ],
+          txStatus: 'S',
+          respParamsMap: {},
+        },
+        null,
+        2
+      );
+    },
+  },
+  {
+    id: 'simple_response',
+    labelKey: '经典标准三层响应',
+    apply: () => {
+      form.responseEnvelope.mode = 'threeLayer';
+      form.responseEnvelope.timezone = 'Asia/Shanghai';
+      form.responseEnvelope.commonHeaderField = 'commonHeader';
+      form.responseEnvelope.bizHeaderField = 'bizHeader';
+      form.responseEnvelope.bodyField = 'bizBody';
+      form.responseEnvelope.customVariables = [];
+      form.responseEnvelope.httpHeaders = [];
+      form.responseEnvelope.commonHeaderTemplate = JSON.stringify(
+        {
+          retCode: '000000',
+          retMsg: '交易成功',
+          respTime: '{{__datetime}}',
+          reqSeqNo: '{{$reqSeqNo}}',
+        },
+        null,
+        2
+      );
+      form.responseEnvelope.bizHeaderTemplate = JSON.stringify(
+        {
+          sceneCode: '{{$sceneCode}}',
+          mock: true,
+        },
+        null,
+        2
+      );
+    },
+  },
+  {
+    id: 'custom_response',
+    labelKey: '自由响应外壳模板示例',
+    apply: () => {
+      form.responseEnvelope.mode = 'customTemplate';
+      form.responseEnvelope.timezone = 'Asia/Shanghai';
+      form.responseEnvelope.customVariables = [
+        { key: 'traceId', mode: 'template', value: '{{$header.x-trace-id | __hex(32)}}', valueType: 'string', enabled: true, description: '链路号' },
+      ];
+      form.responseEnvelope.httpHeaders = [
+        { key: 'X-trace-id', value: '{{traceId}}', enabled: true },
+      ];
+      form.responseEnvelope.customEnvelopeTemplate = JSON.stringify(
+        {
+          code: '000000',
+          message: 'SUCCESS',
+          traceId: '{{traceId}}',
+          timestamp: '{{__timestampSec}}',
+          data: '{{$bizBody}}',
+        },
+        null,
+        2
+      );
+    },
+  },
+];
+
 const form = reactive({
   enabled: false,
   token: '',
@@ -331,6 +698,10 @@ const form = reactive({
   fallbackToDocSchema: true,
   responseEnvelope: {
     enabled: false,
+    mode: 'threeLayer' as 'threeLayer' | 'customTemplate',
+    timezone: 'Asia/Shanghai',
+    commonHeaderField: 'commonHeader',
+    bizHeaderField: 'bizHeader',
     bodyField: 'bizBody',
     commonHeaderTemplate: JSON.stringify(
       {
@@ -350,6 +721,9 @@ const form = reactive({
       null,
       2
     ),
+    customEnvelopeTemplate: '',
+    httpHeaders: [] as MockResponseHeaderItem[],
+    customVariables: [] as MockResponseCustomVariable[],
     autoDetectWrapped: true,
   },
 });
@@ -415,6 +789,55 @@ const handleGenerateToken = () => {
   form.token = token;
 };
 
+const handleCopyPlaceholder = async (token: string) => {
+  const ok = await copyTextToClipboard(token);
+  if (ok) {
+    ElMessage.success(t('已复制 {token}', { token }));
+  }
+};
+
+const addMockVariable = () => {
+  form.responseEnvelope.customVariables.push({
+    key: '',
+    mode: 'template',
+    value: '',
+    valueType: 'string',
+    enabled: true,
+    description: '',
+  });
+};
+
+const removeMockVariable = (idx: number) => {
+  form.responseEnvelope.customVariables.splice(idx, 1);
+};
+
+const moveMockVariable = (idx: number, delta: number) => {
+  const target = idx + delta;
+  const list = form.responseEnvelope.customVariables;
+  if (target < 0 || target >= list.length) return;
+  const [item] = list.splice(idx, 1);
+  list.splice(target, 0, item);
+};
+
+const addMockHeader = () => {
+  form.responseEnvelope.httpHeaders.push({
+    key: '',
+    value: '',
+    enabled: true,
+  });
+};
+
+const removeMockHeader = (idx: number) => {
+  form.responseEnvelope.httpHeaders.splice(idx, 1);
+};
+
+const handleApplyMockPreset = (presetId: string) => {
+  const preset = MOCK_ENVELOPE_PRESETS.find(item => item.id === presetId);
+  if (!preset) return;
+  preset.apply();
+  ElMessage.success(t('已套用预设，点击「保存配置」生效'));
+};
+
 const applyConfigData = (data: ProjectMockConfigData) => {
   form.enabled = Boolean(data.enabled);
   form.token = data.token || '';
@@ -423,9 +846,24 @@ const applyConfigData = (data: ProjectMockConfigData) => {
   form.fallbackToDocSchema = data.fallbackToDocSchema !== false;
   if (data.responseEnvelope) {
     form.responseEnvelope.enabled = Boolean(data.responseEnvelope.enabled);
+    form.responseEnvelope.mode = data.responseEnvelope.mode === 'customTemplate' ? 'customTemplate' : 'threeLayer';
+    form.responseEnvelope.timezone = data.responseEnvelope.timezone || 'Asia/Shanghai';
+    form.responseEnvelope.commonHeaderField = typeof data.responseEnvelope.commonHeaderField === 'string'
+      ? data.responseEnvelope.commonHeaderField
+      : 'commonHeader';
+    form.responseEnvelope.bizHeaderField = typeof data.responseEnvelope.bizHeaderField === 'string'
+      ? data.responseEnvelope.bizHeaderField
+      : 'bizHeader';
     form.responseEnvelope.bodyField = data.responseEnvelope.bodyField || 'bizBody';
     form.responseEnvelope.commonHeaderTemplate = data.responseEnvelope.commonHeaderTemplate || '{}';
     form.responseEnvelope.bizHeaderTemplate = data.responseEnvelope.bizHeaderTemplate || '{}';
+    form.responseEnvelope.customEnvelopeTemplate = data.responseEnvelope.customEnvelopeTemplate || '';
+    form.responseEnvelope.httpHeaders = Array.isArray(data.responseEnvelope.httpHeaders)
+      ? data.responseEnvelope.httpHeaders.map(h => ({ ...h }))
+      : [];
+    form.responseEnvelope.customVariables = Array.isArray(data.responseEnvelope.customVariables)
+      ? data.responseEnvelope.customVariables.map(v => ({ ...v }))
+      : [];
     form.responseEnvelope.autoDetectWrapped = data.responseEnvelope.autoDetectWrapped !== false;
   }
   permissions.canEditConfig = Boolean(data.permissions?.canEditConfig);
@@ -467,9 +905,16 @@ const handleSaveConfig = async () => {
         fallbackToDocSchema: form.fallbackToDocSchema,
         responseEnvelope: {
           enabled: form.responseEnvelope.enabled,
+          mode: form.responseEnvelope.mode,
+          timezone: form.responseEnvelope.timezone || 'Asia/Shanghai',
+          commonHeaderField: form.responseEnvelope.commonHeaderField.trim(),
+          bizHeaderField: form.responseEnvelope.bizHeaderField.trim(),
           bodyField: form.responseEnvelope.bodyField.trim() || 'bizBody',
           commonHeaderTemplate: form.responseEnvelope.commonHeaderTemplate,
           bizHeaderTemplate: form.responseEnvelope.bizHeaderTemplate,
+          customEnvelopeTemplate: form.responseEnvelope.customEnvelopeTemplate,
+          httpHeaders: form.responseEnvelope.httpHeaders.map(h => ({ ...h })),
+          customVariables: form.responseEnvelope.customVariables.map(v => ({ ...v })),
           autoDetectWrapped: form.responseEnvelope.autoDetectWrapped,
         },
       }
@@ -633,8 +1078,98 @@ onMounted(() => {
 }
 
 .config-body {
-  max-width: 880px;
+  max-width: 1020px;
   padding-top: 8px;
+}
+
+.preset-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sub-table-wrap {
+  width: 100%;
+}
+
+.sub-table-hint {
+  font-size: 12px;
+  color: var(--gray-500);
+  margin-bottom: 8px;
+  line-height: 1.5;
+
+  code {
+    background: var(--gray-100);
+    border: 1px solid var(--gray-200);
+    border-radius: 3px;
+    padding: 0 4px;
+    font-family: monospace;
+    color: var(--el-color-primary);
+  }
+}
+
+.placeholder-hint-box {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--gray-100);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.placeholder-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.group-label {
+  font-weight: 600;
+  color: var(--gray-700);
+  flex-shrink: 0;
+}
+
+.token-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid var(--gray-200);
+  background: var(--white);
+  border-radius: 4px;
+  padding: 2px 6px;
+  font-size: 11px;
+  color: var(--gray-600);
+  cursor: pointer;
+
+  &:hover {
+    border-color: var(--el-color-primary);
+  }
+
+  code {
+    color: var(--el-color-primary);
+    font-family: monospace;
+  }
+}
+
+.field-names-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  width: 100%;
+}
+
+.field-name-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.field-name-label {
+  font-size: 12px;
+  color: var(--gray-600);
 }
 
 .section-heading {

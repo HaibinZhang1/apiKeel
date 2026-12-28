@@ -82,6 +82,7 @@ export interface ParsedOperation {
   method: RequestMethod;
   path: string;
   tag: string;
+  rawSummary: string;
   summary: string;
   description: string;
   contentType: string;
@@ -1719,6 +1720,7 @@ export const parseOpenApi31Document = (
         deprecated,
         requestBodyRequired,
         tag,
+        rawSummary: rawSummary.trim(),
         summary,
         description,
         contentType,
@@ -1753,6 +1755,7 @@ export const parseOpenApi31Document = (
         method,
         path: normalizedPath,
         tag,
+        rawSummary: rawSummary.trim(),
         summary,
         description,
         contentType,

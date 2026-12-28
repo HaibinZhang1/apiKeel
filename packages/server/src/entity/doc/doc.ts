@@ -858,6 +858,9 @@ export class DocSyncMeta {
   public lastOperationHash: string;
 
   @prop({ default: '' })
+  public rawSummary?: string;
+
+  @prop({ default: '' })
   public lastSyncedSummary: string;
 
   @prop({ default: '' })
