@@ -1,15 +1,25 @@
 <template>
   <div class="app-layout">
     <!-- 浏览器环境：单视图架构，内嵌 Header -->
-    <BrowserHeader v-if="!isDesktopEnv" ref="browserHeaderRef" @create-project="handleBrowserCreateProject" />
+    <BrowserHeader
+      v-if="!isDesktopEnv"
+      ref="browserHeaderRef"
+      @create-project="handleBrowserCreateProject"
+      @change-password="handleChangePassword"
+    />
     <div class="app-main">
       <NotificationBanner />
       <div class="app-content">
-        <router-view></router-view>
+        <router-view :key="routeRefreshKey"></router-view>
       </div>
     </div>
     <AddProjectDialog v-if="dialogVisible" v-model="dialogVisible" @success="handleAddSuccess"></AddProjectDialog>
-    <ChangePasswordDialog v-model="changePasswordDialogVisible" @success="handleChangePasswordSuccess" />
+    <ChangePasswordDialog
+      v-model="effectiveChangePasswordVisible"
+      :force="isForceChangePassword"
+      @success="handleChangePasswordSuccess"
+      @logout="handleLogout"
+    />
     <NotificationDrawer />
     <AnnouncementDetailDialog />
     <ForceAnnouncementModal />
@@ -37,7 +47,7 @@
 
 <script setup lang="ts">
 import { config } from '@src/config/config';
-import { onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { startWorkspaceSync } from '@/mcp/workspaceSync';
 import { useI18n } from 'vue-i18n';
 import { changeLanguage } from './i18n';
@@ -103,6 +113,20 @@ const languageMenuPosition = ref({ x: 0, y: 0, width: 0, height: 0 })
 const userMenuVisible = ref(false)
 const userMenuPosition = ref<AnchorRect>({ x: 0, y: 0, width: 0, height: 0 })
 const changePasswordDialogVisible = ref(false)
+const routeRefreshKey = ref(0)
+const isForceChangePassword = computed(() => (
+  runtimeStore.networkMode === 'online'
+  && Boolean(runtimeStore.userInfo.token)
+  && Boolean(runtimeStore.userInfo.mustChangePassword)
+  && !['/login', '/share'].includes(router.currentRoute.value.path)
+))
+const effectiveChangePasswordVisible = computed({
+  get: () => isForceChangePassword.value || changePasswordDialogVisible.value,
+  set: (val: boolean) => {
+    if (isForceChangePassword.value) return
+    changePasswordDialogVisible.value = val
+  },
+})
 const headerTabContextmenuVisible = ref(false)
 const headerTabContextmenuPosition = ref<AnchorRect>({ x: 0, y: 0, width: 0, height: 0 })
 const headerTabContextmenuTabId = ref('')
@@ -215,8 +239,12 @@ const handleChangePassword = () => {
   changePasswordDialogVisible.value = true
   hideUserMenu()
 }
-const handleChangePasswordSuccess = () => {
+const handleChangePasswordSuccess = (payload?: { forced?: boolean }) => {
+  changePasswordDialogVisible.value = false
   ElMessage.success(t('密码修改成功'))
+  if (payload?.forced) {
+    routeRefreshKey.value += 1
+  }
 }
 const handleLanguageSelect = (language: Language) => {
   runtimeStore.setLanguage(language);
@@ -564,9 +592,14 @@ onUnmounted(() => {
 });
 
 watch(
-  () => [runtimeStore.networkMode, runtimeStore.userInfo.id, runtimeStore.userInfo.token] as const,
-  ([mode, userId, token]) => {
-    if (mode === 'online' && userId && token) {
+  () => [
+    runtimeStore.networkMode,
+    runtimeStore.userInfo.id,
+    runtimeStore.userInfo.token,
+    runtimeStore.userInfo.mustChangePassword,
+  ] as const,
+  ([mode, userId, token, mustChangePassword]) => {
+    if (mode === 'online' && userId && token && !mustChangePassword) {
       notificationStore.startPolling();
     } else {
       notificationStore.reset();

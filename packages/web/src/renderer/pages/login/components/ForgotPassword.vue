@@ -20,14 +20,14 @@
       </div>
     </el-form-item>
     <el-form-item prop="newPassword">
-      <el-input v-model="formData.newPassword" type="password" :placeholder="t('请输入新密码（至少8位，包含字母和数字）')" show-password>
+      <el-input v-model="formData.newPassword" type="password" maxlength="64" :placeholder="t('请输入新密码（8~64位，含大小写/数字/特殊字符至少3类）')" show-password>
         <template #prefix>
           <Lock :size="16" />
         </template>
       </el-input>
     </el-form-item>
     <el-form-item prop="confirmPassword">
-      <el-input v-model="formData.confirmPassword" type="password" :placeholder="t('请再次输入新密码')" show-password>
+      <el-input v-model="formData.confirmPassword" type="password" maxlength="64" :placeholder="t('请再次输入新密码')" show-password>
         <template #prefix>
           <Lock :size="16" />
         </template>
@@ -49,6 +49,7 @@ import { Mail, Lock, Shield } from 'lucide-vue-next';
 import { request } from '@/api/api';
 import { message } from '@/helper';
 import { CommonResponse } from '@src/types';
+import { validatePasswordStrength } from '@/utils/password';
 
 const emit = defineEmits<{
   success: []
@@ -76,15 +77,17 @@ const emailValidator = (_rule: unknown, value: string, callback: (error?: Error)
   }
 };
 const passwordValidator = (_rule: unknown, value: string, callback: (error?: Error) => void) => {
-  if (!value) {
-    callback(new Error(t('请输入新密码')));
-  } else if (value.length < 8) {
-    callback(new Error(t('密码至少8位')));
-  } else if (!/[a-zA-Z]/.test(value) || !/\d/.test(value)) {
-    callback(new Error(t('密码必须包含字母和数字')));
-  } else {
-    callback();
+  const result = validatePasswordStrength(value, {
+    emptyMessageKey: '请输入新密码',
+  });
+  if (!result.valid) {
+    callback(new Error(t(result.errorKey || '密码需包含大写字母、小写字母、数字、特殊字符中的至少3类')));
+    return;
   }
+  if (formData.confirmPassword) {
+    formRef.value?.validateField('confirmPassword').catch(() => {});
+  }
+  callback();
 };
 const confirmPasswordValidator = (_rule: unknown, value: string, callback: (error?: Error) => void) => {
   if (!value) {

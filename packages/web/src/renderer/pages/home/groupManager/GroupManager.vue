@@ -278,7 +278,7 @@
         class="mb-3"
         type="info"
         :closable="false"
-        :title="t('新账号系统角色为「普通用户」，初始密码 111111，创建后自动加入当前团队')"
+        :title="t('新账号系统角色为「普通用户」，初始密码 {password}（首次登录需强制修改密码），创建后自动加入当前团队', { password: defaultUserPassword })"
       />
       <el-form label-width="95px" @submit.prevent="handleCreateMemberUser">
         <el-form-item :label="`${t('登录名称')}：`">
@@ -304,7 +304,7 @@
         class="mb-3"
         type="info"
         :closable="false"
-        :title="t('CSV 列：loginName,permission（permission 可选：readOnly | readAndWrite | admin）。不存在的账号自动创建为普通用户（默认密码 111111），已有账号直接拉入本团队。')"
+        :title="t('CSV 列：loginName,permission（permission 可选：readOnly | readAndWrite | admin）。不存在的账号自动创建为普通用户（初始密码 {password}，首次登录需强制修改密码），已有账号直接拉入本团队。', { password: defaultUserPassword })"
       />
       <div class="d-flex a-center j-between mb-3">
         <div class="d-flex a-center" style="gap: 8px;">
@@ -370,13 +370,19 @@
     </el-dialog>
 
     <!-- 团队管理员重置成员密码弹窗 -->
-    <el-dialog v-model="resetPwdVisible" width="440px" :title="t('重置成员密码')" destroy-on-close>
+    <el-dialog v-model="resetPwdVisible" width="480px" :title="t('重置成员密码')" destroy-on-close>
+      <el-alert
+        class="mb-3"
+        type="info"
+        :closable="false"
+        :title="t('密码要求：8~64位，至少包含大写字母、小写字母、数字、特殊字符中的3类，不含空白字符，且不能与用户名相同；重置后该用户下次登录需强制修改密码')"
+      />
       <el-form label-width="95px" @submit.prevent="handleResetMemberPassword">
         <el-form-item :label="`${t('目标成员')}：`">
           <span>{{ resetPwdForm.userName }}</span>
         </el-form-item>
         <el-form-item :label="`${t('新密码')}：`">
-          <el-input v-model="resetPwdForm.password" type="password" show-password :placeholder="t('请输入至少 6 位新密码')" @keydown.enter="handleResetMemberPassword" />
+          <el-input v-model="resetPwdForm.password" type="password" show-password maxlength="64" :placeholder="t('请输入新密码（8~64位，含大小写/数字/特殊字符至少3类）')" @keydown.enter="handleResetMemberPassword" />
         </el-form-item>
       </el-form>
       <template #footer>
@@ -413,6 +419,11 @@ import { useRuntime } from '@/store/runtime/runtimeStore';
 import { useProjectWorkbench } from '@/store/projectWorkbench/projectWorkbenchStore';
 import { router } from '@/router';
 import { downloadStringAsText, message } from '@/helper'
+import {
+  DEFAULT_USER_PASSWORD_FALLBACK,
+  fetchDefaultUserPasswordHint,
+  validatePasswordStrength,
+} from '@/utils/password'
 
 const { t } = useI18n()
 const runtimeStore = useRuntime();
@@ -454,6 +465,8 @@ const importSummaryText = ref('');
 const importFails = ref<{ index: number; loginName: string; reason: string }[]>([]);
 
 // 重置成员密码弹窗
+const defaultUserPassword = ref(DEFAULT_USER_PASSWORD_FALLBACK);
+const defaultUserPasswordLoaded = ref(false);
 const resetPwdVisible = ref(false);
 const resetPwdLoading = ref(false);
 const resetPwdForm = ref({
@@ -461,6 +474,12 @@ const resetPwdForm = ref({
   userName: '',
   password: '',
 });
+
+const ensureDefaultUserPasswordLoaded = async () => {
+  if (defaultUserPasswordLoaded.value) return;
+  defaultUserPassword.value = await fetchDefaultUserPasswordHint();
+  defaultUserPasswordLoaded.value = true;
+};
 
 const filteredGroupList = computed(() => {
   const kw = searchText.value.trim().toLowerCase();
@@ -563,6 +582,7 @@ const handleAddUser = (item: PermissionUserBaseInfo) => {
 const openCreateMemberDialog = () => {
   createMemberForm.value = { loginName: '', permission: 'readAndWrite' };
   createMemberVisible.value = true;
+  ensureDefaultUserPasswordLoaded();
 };
 
 const handleCreateMemberUser = async () => {
@@ -597,6 +617,7 @@ const openImportMemberDialog = () => {
   importSummaryText.value = '';
   importFails.value = [];
   importMemberVisible.value = true;
+  ensureDefaultUserPasswordLoaded();
 };
 
 const handleDownloadMemberTemplate = () => {
@@ -722,9 +743,13 @@ const openResetPwdDialog = (row: ApidocGroupUser) => {
 
 const handleResetMemberPassword = async () => {
   if (!groupInfo.value) return;
-  const password = resetPwdForm.value.password.trim();
-  if (password.length < 6) {
-    message.warning(t('新密码长度至少为 6 位'));
+  const password = resetPwdForm.value.password;
+  const validation = validatePasswordStrength(password, {
+    loginName: resetPwdForm.value.userName,
+    emptyMessageKey: '请输入新密码',
+  });
+  if (!validation.valid) {
+    message.warning(t(validation.errorKey || '密码需包含大写字母、小写字母、数字、特殊字符中的至少3类'));
     return;
   }
   resetPwdLoading.value = true;

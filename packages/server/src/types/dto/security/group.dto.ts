@@ -178,6 +178,6 @@ export class ResetGroupMemberPasswordDTO {
   @Rule(RuleType.string().required().error(new Error('用户ID不能为空')))
     userId: string;
 
-  @Rule(RuleType.string().min(6).max(100).required().error(new Error('新密码长度需在 6~100 位之间')))
+  @Rule(RuleType.string().max(128).required().error(new Error('新密码不能为空')))
     password: string;
 }

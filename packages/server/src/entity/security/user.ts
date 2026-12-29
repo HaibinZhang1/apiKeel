@@ -84,4 +84,9 @@ export class User extends Timestamps {
    */
   @prop({ unique: true, sparse: true })
   public email?: string;
+  /**
+   * 是否需要在登录后强制修改密码（使用初始密码或被管理员重置后为 true）
+   */
+  @prop({ default: false })
+  public mustChangePassword?: boolean;
 }

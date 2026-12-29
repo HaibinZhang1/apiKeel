@@ -1,11 +1,24 @@
 
 <template>
-  <el-dialog :model-value="modelValue" :title="t('重置密码')" :before-close="handleClose">
-    <el-form ref="formRef" :model="formData" :rules="rules" label-width="120px" v-loading="loading2">
+  <el-dialog :model-value="modelValue" width="480px" :title="t('重置密码')" :before-close="handleClose">
+    <el-alert
+      class="mb-4"
+      type="info"
+      :closable="false"
+      :title="t('密码要求：8~64位，至少包含大写字母、小写字母、数字、特殊字符中的3类，不含空白字符，且不能与用户名相同；重置后该用户下次登录需强制修改密码')"
+    />
+    <el-form ref="formRef" :model="formData" :rules="rules" label-width="100px" v-loading="loading2">
       <el-row>
         <el-col :span="24">
           <el-form-item :label="t('新密码') + '：'" prop="password">
-            <el-input v-model="formData.password" :placeholder="t('请输入') + t('新密码')" clearable />
+            <el-input
+              v-model="formData.password"
+              type="password"
+              show-password
+              maxlength="64"
+              :placeholder="t('请输入') + t('新密码')"
+              clearable
+            />
           </el-form-item>
         </el-col>
       </el-row>
@@ -21,16 +34,21 @@
 
 <script lang="ts" setup>
 import { request } from '@/api/api';
-import { FormInstance } from 'element-plus';
+import type { FormInstance, FormRules } from 'element-plus';
 import { useI18n } from 'vue-i18n'
-import { nextTick, ref } from 'vue';
+import { nextTick, ref, watch } from 'vue';
 import { message } from '@/helper'
+import { validatePasswordStrength } from '@/utils/password'
 
 const modelValue = defineModel<boolean>({
   default: false
 })
 const props = defineProps({
   userId: {
+    type: String,
+    default: ''
+  },
+  loginName: {
     type: String,
     default: ''
   },
@@ -44,10 +62,29 @@ const formRef = ref<FormInstance>()
 const formData = ref({
   password: ''
 })
-const rules = {
+
+watch(modelValue, (visible) => {
+  if (visible) {
+    formData.value.password = '';
+    formRef.value?.clearValidate();
+  }
+})
+
+const passwordValidator = (_rule: unknown, value: string, callback: (error?: Error) => void) => {
+  const result = validatePasswordStrength(value, {
+    loginName: props.loginName,
+    emptyMessageKey: '请输入新密码',
+  })
+  if (!result.valid) {
+    callback(new Error(t(result.errorKey || '密码需包含大写字母、小写字母、数字、特殊字符中的至少3类')))
+    return
+  }
+  callback()
+}
+
+const rules: FormRules = {
   password: [
-    { required: true, message: t('请输入') + t('新密码'), trigger: 'blur' },
-    { min: 6, message: t('密码长度不能少于6位'), trigger: 'blur' }
+    { validator: passwordValidator, trigger: 'blur' },
   ]
 }
 /*

@@ -66,8 +66,8 @@ test.describe('UserMenu ChangePassword', () => {
   test('修改密码表单提交后显示成功提示', async ({ topBarPage, contentPage, clearCache, loginAccount }) => {
     await clearCache();
     await loginAccount();
-    const currentPassword = process.env.TEST_LOGIN_PASSWORD || 'Test1234';
-    const nextPassword = `Aa${Date.now()}9`;
+    const currentPassword = process.env.TEST_LOGIN_PASSWORD || 'Test@1234';
+    const nextPassword = `Aa@${Date.now()}9`;
     const userMenuBtn = topBarPage.locator('[data-testid="header-user-menu-btn"]');
     await userMenuBtn.click();
     await contentPage.locator('[data-test-id="user-menu-change-password-btn"]').click();
@@ -115,11 +115,11 @@ test.describe('UserMenu ChangePassword', () => {
     const changePasswordDialog = contentPage.locator('.el-dialog').filter({ hasText: /修改密码|Change Password/ });
     await expect(changePasswordDialog).toBeVisible({ timeout: 5000 });
     const newPasswordInput = changePasswordDialog.getByPlaceholder(/请输入新密码/);
-    // 分别校验复杂度规则与最小长度规则
+    // 分别校验复杂度规则（至少3类字符）与最小长度规则
     await newPasswordInput.fill('12345678');
     await newPasswordInput.blur();
     const errorMessage = changePasswordDialog.locator('.el-form-item__error').first();
-    await expect(errorMessage).toContainText(/密码必须包含字母和数字|Password must contain both letters and numbers/, { timeout: 3000 });
+    await expect(errorMessage).toContainText(/密码需包含大写字母、小写字母、数字、特殊字符中的至少3类|Password must include at least 3/, { timeout: 3000 });
     await newPasswordInput.fill('ab123');
     await newPasswordInput.blur();
     await expect(errorMessage).toContainText(/密码至少8位|Password must be at least 8 characters/, { timeout: 3000 });
@@ -132,9 +132,9 @@ test.describe('UserMenu ChangePassword', () => {
     await contentPage.locator('[data-test-id="user-menu-change-password-btn"]').click();
     const changePasswordDialog = contentPage.locator('.el-dialog').filter({ hasText: /修改密码|Change Password/ });
     await expect(changePasswordDialog).toBeVisible({ timeout: 5000 });
-    await changePasswordDialog.getByPlaceholder(/请输入新密码/).fill('Test1234');
+    await changePasswordDialog.getByPlaceholder(/请输入新密码/).fill('Test@1234');
     const confirmPasswordInput = changePasswordDialog.getByPlaceholder(/请输入确认密码/);
-    await confirmPasswordInput.fill('Test5678');
+    await confirmPasswordInput.fill('Test@5678');
     await confirmPasswordInput.blur();
     const errorMessage = changePasswordDialog.locator('.el-form-item__error').filter({ hasText: /两次输入的密码不一致|The two passwords do not match/ });
     await expect(errorMessage).toBeVisible({ timeout: 3000 });

@@ -16,6 +16,8 @@ import {
 import { GroupService } from '../../service/security/group.js';
 import { LoginTokenInfo } from '../../types/types.js';
 import { AdminGuard } from '../../guard/admin.guard.js';
+import { ReqSign } from '../../decorator/req_sign.decorator.js';
+import { ReqLimit } from '../../decorator/req_limit.decorator.js';
 
 @Controller('/api')
 export class GroupController {
@@ -98,6 +100,8 @@ export class GroupController {
   }
 
   // 团队管理员重置仅归属本团队的普通成员密码
+  @ReqSign()
+  @ReqLimit({ ttl: 1000 * 60 * 15, max: 30, limitBy: 'user', errorMsg: '重置密码操作过于频繁，请稍后再试' })
   @Put('/group/member/reset_password')
   async resetMemberPassword(@Body() params: ResetGroupMemberPasswordDTO) {
     return this.groupService.resetMemberPassword(params);

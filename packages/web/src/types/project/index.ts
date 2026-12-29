@@ -92,6 +92,10 @@ export type PermissionUserInfo = {
    * 邮箱地址
    */
   email?: string;
+  /**
+   * 登录后是否需要强制修改密码
+   */
+  mustChangePassword?: boolean;
 };
 
 // 用户基本信息

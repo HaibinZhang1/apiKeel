@@ -67,8 +67,8 @@ const systemConfigStore = useSystemConfig()
 const { t } = useI18n()
 const runtimeStore = useRuntime()
 const userInfo = ref({
-  loginName: process.env.NODE_ENV === 'development' ? 'apikeel' : '', //-----------登录名称
-  password: process.env.NODE_ENV === 'development' ? '111111aaa' : '', //---------密码
+  loginName: '', //-----------登录名称
+  password: '', //---------密码
   captcha: '', //----------------验证码
 })
 

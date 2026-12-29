@@ -15,11 +15,11 @@ import {
   StarProjectDto,
   UnStarProjectDto,
 } from '../../types/dto/security/user.dto.js';
-import { getRandomNumber, throwError, uniqueByKey } from '../../utils/utils.js';
+import { throwError, uniqueByKey } from '../../utils/utils.js';
 import { GlobalConfig, LoginTokenInfo } from '../../types/types.js';
 import { InjectEntityModel } from '@midwayjs/typegoose';
 import { ReturnModelType } from '@typegoose/typegoose';
-import { createHash, randomBytes } from 'crypto';
+import { randomBytes } from 'crypto';
 import { Context } from '@midwayjs/koa';
 import * as jwt from 'jsonwebtoken';
 import lodash from 'lodash';
@@ -27,7 +27,12 @@ import { createRequire } from 'node:module';
 import mongoose from 'mongoose';
 import { User } from '../../entity/security/user.js';
 import { LoginRecord } from '../../entity/security/login_record.js';
-import { validatePassword } from '../../rules/rules.js';
+import {
+  DEFAULT_USER_PASSWORD_FALLBACK,
+  hashPasswordWithSalt,
+  validatePasswordDetail,
+  verifyPasswordHash,
+} from '../../rules/rules.js';
 import { TableResponseWrapper } from '../../types/response/common/common.js';   
 import { ClientMenu } from '../../entity/security/client_menu.js';
 import { ClientRoutes } from '../../entity/security/client_routes.js';
@@ -230,10 +235,7 @@ export class UserService {
       return throwError(2008, '用户被禁止登录，管理员可以启用当前用户');
     }
     //判断密码
-    const hash = createHash('md5');
-    hash.update((password + userInfo.salt).slice(2));
-    const hashPassword = hash.digest('hex');
-    if (userInfo.password !== hashPassword) {
+    if (!verifyPasswordHash(password, userInfo.salt, userInfo.password)) {
       await this.addLoginTimes();
       return throwError(2004, '用户名/邮箱或密码错误');
     }
@@ -244,11 +246,20 @@ export class UserService {
         $set: { loginTimes: 0 },
       }
     );
+    const defaultPwd = this.securityConfig.defaultUserPassword || DEFAULT_USER_PASSWORD_FALLBACK;
+    const isUsingInitialOrLegacyPassword = password === '111111' || password === defaultPwd;
+    const mustChangePassword = Boolean(userInfo.mustChangePassword) || isUsingInitialOrLegacyPassword;
+    const userUpdateSet: Record<string, unknown> = {
+      lastLogin: new Date(),
+    };
+    if (mustChangePassword && !userInfo.mustChangePassword) {
+      userUpdateSet.mustChangePassword = true;
+    }
     await this.userModel.findByIdAndUpdate(
       { _id: userInfo._id },
       {
         $inc: { loginTimes: 1 },
-        $set: { lastLogin: new Date() },
+        $set: userUpdateSet,
       }
     );
 
@@ -259,6 +270,7 @@ export class UserService {
       loginName: userInfo.loginName,
       role,
       token: '',
+      mustChangePassword,
     };
     const token = jwt.default.sign(loginInfo, this.jwtConfig.secretOrPrivateKey, {
       expiresIn: this.jwtConfig.expiresIn,
@@ -291,6 +303,7 @@ export class UserService {
       userInfo: {
         id: userInfo.id,
         loginName: userInfo.loginName,
+        mustChangePassword: Boolean(userInfo.mustChangePassword),
       },
     };
   }
@@ -300,20 +313,72 @@ export class UserService {
   async changePasswordByUser(params: ChangePasswordByUserDto) {
     const { oldPassword, newPassword } = params;
     const { id } = this.ctx.tokenInfo;
-    if (!validatePassword(newPassword)) {
-      return throwError(1007, '密码至少8位，并且必须包含数字和字母');
-    }
     const userInfo = await this.userModel.findOne({ _id: id });
-    const hash = createHash('md5');
-    hash.update((oldPassword + userInfo.salt).slice(2));
-    const hashPassword = hash.digest('hex');
-    if (userInfo.password !== hashPassword) {
+    if (!userInfo) {
+      return throwError(2004, '用户不存在');
+    }
+    if (!verifyPasswordHash(oldPassword, userInfo.salt, userInfo.password)) {
       return throwError(2009, '原密码错误');
     }
+    const defaultPwd = this.securityConfig.defaultUserPassword || DEFAULT_USER_PASSWORD_FALLBACK;
+    const validation = validatePasswordDetail(newPassword, {
+      loginName: userInfo.loginName,
+      oldPassword,
+      defaultPassword: defaultPwd,
+    });
+    if (!validation.valid) {
+      return throwError(1007, validation.message);
+    }
 
-    const newHash = createHash('md5');
-    const newHashPassword = newHash.update((newPassword + userInfo.salt).slice(2)).digest('hex');
-    await this.userModel.findByIdAndUpdate({ _id: id }, { $set: { password: newHashPassword }});
+    // 修改密码时强制轮换新盐值，并解除强制修改密码状态
+    const { salt, password: newHashPassword } = hashPasswordWithSalt(newPassword);
+    await this.userModel.findByIdAndUpdate(
+      { _id: id },
+      { $set: { password: newHashPassword, salt, mustChangePassword: false } }
+    );
+
+    // 签发清除 mustChangePassword 标记后的新 Token，避免客户端继续携带受限 Token
+    const role: LoginTokenInfo['role'] = userInfo.roleIds?.includes(ADMIN_ROLE_ID) ? 'admin' : 'user';
+    const nextTokenPayload: LoginTokenInfo = {
+      id: userInfo.id,
+      roleIds: userInfo.roleIds,
+      loginName: userInfo.loginName,
+      role,
+      token: '',
+      mustChangePassword: false,
+    };
+    const token = jwt.default.sign(nextTokenPayload, this.jwtConfig.secretOrPrivateKey, {
+      expiresIn: this.jwtConfig.expiresIn,
+    });
+    return {
+      token,
+      mustChangePassword: false,
+    };
+  }
+
+  /**
+   * 获取新建/导入用户的默认初始密码（仅系统管理员或团队管理员可访问）
+   */
+  async getDefaultUserPassword() {
+    const tokenInfo = this.ctx.tokenInfo;
+    const isSystemAdmin = Boolean(tokenInfo?.roleIds?.includes(ADMIN_ROLE_ID));
+    if (!isSystemAdmin) {
+      const hasManagedGroup = await this.groupModel.exists({
+        isEnabled: true,
+        members: {
+          $elemMatch: {
+            userId: tokenInfo.id,
+            permission: 'admin',
+          },
+        },
+      });
+      if (!hasManagedGroup) {
+        return throwError(4004, '暂无当前接口权限');
+      }
+    }
+    return {
+      defaultUserPassword: this.securityConfig.defaultUserPassword || DEFAULT_USER_PASSWORD_FALLBACK,
+    };
   }
 
   /**
@@ -327,12 +392,24 @@ export class UserService {
    * 管理员重置密码
    */
   async resetPasswordByAdmin(params: ResetPasswordByAdminDto) {
-    const { userId, password = this.securityConfig.defaultUserPassword } = params;
-    const hash = createHash('md5');
-    const salt = getRandomNumber(10000, 9999999).toString();
-    hash.update((password + salt).slice(2));
-    const hashPassword = hash.digest('hex');
-    await this.userModel.updateOne({ _id: userId }, { $set: { salt, password: hashPassword } });
+    const defaultPwd = this.securityConfig.defaultUserPassword || DEFAULT_USER_PASSWORD_FALLBACK;
+    const { userId, password = defaultPwd } = params;
+    const targetUser = await this.userModel.findById(userId).lean();
+    if (!targetUser) {
+      return throwError(2004, '用户不存在');
+    }
+    const validation = validatePasswordDetail(password, {
+      loginName: targetUser.loginName,
+    });
+    if (!validation.valid) {
+      return throwError(1007, validation.message);
+    }
+    const { salt, password: hashPassword } = hashPasswordWithSalt(password);
+    const mustChangePassword = userId !== this.ctx.tokenInfo?.id;
+    await this.userModel.updateOne(
+      { _id: userId },
+      { $set: { salt, password: hashPassword, mustChangePassword } }
+    );
     return;
   }
   /**
@@ -350,19 +427,17 @@ export class UserService {
     if (hasUser) {
       return throwError(1003, '登录名称已存在')
     }
-    const password = this.securityConfig.defaultUserPassword;
-    const doc: Pick<User, 'loginName' | 'password' | 'salt' | 'roleIds' | 'roleNames' | 'isAllowInvite'> = {
+    const password = this.securityConfig.defaultUserPassword || DEFAULT_USER_PASSWORD_FALLBACK;
+    const doc: Pick<User, 'loginName' | 'password' | 'salt' | 'roleIds' | 'roleNames' | 'isAllowInvite' | 'mustChangePassword'> = {
       loginName: '',
       password: '',
       salt: '',
       roleIds: [],
       roleNames: [],
       isAllowInvite: true,
+      mustChangePassword: true,
     };
-    const hash = createHash('md5');
-    const salt = getRandomNumber(10000, 9999999).toString();
-    hash.update((password + salt).slice(2));
-    const hashPassword = hash.digest('hex');
+    const { salt, password: hashPassword } = hashPasswordWithSalt(password);
     doc.loginName = loginName;
     doc.password = hashPassword;
     doc.salt = salt;
@@ -725,13 +800,11 @@ export class UserService {
     const loginName = `guest_${Date.now().toString().slice(-8)}`;
     const password = randomBytes(9).toString('base64url');
     const user: Partial<User> = {};
-    const hash = createHash('md5');
-    const salt = getRandomNumber(10000, 9999999).toString();
-    hash.update((password + salt).slice(2));
-    const hashPassword = hash.digest('hex');
+    const { salt, password: hashPassword } = hashPasswordWithSalt(password);
     user.loginName = loginName;
     user.password = hashPassword;
     user.salt = salt;
+    user.mustChangePassword = false;
     user.roleIds = [USER_ROLE_ID];
     user.roleNames = ['普通用户'];
     await this.userModel.create(user);
@@ -885,21 +958,23 @@ export class UserService {
       throwError(2010, '该邮箱已被注册');
     }
     await this.verifyCodeService.verifyCode(email, code, 'register');
-    if (!validatePassword(password)) {
-      throwError(2013, '密码格式不正确，至少8位，必须包含字母和数字');
-    }
     const finalLoginName = loginName || email.split('@')[0];
     if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(finalLoginName)) {
       throwError(2015, '用户名不能使用邮箱格式');
+    }
+    const defaultPwd = this.securityConfig.defaultUserPassword || DEFAULT_USER_PASSWORD_FALLBACK;
+    const passwordValidation = validatePasswordDetail(password, {
+      loginName: finalLoginName,
+      defaultPassword: defaultPwd,
+    });
+    if (!passwordValidation.valid) {
+      throwError(2013, passwordValidation.message);
     }
     const existLoginName = await this.userModel.findOne({ loginName: finalLoginName });
     if (existLoginName) {
       throwError(2014, '登录名已被使用，请指定其他登录名');
     }
-    const salt = getRandomNumber(10000, 9999999).toString();
-    const hash = createHash('md5');
-    hash.update((password + salt).slice(2));
-    const hashPassword = hash.digest('hex');
+    const { salt, password: hashPassword } = hashPasswordWithSalt(password);
     const newUser = await this.userModel.create({
       loginName: finalLoginName,
       email,
@@ -908,6 +983,7 @@ export class UserService {
       roleIds: [USER_ROLE_ID],
       roleNames: ['普通用户'],
       isEnabled: true,
+      mustChangePassword: false,
     });
     const role: LoginTokenInfo['role'] = 'user';
     const loginInfo: LoginTokenInfo = {
@@ -916,6 +992,7 @@ export class UserService {
       loginName: newUser.loginName,
       role,
       token: '',
+      mustChangePassword: false,
     };
     const token = jwt.default.sign(loginInfo, this.jwtConfig.secretOrPrivateKey, {
       expiresIn: this.jwtConfig.expiresIn,
@@ -948,6 +1025,7 @@ export class UserService {
       loginName: userInfo.loginName,
       role,
       token: '',
+      mustChangePassword: Boolean(userInfo.mustChangePassword),
     };
     const token = jwt.default.sign(loginInfo, this.jwtConfig.secretOrPrivateKey, {
       expiresIn: this.jwtConfig.expiresIn,
@@ -1004,16 +1082,22 @@ export class UserService {
       throwError(2012, '该邮箱尚未注册');
     }
     await this.verifyCodeService.verifyCode(email, code, 'reset');
-    if (!validatePassword(newPassword)) {
-      throwError(2013, '密码格式不正确，至少8位，必须包含字母和数字');
+    if (verifyPasswordHash(newPassword, userInfo.salt, userInfo.password)) {
+      throwError(2013, '新密码不能与原密码相同');
     }
-    const salt = getRandomNumber(10000, 9999999).toString();
-    const hash = createHash('md5');
-    hash.update((newPassword + salt).slice(2));
-    const hashPassword = hash.digest('hex');
+    const defaultPwd = this.securityConfig.defaultUserPassword || DEFAULT_USER_PASSWORD_FALLBACK;
+    const passwordValidation = validatePasswordDetail(newPassword, {
+      loginName: userInfo.loginName,
+      defaultPassword: defaultPwd,
+    });
+    if (!passwordValidation.valid) {
+      throwError(2013, passwordValidation.message);
+    }
+    const { salt, password: hashPassword } = hashPasswordWithSalt(newPassword);
     await this.userModel.findByIdAndUpdate(userInfo._id, {
       password: hashPassword,
       salt,
+      mustChangePassword: false,
     });
   }
 }

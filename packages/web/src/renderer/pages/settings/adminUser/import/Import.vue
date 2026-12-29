@@ -6,6 +6,12 @@
       :closable="false"
       :title="t('CSV 列：loginName,role,groups（groups 可选，支持 团队A|团队B 或 团队A:admin|团队B:readOnly）')"
     />
+    <el-alert
+      class="mb-3"
+      type="warning"
+      :closable="false"
+      :title="t('新导入的用户初始密码：{password}（首次登录需强制修改密码）', { password: defaultUserPassword })"
+    />
 
     <el-form label-width="115px" class="mb-2">
       <el-form-item :label="t('默认加入团队') + '：'">
@@ -127,6 +133,7 @@ import { useI18n } from 'vue-i18n'
 import { request } from '@/api/api'
 import type { CommonResponse, ApidocGroupItem, ApidocProjectPermission } from '@src/types'
 import { message } from '@/helper'
+import { DEFAULT_USER_PASSWORD_FALLBACK, fetchDefaultUserPasswordHint } from '@/utils/password'
 
 type ParsedUser = { loginName: string; role: string; groups?: string }
 type ParseError = { line: number; msg: string }
@@ -148,6 +155,7 @@ const importResult = ref<ImportResult | null>(null)
 const groupOptions = ref<ApidocGroupItem[]>([])
 const defaultGroupIds = ref<string[]>([])
 const defaultGroupPermission = ref<ApidocProjectPermission>('readAndWrite')
+const defaultUserPassword = ref(DEFAULT_USER_PASSWORD_FALLBACK)
 
 const isImportDisabled = computed(() => {
   return importing.value || parseErrors.value.length > 0 || parsedUsers.value.length === 0
@@ -161,9 +169,14 @@ const getGroupOptions = () => {
   })
 }
 
+const loadDefaultUserPassword = async () => {
+  defaultUserPassword.value = await fetchDefaultUserPasswordHint()
+}
+
 watch(modelValue, (visible) => {
   if (visible) {
     getGroupOptions()
+    loadDefaultUserPassword()
   }
 })
 

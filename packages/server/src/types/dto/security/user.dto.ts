@@ -40,12 +40,12 @@ export class ChangePasswordByUserDto {
   /**
    * 原密码
    */
-  @Rule(RuleType.string().required())
+  @Rule(RuleType.string().max(128).required())
     oldPassword: string;
   /**
    * 新密码
    */
-  @Rule(RuleType.string().required())
+  @Rule(RuleType.string().max(128).required())
     newPassword: string;
 }
 
@@ -71,7 +71,7 @@ export class ResetPasswordByAdminDto {
   /**
    * 重置后的密码
    */
-  @Rule(RuleType.string().min(6).required())
+  @Rule(RuleType.string().max(128).required())
     password: string;
 }
 /**
@@ -273,7 +273,7 @@ export class RegisterByEmailDto {
   /**
    * 密码
    */
-  @Rule(RuleType.string().min(6).required())
+  @Rule(RuleType.string().max(128).required())
     password: string;
   /**
    * 登录名称（可选，不填则使用邮箱前缀）
@@ -347,6 +347,6 @@ export class ResetPasswordByEmailDto {
   /**
    * 新密码
    */
-  @Rule(RuleType.string().min(6).required())
+  @Rule(RuleType.string().max(128).required())
     newPassword: string;
 }

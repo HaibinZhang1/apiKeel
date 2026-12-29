@@ -41,20 +41,42 @@ load_env() {
 }
 check_password_strength() {
   local password="$1"
-  if [ ${#password} -lt 8 ]; then
+  local login_name="${2:-}"
+  if [ ${#password} -lt 8 ] || [ ${#password} -gt 64 ]; then
     return 1
   fi
-  if ! echo "$password" | grep -Eq '[A-Za-z]'; then
+  if printf '%s' "$password" | grep -Eq '[[:space:]]'; then
     return 1
   fi
-  if ! echo "$password" | grep -Eq '[0-9]'; then
+  local categories=0
+  if printf '%s' "$password" | grep -Eq '[A-Z]'; then
+    categories=$((categories + 1))
+  fi
+  if printf '%s' "$password" | grep -Eq '[a-z]'; then
+    categories=$((categories + 1))
+  fi
+  if printf '%s' "$password" | grep -Eq '[0-9]'; then
+    categories=$((categories + 1))
+  fi
+  if printf '%s' "$password" | grep -Eq '[^A-Za-z0-9[:space:]]'; then
+    categories=$((categories + 1))
+  fi
+  if [ "$categories" -lt 3 ]; then
     return 1
+  fi
+  if [ -n "$login_name" ]; then
+    local lower_pwd lower_user
+    lower_pwd="$(printf '%s' "$password" | tr '[:upper:]' '[:lower:]')"
+    lower_user="$(printf '%s' "$login_name" | tr '[:upper:]' '[:lower:]')"
+    if [ "$lower_pwd" = "$lower_user" ]; then
+      return 1
+    fi
   fi
   return 0
 }
 prompt_password() {
   local password=""
-  print_step "请输入新密码（至少 8 位，且包含字母 + 数字）" >&2
+  print_step "请输入新密码（8~64 位，至少包含大写字母、小写字母、数字、特殊字符中的 3 类，不含空白字符）" >&2
   if [[ -t 0 ]]; then
     if ! IFS= read -rs password; then
       printf '\n' >&2
@@ -84,11 +106,16 @@ run_mongosh_docker() {
     print_error "检测到 docker compose，但 .env 缺少 MONGO_ROOT_USERNAME / MONGO_ROOT_PASSWORD"
     exit 1
   fi
-  docker compose exec -T mongo mongosh --quiet \
+  docker compose exec -T \
+    -e "TARGET_DB_NAME=$db_name" \
+    -e "TARGET_LOGIN_NAME=$login_name" \
+    -e "TARGET_SALT=$salt" \
+    -e "TARGET_HASH=$hash" \
+    mongo mongosh --quiet \
     --username "$MONGO_ROOT_USERNAME" \
     --password "$MONGO_ROOT_PASSWORD" \
     --authenticationDatabase admin \
-    --eval "db=db.getSiblingDB('$db_name');const r=db.security_users.updateOne({loginName:'$login_name'},{\$set:{salt:'$salt',password:'$hash',isEnabled:true}});printjson({matched:r.matchedCount,modified:r.modifiedCount});"
+    --eval "db=db.getSiblingDB(process.env.TARGET_DB_NAME);const r=db.security_users.updateOne({loginName:process.env.TARGET_LOGIN_NAME},{\$set:{salt:process.env.TARGET_SALT,password:process.env.TARGET_HASH,isEnabled:true,mustChangePassword:false}});printjson({matched:r.matchedCount,modified:r.modifiedCount});"
 }
 run_mongosh_local() {
   local db_name="$1"
@@ -111,8 +138,12 @@ run_mongosh_local() {
   if [ -n "${MONGODB_AUTH_SOURCE:-}" ]; then
     extra_args+=(--authenticationDatabase "$MONGODB_AUTH_SOURCE")
   fi
+  TARGET_DB_NAME="$db_name" \
+  TARGET_LOGIN_NAME="$login_name" \
+  TARGET_SALT="$salt" \
+  TARGET_HASH="$hash" \
   mongosh --quiet "$uri" "${extra_args[@]}" \
-    --eval "db=db.getSiblingDB('$db_name');const r=db.security_users.updateOne({loginName:'$login_name'},{\$set:{salt:'$salt',password:'$hash',isEnabled:true}});printjson({matched:r.matchedCount,modified:r.modifiedCount});"
+    --eval "db=db.getSiblingDB(process.env.TARGET_DB_NAME);const r=db.security_users.updateOne({loginName:process.env.TARGET_LOGIN_NAME},{\$set:{salt:process.env.TARGET_SALT,password:process.env.TARGET_HASH,isEnabled:true,mustChangePassword:false}});printjson({matched:r.matchedCount,modified:r.modifiedCount});"
 }
 
 cd "$(cd "$(dirname "$0")" && pwd)"
@@ -149,8 +180,9 @@ if [ -z "$PASSWORD" ]; then
     exit 1
   fi
 fi
-if ! check_password_strength "$PASSWORD"; then
-  print_warning "密码不满足强度要求（至少 8 位，且包含字母 + 数字），但仍会执行重置"
+if ! check_password_strength "$PASSWORD" "$LOGIN_NAME"; then
+  print_error "密码不满足安全强度要求：需为 8~64 位，至少包含大写字母、小写字母、数字、特殊字符中的 3 类，不含空白字符，且不能与用户名相同"
+  exit 1
 fi
 
 DB_NAME="${MONGO_DATABASE:-apikeel}"

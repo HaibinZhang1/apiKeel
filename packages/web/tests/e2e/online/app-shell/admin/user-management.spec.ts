@@ -257,13 +257,13 @@ test.describe('Online后台管理-用户管理', () => {
     await waitForUserListLoaded(contentPage);
     const userRow = findUserRowByName(contentPage, userName);
     await clickRowAction(userRow, '重置密码');
-    // 输入新密码并提交
-    await fillDialogForm(contentPage, { '新密码': 'newpassword123' });
+    // 输入符合强密码规则的新密码并提交
+    await fillDialogForm(contentPage, { '新密码': 'NewPass@1234' });
     await confirmDialog(contentPage);
     await expectSuccessMessage(contentPage);
   });
 
-  test('重置密码-密码长度少于6位时校验失败', async ({ contentPage }) => {
+  test('重置密码-密码不满足安全强度时校验失败', async ({ contentPage }) => {
     const userName = `test_user_${Date.now()}`;
     createdUsers.push(userName);
     const addBtn = contentPage.locator('.el-button').filter({ hasText: /新增用户/ });

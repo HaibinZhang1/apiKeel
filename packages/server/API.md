@@ -32,16 +32,23 @@
 - 备注：`@ReqSign()`，限流
 
 ### [PUT] `/api/security/user_password`
-- 描述：修改密码（用户主动修改）
+- 描述：修改密码（用户主动修改；成功后轮换盐值、解除 `mustChangePassword` 并返回刷新后的新 `token`）
 - 入参（body）：`ChangePasswordByUserDto`
   - `oldPassword` (string) — 必填
-  - `newPassword` (string) — 必填
+  - `newPassword` (string) — 必填（8~64 位，至少包含大写字母/小写字母/数字/特殊字符中的 3 类，不含空白字符，不能与用户名/原密码/默认初始密码相同）
+- 备注：`@ReqSign()`，`@ReqLimit({ ttl: 15m, max: 10, limitBy: 'user' })`
 
 ### [PUT] `/api/security/reset_password`
-- 描述：管理员重置密码
+- 描述：系统管理员重置用户密码（重置非自身账号后标记 `mustChangePassword=true`）
 - 入参（body）：`ResetPasswordByAdminDto`
   - `userId` (string) — 必填
-  - `password` (string) — 必填
+  - `password` (string) — 必填（需满足强密码规则且不能与目标用户名相同）
+- 备注：`@UseGuard(AdminGuard)`，`@ReqSign()`，`@ReqLimit({ ttl: 15m, max: 30, limitBy: 'user' })`
+
+### [GET] `/api/security/default_user_password`
+- 描述：获取新建/导入用户的默认初始密码（供管理弹窗动态提示）
+- 入参：无
+- 备注：仅系统管理员或任一启用团队的团队管理员可访问，其余用户返回 `4004`
 
 ### [POST] `/api/security/useradd`
 - 描述：手动添加用户

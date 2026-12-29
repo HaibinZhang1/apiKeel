@@ -1,12 +1,16 @@
 import { Config, Context, Inject, Provide, Logger } from '@midwayjs/core';
-import { createHash } from 'crypto';
 import mongoose from 'mongoose';
 import { Group } from '../../entity/security/group.js';
 import { User } from '../../entity/security/user.js';
 import { ADMIN_ROLE_ID } from '../../entity/security/role.js';
 import { ReturnModelType } from '@typegoose/typegoose';
 import { InjectEntityModel } from '@midwayjs/typegoose';
-import { getRandomNumber, throwError } from '../../utils/utils.js';
+import { throwError } from '../../utils/utils.js';
+import {
+  DEFAULT_USER_PASSWORD_FALLBACK,
+  hashPasswordWithSalt,
+  validatePasswordDetail,
+} from '../../rules/rules.js';
 import { GlobalConfig, LoginTokenInfo } from '../../types/types.js';
 import {
   AddMemberDTO,
@@ -575,11 +579,8 @@ export class GroupService {
     if (existing) {
       throwError(1003, '登录名称已存在');
     }
-    const defaultPwd = this.securityConfig?.defaultUserPassword || '111111';
-    const salt = getRandomNumber(10000, 9999999).toString();
-    const hash = createHash('md5');
-    hash.update((defaultPwd + salt).slice(2));
-    const hashPassword = hash.digest('hex');
+    const defaultPwd = this.securityConfig?.defaultUserPassword || DEFAULT_USER_PASSWORD_FALLBACK;
+    const { salt, password: hashPassword } = hashPasswordWithSalt(defaultPwd);
     const created = await this.userModel.create({
       loginName: trimmed,
       password: hashPassword,
@@ -588,6 +589,7 @@ export class GroupService {
       roleNames: ['普通用户'],
       isAllowInvite: true,
       isEnabled: true,
+      mustChangePassword: true,
     });
     return {
       userId: created._id.toString(),
@@ -782,11 +784,19 @@ export class GroupService {
       }
     }
 
-    const salt = getRandomNumber(10000, 9999999).toString();
-    const hash = createHash('md5');
-    hash.update((password + salt).slice(2));
-    const hashPassword = hash.digest('hex');
-    await this.userModel.updateOne({ _id: userId }, { $set: { salt, password: hashPassword } });
+    const validation = validatePasswordDetail(password, {
+      loginName: targetUser.loginName,
+    });
+    if (!validation.valid) {
+      throwError(1007, validation.message);
+    }
+
+    const { salt, password: hashPassword } = hashPasswordWithSalt(password);
+    const mustChangePassword = userId !== operatorId;
+    await this.userModel.updateOne(
+      { _id: userId },
+      { $set: { salt, password: hashPassword, mustChangePassword } }
+    );
     return;
   }
 }

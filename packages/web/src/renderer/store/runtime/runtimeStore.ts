@@ -15,6 +15,7 @@ export const useRuntime = defineStore('runtime', () => {
     role: 'user',
     token: '',
     avatar: '',
+    mustChangePassword: false,
   });
   const language = ref<Language>(runtimeCache.getLanguage());
   const analyticsEnabled = ref<boolean>(runtimeCache.getAnalyticsEnabled());
@@ -54,6 +55,7 @@ export const useRuntime = defineStore('runtime', () => {
       role: 'user',
       token: '',
       avatar: '',
+      mustChangePassword: false,
     };
     runtimeCache.clearUserInfo();
   };

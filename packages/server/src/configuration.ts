@@ -41,6 +41,7 @@ import { GlobalConfig, ReqLimit } from './types/types.js';
 import * as cacheManager from '@midwayjs/cache-manager';
 import { REQ_SIGN_KEY } from './decorator/req_sign.decorator.js';
 import { getHashedContent, getStrHeader, getStrJsonBody, getStrParams, parseUrl, throwError } from './utils/utils.js';
+import { validatePasswordDetail } from './rules/rules.js';
 import { CachingFactory, MidwayCache } from '@midwayjs/cache-manager';
 import * as staticFile from '@midwayjs/static-file';
 import * as ws from '@midwayjs/ws';
@@ -107,6 +108,8 @@ export class ContainerLifeCycle {
     jwtConfig: GlobalConfig['jwtConfig'];
   @Config('rateLimitConfig')
     rateLimitConfig: GlobalConfig['rateLimitConfig'];
+  @Config('security')
+    securityConfig: GlobalConfig['security'];
 
   //接口限流
   async registerReqLimitDecorator() {
@@ -258,7 +261,11 @@ export class ContainerLifeCycle {
     }
     this.app.useMiddleware([ResponseWrapperMiddleware, PermissionMiddleware]);
     this.app.useFilter([ValidateErrorFilter, AllServerErrorFilter]);
-    await initUser(this.userModel);
+    const defaultPwdCheck = validatePasswordDetail(this.securityConfig.defaultUserPassword);
+    if (!defaultPwdCheck.valid) {
+      console.warn(`[Security Warning] DEFAULT_USER_PASSWORD 强度不足：${defaultPwdCheck.message}`);
+    }
+    await initUser(this.userModel, this.securityConfig.defaultUserPassword);
     await initServerRoutes(this.serverRoutesModel)
     await initClientRoutes(this.clientRoutesModel)
     await initRoles(this.roleModel)

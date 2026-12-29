@@ -88,6 +88,7 @@
         :visible="userMenuVisible"
         :position="userMenuPosition"
         @logout="handleLogout"
+        @change-password="handleChangePassword"
         @close="hideUserMenu"
       />
     </teleport>
@@ -115,6 +116,7 @@ import { brandConfig } from '@src/config/brand'
 
 const emit = defineEmits<{
   (e: 'createProject'): void
+  (e: 'changePassword'): void
 }>()
 
 const router = useRouter()
@@ -241,6 +243,10 @@ const handleLogout = () => {
   notificationStore.reset()
   hideUserMenu()
   router.push('/login')
+}
+const handleChangePassword = () => {
+  hideUserMenu()
+  emit('changePassword')
 }
 const handleLanguageSelect = (lang: Language) => {
   language.value = lang

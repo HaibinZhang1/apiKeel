@@ -8,6 +8,7 @@ import { Attachment } from './attachment/attachment.js';
 import { Group } from './security/group.js';
 import { Project } from './project/project.js';
 import { Doc } from './doc/doc.js';
+import { DEFAULT_USER_PASSWORD_FALLBACK, hashPasswordWithSalt } from '../rules/rules.js';
 
 export const DEFAULT_GROUP_NAME = '默认团队';
 
@@ -16,50 +17,58 @@ export const DEFAULT_GROUP_NAME = '默认团队';
 | 初始化数据
 |--------------------------------------------------------------------------
 */
-const INITIAL_USER = [
-  {
-    clientRoutes: [] as User['clientRoutes'],
-    clinetMenus: [] as User['clinetMenus'],
-    isEnabled: true,
-    loginName: 'admin',
-    password: '9326d7bc07bc0b581aad7229f0f399bc',
-    lastLogin: new Date(),
-    roleIds: [
-      ADMIN_ROLE_ID,
-      '5ede0ba06f76185204584700',
-    ],
-    roleNames: ['系统管理员'],
-    salt: '3219317',
-    serverRoutes: [] as User['serverRoutes'],
-    starProjects: [] as User['starProjects'],
-  },
-  {
-    clientRoutes: [],
-    clinetMenus: [],
-    isEnabled: true,
-    loginName: 'apikeel',
-    lastLogin: new Date(),
-    password: '8330f8593ee879be8c1eaedfcad75efb',
-    roleIds: ['5ede0ba06f76185204584700'],
-    roleNames: ['普通用户'],
-    salt: '2841279',
-    serverRoutes: [],
-    starProjects: [],
-  },
-  {
-    clientRoutes: [],
-    clinetMenus: [],
-    isEnabled: true,
-    loginName: 'apikeel2',
-    lastLogin: new Date(),
-    password: '8330f8593ee879be8c1eaedfcad75efb',
-    roleIds: ['5ede0ba06f76185204584700'],
-    roleNames: ['普通用户'],
-    salt: '2841279',
-    serverRoutes: [],
-    starProjects: [],
-  },
-];
+const buildInitialUsers = (defaultUserPassword: string) => {
+  const adminCredential = hashPasswordWithSalt(defaultUserPassword);
+  const apikeelCredential = hashPasswordWithSalt(defaultUserPassword);
+  const apikeel2Credential = hashPasswordWithSalt(defaultUserPassword);
+  return [
+    {
+      clientRoutes: [] as User['clientRoutes'],
+      clinetMenus: [] as User['clinetMenus'],
+      isEnabled: true,
+      loginName: 'admin',
+      password: adminCredential.password,
+      lastLogin: new Date(),
+      roleIds: [
+        ADMIN_ROLE_ID,
+        '5ede0ba06f76185204584700',
+      ],
+      roleNames: ['系统管理员'],
+      salt: adminCredential.salt,
+      mustChangePassword: true,
+      serverRoutes: [] as User['serverRoutes'],
+      starProjects: [] as User['starProjects'],
+    },
+    {
+      clientRoutes: [],
+      clinetMenus: [],
+      isEnabled: true,
+      loginName: 'apikeel',
+      lastLogin: new Date(),
+      password: apikeelCredential.password,
+      roleIds: ['5ede0ba06f76185204584700'],
+      roleNames: ['普通用户'],
+      salt: apikeelCredential.salt,
+      mustChangePassword: true,
+      serverRoutes: [],
+      starProjects: [],
+    },
+    {
+      clientRoutes: [],
+      clinetMenus: [],
+      isEnabled: true,
+      loginName: 'apikeel2',
+      lastLogin: new Date(),
+      password: apikeel2Credential.password,
+      roleIds: ['5ede0ba06f76185204584700'],
+      roleNames: ['普通用户'],
+      salt: apikeel2Credential.salt,
+      mustChangePassword: true,
+      serverRoutes: [],
+      starProjects: [],
+    },
+  ];
+};
 const INITIAL_SERVER_ROUTES = [
   //=========================================================================//
   //全局公共请求头
@@ -298,6 +307,13 @@ const INITIAL_SERVER_ROUTES = [
     method: 'post',
     name: '标记全部站内信已读',
     path: '/api/notification/inbox/read_all',
+  },
+  {
+    _id: '6f1e85a991093c38a013cb0b',
+    groupName: '权限管理-用户',
+    method: 'get',
+    name: '获取新用户默认初始密码',
+    path: '/api/security/default_user_password',
   },
   // 团队目录与团队下模块查询
   {
@@ -1592,10 +1608,13 @@ const INITIAL_CLIENT_MENUS = [
 /**
  * 初始化用户信息
  */
-export async function initUser(userModel: ReturnModelType<typeof User>) {
+export async function initUser(
+  userModel: ReturnModelType<typeof User>,
+  defaultUserPassword: string = DEFAULT_USER_PASSWORD_FALLBACK
+) {
   const userInfo = await userModel.findOne();
   if (!userInfo) {
-    await userModel.insertMany(INITIAL_USER);
+    await userModel.insertMany(buildInitialUsers(defaultUserPassword));
   } else {
     // 幂等将存量系统管理员用户的 roleNames 标签「管理员」升级为「系统管理员」
     await userModel.updateMany(
@@ -1718,6 +1737,7 @@ export async function initRoles(roleModel: ReturnModelType<typeof Role>) {
     '6f1e85a991093c38a013cb08',
     '6f1e85a991093c38a013cb09',
     '6f1e85a991093c38a013cb0a',
+    '6f1e85a991093c38a013cb0b',
   ];
   const adminIncrementalRouteIds = [
     '6f1e85a991093c38a013c901',

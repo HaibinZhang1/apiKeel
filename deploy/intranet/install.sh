@@ -194,7 +194,7 @@ ok "ApiKeel 内网部署完成！（Docker 底座 + 热补丁模式）"
 echo "============================================================"
 echo "  安装目录    : ${TARGET_DIR}"
 echo "  访问地址    : http://${HOST_IP}:${APP_PORT}"
-echo "  默认管理员  : admin / 111111（首次登录后请立即修改密码）"
+echo "  默认管理员  : admin / ${DEFAULT_USER_PASSWORD:-ApiKeel@2026}（首次登录将强制修改密码）"
 echo "  安全策略    : 签名时间限制已取消 | 代理需登录 | 游客登录已隐藏"
 echo "------------------------------------------------------------"
 if [[ -z "${PROXY_ALLOWED_PRIVATE_HOSTS:-}" ]]; then

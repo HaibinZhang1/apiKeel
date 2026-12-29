@@ -8,14 +8,14 @@
       </el-input>
     </el-form-item>
     <el-form-item v-if="mode === 'register'" prop="password">
-      <el-input v-model="formData.password" type="password" :placeholder="t('请设置密码（至少8位，包含字母和数字）')" show-password>
+      <el-input v-model="formData.password" type="password" maxlength="64" :placeholder="t('请设置密码（8~64位，含大小写/数字/特殊字符至少3类）')" show-password>
         <template #prefix>
           <Lock class="input-icon" />
         </template>
       </el-input>
     </el-form-item>
     <el-form-item v-if="mode === 'register'" prop="confirmPassword">
-      <el-input v-model="formData.confirmPassword" type="password" :placeholder="t('请再次输入密码')" show-password>
+      <el-input v-model="formData.confirmPassword" type="password" maxlength="64" :placeholder="t('请再次输入密码')" show-password>
         <template #prefix>
           <Lock class="input-icon" />
         </template>
@@ -61,6 +61,7 @@ import { PermissionUserInfo, CommonResponse } from '@src/types';
 import { setQuickLoginCredential } from '@/cache/runtime/quickLoginSession';
 import { useSystemConfig } from '@/store/systemConfig/systemConfigStore';
 import { IPC_EVENTS } from '@src/types/ipc';
+import { validatePasswordStrength } from '@/utils/password';
 
 const props = defineProps<{
   mode: 'login' | 'register'
@@ -76,10 +77,10 @@ const sendingCode = ref(false);
 const countdown = ref(0);
 const codeSent = ref(false);
 const formData = reactive({
-  email: import.meta.env.DEV && props.mode === 'register' ? '3073155898@qq.com' : '',
+  email: '',
   code: '',
-  password: import.meta.env.DEV && props.mode === 'register' ? '111111aaa' : '',
-  confirmPassword: import.meta.env.DEV && props.mode === 'register' ? '111111aaa' : '',
+  password: '',
+  confirmPassword: '',
 });
 const emailValidator = (_rule: unknown, value: string, callback: (error?: Error) => void) => {
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -96,15 +97,18 @@ const passwordValidator = (_rule: unknown, value: string, callback: (error?: Err
     callback();
     return;
   }
-  if (!value) {
-    callback(new Error(t('请输入密码')));
-  } else if (value.length < 8) {
-    callback(new Error(t('密码至少8位')));
-  } else if (!/[a-zA-Z]/.test(value) || !/\d/.test(value)) {
-    callback(new Error(t('密码必须包含字母和数字')));
-  } else {
-    callback();
+  const result = validatePasswordStrength(value, {
+    loginName: formData.email.split('@')[0],
+    emptyMessageKey: '请输入密码',
+  });
+  if (!result.valid) {
+    callback(new Error(t(result.errorKey || '密码需包含大写字母、小写字母、数字、特殊字符中的至少3类')));
+    return;
   }
+  if (formData.confirmPassword) {
+    formRef.value?.validateField('confirmPassword').catch(() => {});
+  }
+  callback();
 };
 const confirmPasswordValidator = (_rule: unknown, value: string, callback: (error?: Error) => void) => {
   if (props.mode !== 'register') {

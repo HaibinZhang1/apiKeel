@@ -153,8 +153,8 @@ After successfully deploying ApiKeel, follow these steps to add users:
 
 2. **Login with Default Admin Account**
    - Username: `admin`
-   - Default Password: `111111`
-   - **Important**: Change the default password after first login for security
+   - Default Initial Password: `ApiKeel@2026` (customizable via `DEFAULT_USER_PASSWORD` environment variable)
+   - **Important**: You will be prompted to change the initial password immediately upon first login (8–64 characters, at least 3 of uppercase, lowercase, digits, and special characters)
 
 3. **Add New Users**
    - Navigate to the admin panel/backend management

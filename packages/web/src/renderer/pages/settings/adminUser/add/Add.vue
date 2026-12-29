@@ -34,7 +34,11 @@
     </el-form>
     <el-divider content-position="left">{{ t('系统角色') }}</el-divider>
     <el-checkbox v-model="isAdmin" class="mb-3">{{ t('设为系统管理员（可管理全部团队、用户与系统设置）') }}</el-checkbox>
-    <el-alert :title="t('新添加的用户默认密码：111111')" type="warning" :closable="false" />
+    <el-alert
+      :title="t('新添加的用户初始密码：{password}（首次登录需强制修改密码）', { password: defaultUserPassword })"
+      type="warning"
+      :closable="false"
+    />
     <template #footer>
       <div>
         <el-button @click="handleClose">{{ t('取消') }}</el-button>
@@ -51,6 +55,7 @@ import { useI18n } from 'vue-i18n'
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { FormInstance } from 'element-plus';
 import { message } from '@/helper'
+import { DEFAULT_USER_PASSWORD_FALLBACK, fetchDefaultUserPasswordHint } from '@/utils/password'
 
 const modelValue = defineModel<boolean>({
   default: false
@@ -64,6 +69,7 @@ const groupPermission = ref<ApidocProjectPermission>('readAndWrite');
 const { t } = useI18n()
 
 const loading = ref(false);
+const defaultUserPassword = ref(DEFAULT_USER_PASSWORD_FALLBACK);
 const formRef = ref<FormInstance | null>(null);
 const formData = ref({
   loginName: ''
@@ -133,6 +139,10 @@ const getGroupOptions = () => {
   });
 }
 
+const loadDefaultUserPassword = async () => {
+  defaultUserPassword.value = await fetchDefaultUserPasswordHint();
+}
+
 watch(modelValue, (visible) => {
   if (visible) {
     formData.value.loginName = '';
@@ -140,6 +150,7 @@ watch(modelValue, (visible) => {
     groupPermission.value = 'readAndWrite';
     initDefaultRoleIds();
     getGroupOptions();
+    loadDefaultUserPassword();
   }
 });
 

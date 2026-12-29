@@ -63,6 +63,9 @@ import { useRouter } from 'vue-router';
 import { config } from '@src/config/config';
 import { formatDate } from '@/helper'
 import { message } from '@/helper'
+import { validatePasswordStrength } from '@/utils/password'
+import { useRuntime } from '@/store/runtime/runtimeStore'
+import { IPC_EVENTS } from '@src/types/ipc'
 
 
 type UserInfo = {
@@ -75,6 +78,7 @@ const userInfo = ref<UserInfo>({
   lastLogin: '',
 }); // 用户信息
 const { t } = useI18n()
+const runtimeStore = useRuntime()
 
 const formInfo = ref({
   oldPassword: '', //------原始密码
@@ -91,32 +95,23 @@ const form = ref<FormInstance>()
 |--------------------------------------------------------------------------
 */
 const validatePassword = (_: unknown, value: string, callback: (err?: Error) => void) => {
-  const matchString = /[a-zA-Z]/;
-  const matchNumber = /\d/;
-  const inValidKey = /[^\w\d!@#]/;
-  if (value.trim() === '') {
-    callback(new Error(t('请输入密码')));
-  } else if (value.match(inValidKey)) {
-    callback(new Error(t('只允许 数字  字符串 ! @ # 不允许其他字符串')));
-  } else if (!value.match(matchString) || !value.match(matchNumber) || value.length < 8) {
-    callback(new Error(t('数字+字符串，并且大于8位')));
-  } else {
-    if (formInfo.value.newPassword2 !== '') {
-      form.value?.validateField('newPassword2');
-    }
-    callback();
+  const result = validatePasswordStrength(value, {
+    loginName: userInfo.value.loginName || runtimeStore.userInfo.loginName,
+    oldPassword: formInfo.value.oldPassword || undefined,
+    emptyMessageKey: '请输入密码',
+  });
+  if (!result.valid) {
+    callback(new Error(t(result.errorKey || '密码需包含大写字母、小写字母、数字、特殊字符中的至少3类')));
+    return;
   }
+  if (formInfo.value.newPassword2 !== '') {
+    form.value?.validateField('newPassword2').catch(() => {});
+  }
+  callback();
 }
 const validatePassword2 = (_: unknown, value: string, callback: (err?: Error) => void) => {
-  const matchString = /[a-zA-Z]/;
-  const matchNumber = /\d/;
-  const inValidKey = /[^\w\d!@#]/;
   if (value === '') {
     callback(new Error(t('请再次输入密码')));
-  } else if (value.match(inValidKey)) {
-    callback(new Error(t('只允许 数字  字符串 ! @ # 不允许其他字符串')));
-  } else if (!value.match(matchString) || !value.match(matchNumber) || value.length < 8) {
-    callback(new Error(t('数字+字符串，并且大于8位')));
   } else if (value !== formInfo.value.newPassword) {
     callback(new Error(t('两次输入密码不一致!')));
   } else {
@@ -140,7 +135,26 @@ const handleChangePassword = () => {
   form.value?.validate((valid) => {
     if (valid) {
       loading2.value = true;
-      request.put('/api/security/user_password', formInfo).then(() => {
+      request.put<
+        CommonResponse<{ token?: string; mustChangePassword?: boolean }>,
+        CommonResponse<{ token?: string; mustChangePassword?: boolean }>
+      >('/api/security/user_password', {
+        oldPassword: formInfo.value.oldPassword,
+        newPassword: formInfo.value.newPassword,
+      }).then((res) => {
+        const nextToken = res?.data?.token || runtimeStore.userInfo.token;
+        runtimeStore.updateUserInfo({
+          token: nextToken,
+          mustChangePassword: false,
+        });
+        window.desktopAPI?.ipcManager.sendToMain(IPC_EVENTS.apikeel.contentToTopBar.userInfoChanged, {
+          id: runtimeStore.userInfo.id,
+          loginName: runtimeStore.userInfo.loginName,
+          role: runtimeStore.userInfo.role,
+          token: nextToken,
+          avatar: runtimeStore.userInfo.avatar,
+          mustChangePassword: false,
+        });
         dialogVisible.value = false;
         message.success(t('修改成功'));
       }).catch((err) => {

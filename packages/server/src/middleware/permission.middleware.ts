@@ -32,11 +32,31 @@ export class PermissionMiddleware implements IMiddleware<Context, NextFunction> 
         return throwError(4100, '登录已过期');
       }
       ctx.tokenInfo = tokenInfo;
+      const urlWithoutQueryParams = ctx.request.url.replace(/\?.*$/g, '');
+      // 强制改密拦截：若当前登录态标记必须先改密，仅放行修改密码与登录状态查询接口
+      if (tokenInfo.mustChangePassword) {
+        const allowWhenMustChangePassword = new Set([
+          '/api/security/user_password',
+          '/api/security/user_info',
+          '/api/security/verify_login',
+        ]);
+        if (!allowWhenMustChangePassword.has(urlWithoutQueryParams)) {
+          const currentUser = await this.userModel.findById(tokenInfo.id, {
+            isEnabled: 1,
+            mustChangePassword: 1,
+          }).lean();
+          if (!currentUser || currentUser.isEnabled === false) {
+            return throwError(4100, '登录已过期');
+          }
+          if (currentUser.mustChangePassword) {
+            return throwError(4102, '请先修改初始密码后再继续操作');
+          }
+        }
+      }
       // isFree 模式下已完成 JWT 登录态校验，仅跳过 RBAC 路由表校验
       if (this.config.permission.isFree) {
         return await next();
       }
-      const urlWithoutQueryParams = ctx.request.url.replace(/\?.*$/g, '');
       const serverRouteInfoList: Pick<ServerRoutes, 'path' | 'method'>[] = []; //用户所拥有得权限列表
       const loginName = tokenInfo.loginName;
       const userInfo = await this.userModel.findOne({ loginName });

@@ -1,5 +1,6 @@
 import { resolve } from 'node:path';
 import { MidwayConfig } from '@midwayjs/core';
+import { DEFAULT_USER_PASSWORD_FALLBACK } from '../rules/rules.js';
 import { User } from '../entity/security/user.js';
 import { JwtSigningKey } from '../entity/security/jwt_signing_key.js';
 import { ClientMenu } from '../entity/security/client_menu.js';
@@ -207,7 +208,7 @@ export default (): MidwayConfig => {
     },
     security: {
       strictPassword: true,
-      defaultUserPassword: '111111',
+      defaultUserPassword: (process.env.DEFAULT_USER_PASSWORD || '').trim() || DEFAULT_USER_PASSWORD_FALLBACK,
       allowEmailRegister: process.env.ALLOW_EMAIL_REGISTER === 'true', // 是否允许邮箱注册，默认false
       allowGuestLogin: process.env.ALLOW_GUEST_LOGIN === 'true', // 是否允许游客一键创建账号，默认false
     },

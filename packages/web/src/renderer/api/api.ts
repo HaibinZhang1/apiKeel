@@ -217,6 +217,19 @@ axiosInstance.interceptors.response.use(
             });
           }
           return Promise.reject(new Error(i18n.global.t('登录已过期')));
+        case 4102: //必须先修改初始/重置密码
+          try {
+            const runtimeStore = useRuntime();
+            runtimeStore.updateUserInfo({ mustChangePassword: true });
+          } catch {
+            runtimeCache.updateUserInfo({ mustChangePassword: true });
+          }
+          ElMessage({
+            message: i18n.global.t(errorMsg || '请先修改初始密码后再继续操作'),
+            grouping: true,
+            type: 'warning',
+          });
+          return Promise.reject(new Error(i18n.global.t(errorMsg || '请先修改初始密码后再继续操作')));
         case 4200: //代理错误
           return Promise.reject(new Error(errorMsg));
         case 4002: //暂无权限（项目无权限或签名异常，不清除当前登录态）

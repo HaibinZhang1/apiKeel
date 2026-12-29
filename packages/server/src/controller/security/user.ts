@@ -88,6 +88,8 @@ export class UserController {
   }  /**
    * 修改密码(用户主动修改)
    */
+  @ReqSign()
+  @ReqLimit({ ttl: 1000 * 60 * 15, max: 10, limitBy: 'user', errorMsg: '修改密码操作过于频繁，请稍后再试' })
   @Put('/security/user_password')
   async changePasswordByUser(@Body() params: ChangePasswordByUserDto) {
     const data = await this.userService.changePasswordByUser(params);
@@ -96,10 +98,20 @@ export class UserController {
   /**
    * 管理员重置密码
    */
+  @ReqSign()
+  @ReqLimit({ ttl: 1000 * 60 * 15, max: 30, limitBy: 'user', errorMsg: '重置密码操作过于频繁，请稍后再试' })
   @Put('/security/reset_password')
   @UseGuard(AdminGuard)
   async resetPasswordByAdmin(@Body() params: ResetPasswordByAdminDto) {
     const data = await this.userService.resetPasswordByAdmin(params);
+    return data;
+  }
+  /**
+   * 获取新建/导入用户的默认初始密码（仅系统管理员或团队管理员可访问）
+   */
+  @Get('/security/default_user_password')
+  async getDefaultUserPassword() {
+    const data = await this.userService.getDefaultUserPassword();
     return data;
   }
   /**

@@ -136,6 +136,7 @@ export type LoginTokenInfo = {
   loginName: User['loginName'];
   role: 'user' | 'admin';
   token: string;
+  mustChangePassword?: boolean;
 };
 
 export type RequestMethod =

@@ -67,7 +67,7 @@
     <SAddUserDialog v-model="addUserDialog" @success="getData"></SAddUserDialog>
     <SImportUserDialog v-model="importUserDialog" @success="getData"></SImportUserDialog>
     <SEditUserDialog v-if="editUserDialog" v-model="editUserDialog" :user-id="editUserId" @success="getData"></SEditUserDialog>
-    <SResetPasswordDialog v-if="resetPwdDialog" v-model="resetPwdDialog" :user-id="editUserId"></SResetPasswordDialog>
+    <SResetPasswordDialog v-if="resetPwdDialog" v-model="resetPwdDialog" :user-id="editUserId" :login-name="editLoginName"></SResetPasswordDialog>
   </div>
 </template>
 
@@ -91,6 +91,7 @@ const importUserDialog = ref(false) //------------------批量导入用户弹窗
 const editUserDialog = ref(false) //-----------------编辑用户弹窗
 const resetPwdDialog = ref(false) //-----------------重置密码弹窗
 const editUserId = ref('') //------------------------编辑时候用户id
+const editLoginName = ref('') //---------------------重置密码目标用户名
 const table = ref<{ getData: (params?: Record<string, unknown>) => void }>()    
 /*
 |--------------------------------------------------------------------------
@@ -136,8 +137,9 @@ const handleOpenEditUser = (row: { _id: string }) => {
   editUserDialog.value = true;
 }
 //重置密码
-const handleResetPassword = (row: { _id: string }) => {
+const handleResetPassword = (row: { _id: string; loginName?: string }) => {
   editUserId.value = row._id;
+  editLoginName.value = row.loginName || '';
   resetPwdDialog.value = true;
 }
 
