@@ -34,6 +34,16 @@
         <button type="button" class="tool-btn" :title="t('插入表格')" @click="insertTable">
           <Table2 :size="14" />
         </button>
+        <button
+          v-if="enableInteractiveTable"
+          type="button"
+          class="tool-btn tool-btn--accent"
+          :title="t('插入可回填协作表格')"
+          @click="emit('insert-interactive-table')"
+        >
+          <ClipboardCheck :size="14" />
+          <span class="btn-label">{{ t('可回填表格') }}</span>
+        </button>
       </div>
       <div class="view-mode-switch">
         <button
@@ -84,21 +94,24 @@
 <script setup lang="ts">
 import { nextTick, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { Bold, Code, FileCode, Italic, Link2, List, ListOrdered, Quote, Table2 } from 'lucide-vue-next';
+import { Bold, ClipboardCheck, Code, FileCode, Italic, Link2, List, ListOrdered, Quote, Table2 } from 'lucide-vue-next';
 import MarkdownPreview from './MarkdownPreview.vue';
 
 const props = withDefaults(defineProps<{
   modelValue: string;
   placeholder?: string;
   height?: number;
+  enableInteractiveTable?: boolean;
 }>(), {
   modelValue: '',
   placeholder: '',
   height: 380,
+  enableInteractiveTable: false,
 });
 
 const emit = defineEmits<{
   'update:modelValue': [value: string];
+  'insert-interactive-table': [];
 }>();
 
 const { t } = useI18n();
@@ -185,6 +198,10 @@ const insertLink = () => {
 const insertTable = () => {
   insertBlock(`| ${t('列1')} | ${t('列2')} |\n| --- | --- |\n| ${t('内容1')} | ${t('内容2')} |`);
 };
+
+defineExpose({
+  insertBlock,
+});
 </script>
 
 <style lang="scss" scoped>
@@ -237,6 +254,22 @@ const insertTable = () => {
 
       &:hover {
         background: var(--el-fill-color-darker);
+      }
+
+      &--accent {
+        gap: 4px;
+        padding: 0 8px;
+        color: var(--el-color-primary);
+        background: var(--el-color-primary-light-9);
+
+        &:hover {
+          background: var(--el-color-primary-light-8);
+        }
+
+        .btn-label {
+          font-size: 12px;
+          font-weight: 500;
+        }
       }
     }
 

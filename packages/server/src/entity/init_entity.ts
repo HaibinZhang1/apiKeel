@@ -399,6 +399,27 @@ const INITIAL_SERVER_ROUTES = [
     name: '团队管理员下载团队公告附件',
     path: '/api/group/announcement/attachment/download',
   },
+  {
+    _id: '6f1e85a991093c38a013ca15',
+    groupName: '团队管理-公告',
+    method: 'post',
+    name: '团队管理员锁定或解锁公告收集',
+    path: '/api/group/announcement/lock',
+  },
+  {
+    _id: '6f1e85a991093c38a013ca16',
+    groupName: '团队管理-公告',
+    method: 'get',
+    name: '团队管理员查看公告回执与表格汇总',
+    path: '/api/group/announcement/summary',
+  },
+  {
+    _id: '6f1e85a991093c38a013ca17',
+    groupName: '团队管理-公告',
+    method: 'get',
+    name: '团队管理员导出公告汇总Excel',
+    path: '/api/group/announcement/summary/export',
+  },
   // 系统公告管理（仅管理员）
   {
     _id: '6f1e85a991093c38a013c901',
@@ -470,6 +491,27 @@ const INITIAL_SERVER_ROUTES = [
     name: '管理员下载公告附件',
     path: '/api/admin/announcement/attachment/download',
   },
+  {
+    _id: '6f1e85a991093c38a013c90b',
+    groupName: '系统公告-管理',
+    method: 'post',
+    name: '管理员锁定或解锁公告收集',
+    path: '/api/admin/announcement/lock',
+  },
+  {
+    _id: '6f1e85a991093c38a013c90c',
+    groupName: '系统公告-管理',
+    method: 'get',
+    name: '管理员查看公告回执与表格汇总',
+    path: '/api/admin/announcement/summary',
+  },
+  {
+    _id: '6f1e85a991093c38a013c90d',
+    groupName: '系统公告-管理',
+    method: 'get',
+    name: '管理员导出公告汇总Excel',
+    path: '/api/admin/announcement/summary/export',
+  },
   // 消息通知与公告接收（所有登录用户）
   {
     _id: '6f1e85a991093c38a013c911',
@@ -526,6 +568,34 @@ const INITIAL_SERVER_ROUTES = [
     method: 'get',
     name: '下载可见公告附件',
     path: '/api/notification/announcement/attachment/download',
+  },
+  {
+    _id: '6f1e85a991093c38a013c919',
+    groupName: '消息通知中心',
+    method: 'get',
+    name: '获取公告最新协作确认与表格回填记录',
+    path: '/api/notification/announcement/responses',
+  },
+  {
+    _id: '6f1e85a991093c38a013c91a',
+    groupName: '消息通知中心',
+    method: 'post',
+    name: '提交或更新公告级确认与答复',
+    path: '/api/notification/announcement/confirm',
+  },
+  {
+    _id: '6f1e85a991093c38a013c91b',
+    groupName: '消息通知中心',
+    method: 'post',
+    name: '提交或更新公告表格行确认与回填',
+    path: '/api/notification/announcement/table_row/respond',
+  },
+  {
+    _id: '6f1e85a991093c38a013c91c',
+    groupName: '消息通知中心',
+    method: 'delete',
+    name: '撤销公告表格行确认与回填',
+    path: '/api/notification/announcement/table_row/respond',
   },
   //组相关
   {
@@ -1623,6 +1693,9 @@ export async function initRoles(roleModel: ReturnModelType<typeof Role>) {
     '6f1e85a991093c38a013ca12',
     '6f1e85a991093c38a013ca13',
     '6f1e85a991093c38a013ca14',
+    '6f1e85a991093c38a013ca15',
+    '6f1e85a991093c38a013ca16',
+    '6f1e85a991093c38a013ca17',
     '6f1e85a991093c38a013c911',
     '6f1e85a991093c38a013c912',
     '6f1e85a991093c38a013c913',
@@ -1631,6 +1704,10 @@ export async function initRoles(roleModel: ReturnModelType<typeof Role>) {
     '6f1e85a991093c38a013c916',
     '6f1e85a991093c38a013c917',
     '6f1e85a991093c38a013c918',
+    '6f1e85a991093c38a013c919',
+    '6f1e85a991093c38a013c91a',
+    '6f1e85a991093c38a013c91b',
+    '6f1e85a991093c38a013c91c',
     '6f1e85a991093c38a013cb01',
     '6f1e85a991093c38a013cb02',
     '6f1e85a991093c38a013cb03',
@@ -1653,6 +1730,9 @@ export async function initRoles(roleModel: ReturnModelType<typeof Role>) {
     '6f1e85a991093c38a013c908',
     '6f1e85a991093c38a013c909',
     '6f1e85a991093c38a013c90a',
+    '6f1e85a991093c38a013c90b',
+    '6f1e85a991093c38a013c90c',
+    '6f1e85a991093c38a013c90d',
   ];
   await Promise.all([
     ...roleIds.map(roleId => roleModel.updateOne(

@@ -6,8 +6,15 @@ import type {
   AdminAnnouncementListResponse,
   AdminGroupOption,
   AnnouncementAttachmentItem,
+  AnnouncementResponsesRefreshPayload,
+  AnnouncementSummaryResponse,
+  ConfirmAnnouncementPayload,
+  ConfirmAnnouncementResult,
   NotificationSummaryResponse,
+  RespondTableRowPayload,
+  RevokeTableRowPayload,
   SaveAnnouncementPayload,
+  TableRowResponseItem,
   UserAnnouncementDetail,
   UserAnnouncementListResponse,
   UserAnnouncementQueryParams,
@@ -89,6 +96,34 @@ export const confirmForceAnnouncementPopupApi = (_id: string) => {
   >('/api/notification/announcement/confirm_popup', { _id });
 };
 
+export const fetchUserAnnouncementResponsesApi = (_id: string) => {
+  return request.get<
+    CommonResponse<AnnouncementResponsesRefreshPayload>,
+    CommonResponse<AnnouncementResponsesRefreshPayload>
+  >('/api/notification/announcement/responses', { params: { _id } });
+};
+
+export const confirmAnnouncementApi = (payload: ConfirmAnnouncementPayload) => {
+  return request.post<
+    CommonResponse<ConfirmAnnouncementResult>,
+    CommonResponse<ConfirmAnnouncementResult>
+  >('/api/notification/announcement/confirm', payload);
+};
+
+export const respondAnnouncementTableRowApi = (payload: RespondTableRowPayload) => {
+  return request.post<
+    CommonResponse<TableRowResponseItem>,
+    CommonResponse<TableRowResponseItem>
+  >('/api/notification/announcement/table_row/respond', payload);
+};
+
+export const revokeAnnouncementTableRowApi = (payload: RevokeTableRowPayload) => {
+  return request.delete<
+    CommonResponse<{ revoked: boolean }>,
+    CommonResponse<{ revoked: boolean }>
+  >('/api/notification/announcement/table_row/respond', { data: payload });
+};
+
 // ==================== 管理员公告推送与历史接口 ====================
 
 export const fetchAdminAnnouncementGroups = () => {
@@ -153,6 +188,20 @@ export const deleteAdminAnnouncement = (_id: string) => {
   );
 };
 
+export const setAdminAnnouncementLockApi = (_id: string, locked: boolean) => {
+  return request.post<
+    CommonResponse<{ _id: string; isCollectionLocked: boolean }>,
+    CommonResponse<{ _id: string; isCollectionLocked: boolean }>
+  >('/api/admin/announcement/lock', { _id, locked });
+};
+
+export const fetchAdminAnnouncementSummaryApi = (_id: string) => {
+  return request.get<
+    CommonResponse<AnnouncementSummaryResponse>,
+    CommonResponse<AnnouncementSummaryResponse>
+  >('/api/admin/announcement/summary', { params: { _id } });
+};
+
 // ==================== 团队管理员公告接口（按所管团队隔离） ====================
 
 export const fetchTeamAnnouncementList = (params: {
@@ -208,6 +257,75 @@ export const deleteTeamAnnouncement = (_id: string) => {
     '/api/group/announcement/delete',
     { data: { _id } }
   );
+};
+
+export const setTeamAnnouncementLockApi = (_id: string, locked: boolean) => {
+  return request.post<
+    CommonResponse<{ _id: string; isCollectionLocked: boolean }>,
+    CommonResponse<{ _id: string; isCollectionLocked: boolean }>
+  >('/api/group/announcement/lock', { _id, locked });
+};
+
+export const fetchTeamAnnouncementSummaryApi = (_id: string, groupId?: string) => {
+  return request.get<
+    CommonResponse<AnnouncementSummaryResponse>,
+    CommonResponse<AnnouncementSummaryResponse>
+  >('/api/group/announcement/summary', { params: { _id, groupId } });
+};
+
+export const exportAnnouncementSummaryExcel = async (options: {
+  scope: 'admin' | 'team';
+  announcementId: string;
+  groupId?: string;
+  fallbackFileName?: string;
+}) => {
+  const url = options.scope === 'team'
+    ? '/api/group/announcement/summary/export'
+    : '/api/admin/announcement/summary/export';
+  const params: Record<string, string> = { _id: options.announcementId };
+  if (options.scope === 'team' && options.groupId) {
+    params.groupId = options.groupId;
+  }
+
+  if (!isDesktop()) {
+    const ticketRes = await request.get<
+      CommonResponse<{ ticket: string; fileName: string; size: number }>,
+      CommonResponse<{ ticket: string; fileName: string; size: number }>
+    >(url, {
+      params: { ...params, mode: 'ticket' },
+    });
+    const ticket = ticketRes.data?.ticket;
+    if (!ticket) {
+      throw new Error('Failed to issue export ticket');
+    }
+    const baseUrl = String(request.defaults.baseURL || '').replace(/\/+$/, '');
+    const streamUrl = `${baseUrl}/api/announcement/export/stream?ticket=${encodeURIComponent(ticket)}`;
+    const downloadElement = document.createElement('a');
+    downloadElement.href = streamUrl;
+    downloadElement.download = ticketRes.data.fileName || options.fallbackFileName || 'summary.xlsx';
+    downloadElement.style.display = 'none';
+    document.body.appendChild(downloadElement);
+    downloadElement.click();
+    document.body.removeChild(downloadElement);
+    return;
+  }
+
+  const res = await request.get<DownloadAttachmentResponse, DownloadAttachmentResponse>(url, {
+    params,
+    responseType: 'blob',
+    timeout: 0,
+  });
+  const blob = res.data instanceof Blob ? res.data : new Blob([res.data]);
+  const blobUrl = URL.createObjectURL(blob);
+  const downloadElement = document.createElement('a');
+  downloadElement.href = blobUrl;
+  downloadElement.download = res.fileName || options.fallbackFileName || 'summary.xlsx';
+  document.body.appendChild(downloadElement);
+  downloadElement.click();
+  document.body.removeChild(downloadElement);
+  setTimeout(() => {
+    URL.revokeObjectURL(blobUrl);
+  }, 1000);
 };
 
 // ==================== 公告附件上传与下载接口 ====================

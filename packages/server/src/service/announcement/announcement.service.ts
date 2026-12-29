@@ -17,9 +17,13 @@ import { nanoid } from 'nanoid';
 import {
   Announcement,
   AnnouncementAttachmentRef,
+  AnnouncementConfirmMode,
   AnnouncementGroupSnapshot,
+  AnnouncementInteractiveTable,
   AnnouncementLevel,
   AnnouncementOperator,
+  AnnouncementReplyMode,
+  AnnouncementResponseVisibility,
   AnnouncementStatus,
   AnnouncementTargetType,
 } from '../../entity/announcement/announcement.js';
@@ -27,13 +31,24 @@ import {
   AnnouncementAttachment,
   AnnouncementAttachmentScope,
 } from '../../entity/announcement/announcement_attachment.js';
-import { AnnouncementRead } from '../../entity/announcement/announcement_read.js';
+import {
+  AnnouncementConfirmStatus,
+  AnnouncementRead,
+} from '../../entity/announcement/announcement_read.js';
+import {
+  AnnouncementTableResponse,
+  TableFieldValue,
+} from '../../entity/announcement/announcement_table_response.js';
 import { Group } from '../../entity/security/group.js';
+import { User } from '../../entity/security/user.js';
 import {
   AdminAnnouncementListDTO,
   AnnouncementPublishMode,
+  ConfirmAnnouncementDTO,
   CreateAnnouncementDTO,
   PublishAnnouncementDTO,
+  RespondTableRowDTO,
+  RevokeTableRowResponseDTO,
   TeamAnnouncementListDTO,
   UpdateAnnouncementDTO,
   UserAnnouncementListDTO,
@@ -42,6 +57,17 @@ import { LoginTokenInfo, UploadConfig } from '../../types/types.js';
 import { throwError } from '../../utils/utils.js';
 import { InboxNotificationService } from '../notification/inbox_notification.service.js';
 import type { UserInboxListDto } from '../../types/dto/subscription/subscription.dto.js';
+import {
+  buildAnnouncementSummaryExcelBuffer,
+  ExistingTableResponseUsage,
+  normalizeAndValidateInteractiveTables,
+  resolveEffectiveConfirmMode,
+  resolveEffectiveReplyMode,
+  resolveEffectiveResponseVisibility,
+  SummaryMemberExportItem,
+  SummaryTableExportItem,
+  validateAndNormalizeRowResponseInput,
+} from './announcement_table.helper.js';
 
 const OBJECT_ID_REGEX = /^[a-f\d]{24}$/i;
 const TICKET_REGEX = /^[a-f\d]{32,128}$/i;
@@ -69,6 +95,12 @@ class AttachmentTooLargeError extends Error {
 
 type DownloadTicketPayload = {
   storagePath: string;
+  fileName: string;
+  size: number;
+};
+
+type ExportTicketPayload = {
+  bufferBase64: string;
   fileName: string;
   size: number;
 };
@@ -154,8 +186,14 @@ export class AnnouncementService {
   @InjectEntityModel(AnnouncementRead)
     announcementReadModel: ReturnModelType<typeof AnnouncementRead>;
 
+  @InjectEntityModel(AnnouncementTableResponse)
+    announcementTableResponseModel: ReturnModelType<typeof AnnouncementTableResponse>;
+
   @InjectEntityModel(Group)
     groupModel: ReturnModelType<typeof Group>;
+
+  @InjectEntityModel(User)
+    userModel: ReturnModelType<typeof User>;
 
   @Inject()
     ctx: AnnouncementContext;
@@ -807,8 +845,27 @@ export class AnnouncementService {
     const bannerExpireAt = showBanner
       ? parseOptionalDate(params.bannerExpireAt, '横幅截止时间') ?? null
       : null;
-    const forcePopup = Boolean(params.forcePopup);
+    const confirmMode: AnnouncementConfirmMode = params.confirmMode
+      ? params.confirmMode
+      : params.forcePopup
+        ? 'required'
+        : 'none';
+    const forcePopup = confirmMode === 'required'
+      ? (params.forcePopup !== undefined ? Boolean(params.forcePopup) : true)
+      : false;
+    const replyMode: AnnouncementReplyMode = params.replyMode || 'disabled';
+    const responseVisibility: AnnouncementResponseVisibility =
+      params.responseVisibility || 'all_recipients';
+    const deadlineAt = parseOptionalDate(params.deadlineAt, '确认截止时间') ?? null;
+    const allowEditAfterSubmit =
+      params.allowEditAfterSubmit !== undefined
+        ? Boolean(params.allowEditAfterSubmit)
+        : true;
     const publishMode: AnnouncementPublishMode = params.publishMode || 'draft';
+    const interactiveTables = normalizeAndValidateInteractiveTables(
+      params.interactiveTables,
+      { requireAtLeastOneRow: publishMode !== 'draft' }
+    );
     const now = new Date();
 
     let status: AnnouncementStatus = 'draft';
@@ -845,6 +902,13 @@ export class AnnouncementService {
       showBanner,
       bannerExpireAt,
       forcePopup,
+      confirmMode,
+      replyMode,
+      responseVisibility,
+      deadlineAt,
+      allowEditAfterSubmit,
+      isCollectionLocked: false,
+      interactiveTables,
       status,
       scheduledAt,
       publishedAt,
@@ -855,6 +919,40 @@ export class AnnouncementService {
       isEnabled: true,
     });
     return created.toObject();
+  }
+
+  private async getTableResponseUsage(
+    announcementId: string
+  ): Promise<ExistingTableResponseUsage> {
+    const docs = await this.announcementTableResponseModel
+      .find(
+        { announcementId },
+        { tableId: 1, rowId: 1, fieldValues: 1 }
+      )
+      .lean();
+    const tableIdsWithResponses = new Set<string>();
+    const rowKeysWithResponses = new Set<string>();
+    const colKeysWithValues = new Set<string>();
+    for (const doc of docs) {
+      tableIdsWithResponses.add(doc.tableId);
+      rowKeysWithResponses.add(`${doc.tableId}:${doc.rowId}`);
+      const fv = doc.fieldValues || {};
+      for (const [colId, val] of Object.entries(fv)) {
+        if (
+          val !== undefined &&
+          val !== null &&
+          val !== '' &&
+          !(Array.isArray(val) && val.length === 0)
+        ) {
+          colKeysWithValues.add(`${doc.tableId}:${colId}`);
+        }
+      }
+    }
+    return {
+      tableIdsWithResponses,
+      rowKeysWithResponses,
+      colKeysWithValues,
+    };
   }
 
   async updateAnnouncement(
@@ -905,6 +1003,57 @@ export class AnnouncementService {
         : existing.bannerExpireAt ?? null
       : null;
 
+    const currentConfirmMode = resolveEffectiveConfirmMode(existing);
+    let nextConfirmMode: AnnouncementConfirmMode = currentConfirmMode;
+    if (params.confirmMode !== undefined) {
+      nextConfirmMode = params.confirmMode;
+    } else if (params.forcePopup !== undefined) {
+      nextConfirmMode = params.forcePopup ? 'required' : (currentConfirmMode === 'required' ? 'none' : currentConfirmMode);
+    }
+    const nextForcePopup =
+      nextConfirmMode === 'required'
+        ? (params.forcePopup !== undefined ? Boolean(params.forcePopup) : true)
+        : false;
+    const nextReplyMode: AnnouncementReplyMode =
+      params.replyMode !== undefined
+        ? params.replyMode
+        : resolveEffectiveReplyMode(existing);
+    const nextResponseVisibility: AnnouncementResponseVisibility =
+      params.responseVisibility !== undefined
+        ? params.responseVisibility
+        : resolveEffectiveResponseVisibility(existing);
+    const parsedDeadline = parseOptionalDate(params.deadlineAt, '确认截止时间');
+    const nextDeadlineAt =
+      parsedDeadline !== undefined ? parsedDeadline : existing.deadlineAt ?? null;
+    const nextAllowEditAfterSubmit =
+      params.allowEditAfterSubmit !== undefined
+        ? Boolean(params.allowEditAfterSubmit)
+        : existing.allowEditAfterSubmit !== false;
+
+    const willBePublishedOrScheduled =
+      params.publishMode === 'now' ||
+      params.publishMode === 'scheduled' ||
+      existing.status === 'published' ||
+      existing.status === 'scheduled';
+
+    let nextInteractiveTables: AnnouncementInteractiveTable[] =
+      existing.interactiveTables || [];
+    if (params.interactiveTables !== undefined) {
+      const usage = await this.getTableResponseUsage(params._id);
+      nextInteractiveTables = normalizeAndValidateInteractiveTables(
+        params.interactiveTables,
+        {
+          requireAtLeastOneRow: willBePublishedOrScheduled,
+          existingTables: existing.interactiveTables || [],
+          usage,
+        }
+      );
+    } else if (willBePublishedOrScheduled && nextInteractiveTables.length > 0) {
+      normalizeAndValidateInteractiveTables(nextInteractiveTables, {
+        requireAtLeastOneRow: true,
+      });
+    }
+
     const updatePayload: Record<string, unknown> = {
       title: params.title !== undefined ? params.title.trim() : existing.title,
       summary:
@@ -919,8 +1068,13 @@ export class AnnouncementService {
       level: params.level !== undefined ? params.level : existing.level,
       showBanner: nextShowBanner,
       bannerExpireAt: nextBannerExpireAt,
-      forcePopup:
-        params.forcePopup !== undefined ? params.forcePopup : existing.forcePopup,
+      forcePopup: nextForcePopup,
+      confirmMode: nextConfirmMode,
+      replyMode: nextReplyMode,
+      responseVisibility: nextResponseVisibility,
+      deadlineAt: nextDeadlineAt,
+      allowEditAfterSubmit: nextAllowEditAfterSubmit,
+      interactiveTables: nextInteractiveTables,
       updator: operator,
     };
 
@@ -971,6 +1125,11 @@ export class AnnouncementService {
     });
     if (!existing) {
       throwError(1003, '公告不存在');
+    }
+    if ((existing.interactiveTables || []).length > 0) {
+      normalizeAndValidateInteractiveTables(existing.interactiveTables, {
+        requireAtLeastOneRow: true,
+      });
     }
 
     const operator = this.getCurrentOperator();
@@ -1071,6 +1230,101 @@ export class AnnouncementService {
     return;
   }
 
+  private async buildAnnouncementStatsMap(announcementIds: string[]) {
+    const statsMap = new Map<
+      string,
+      {
+        readCount: number;
+        confirmedCount: number;
+        issueCount: number;
+        tableResponseCount: number;
+      }
+    >();
+    if (announcementIds.length === 0) {
+      return statsMap;
+    }
+
+    const [readAgg, tableAgg] = await Promise.all([
+      this.announcementReadModel.aggregate<{
+        _id: string;
+        readCount: number;
+        confirmedCount: number;
+        issueCount: number;
+      }>([
+        { $match: { announcementId: { $in: announcementIds } } },
+        {
+          $group: {
+            _id: '$announcementId',
+            readCount: {
+              $sum: {
+                $cond: [{ $ifNull: ['$readAt', false] }, 1, 0],
+              },
+            },
+            confirmedCount: {
+              $sum: {
+                $cond: [
+                  {
+                    $or: [
+                      { $ne: [{ $ifNull: ['$confirmedAt', null] }, null] },
+                      { $ne: [{ $ifNull: ['$popupConfirmedAt', null] }, null] },
+                    ],
+                  },
+                  1,
+                  0,
+                ],
+              },
+            },
+            issueCount: {
+              $sum: {
+                $cond: [{ $eq: ['$confirmStatus', 'issue'] }, 1, 0],
+              },
+            },
+          },
+        },
+      ]),
+      this.announcementTableResponseModel.aggregate<{
+        _id: string;
+        tableResponseCount: number;
+        tableIssueCount: number;
+      }>([
+        { $match: { announcementId: { $in: announcementIds } } },
+        {
+          $group: {
+            _id: '$announcementId',
+            tableResponseCount: { $sum: 1 },
+            tableIssueCount: {
+              $sum: {
+                $cond: [{ $eq: ['$status', 'issue'] }, 1, 0],
+              },
+            },
+          },
+        },
+      ]),
+    ]);
+
+    for (const item of readAgg) {
+      statsMap.set(item._id, {
+        readCount: item.readCount,
+        confirmedCount: item.confirmedCount,
+        issueCount: item.issueCount,
+        tableResponseCount: 0,
+      });
+    }
+    for (const item of tableAgg) {
+      const existing = statsMap.get(item._id) || {
+        readCount: 0,
+        confirmedCount: 0,
+        issueCount: 0,
+        tableResponseCount: 0,
+      };
+      existing.tableResponseCount = item.tableResponseCount;
+      existing.issueCount += item.tableIssueCount;
+      statsMap.set(item._id, existing);
+    }
+
+    return statsMap;
+  }
+
   async getAdminAnnouncementDetail(id: string) {
     this.assertObjectId(id);
     const announcement = await this.announcementModel
@@ -1079,22 +1333,34 @@ export class AnnouncementService {
     if (!announcement) {
       throwError(1003, '公告不存在');
     }
-    const [readCount, confirmedCount] = await Promise.all([
-      this.announcementReadModel.countDocuments({
-        announcementId: id,
-        readAt: { $exists: true, $ne: null },
-      }),
-      this.announcementReadModel.countDocuments({
-        announcementId: id,
-        popupConfirmedAt: { $exists: true, $ne: null },
-      }),
+    const [statsMap, usage] = await Promise.all([
+      this.buildAnnouncementStatsMap([id]),
+      this.getTableResponseUsage(id),
     ]);
+    const stats = statsMap.get(id);
+    const interactiveTables = announcement.interactiveTables || [];
     return {
       ...announcement,
       _id: String(announcement._id),
       attachments: announcement.attachments || [],
-      readCount,
-      confirmedCount,
+      confirmMode: resolveEffectiveConfirmMode(announcement),
+      replyMode: resolveEffectiveReplyMode(announcement),
+      responseVisibility: resolveEffectiveResponseVisibility(announcement),
+      deadlineAt: announcement.deadlineAt || null,
+      allowEditAfterSubmit: announcement.allowEditAfterSubmit !== false,
+      isCollectionLocked: Boolean(announcement.isCollectionLocked),
+      interactiveTables,
+      tableCount: interactiveTables.length,
+      hasInteractiveTables: interactiveTables.length > 0,
+      readCount: stats?.readCount ?? 0,
+      confirmedCount: stats?.confirmedCount ?? 0,
+      issueCount: stats?.issueCount ?? 0,
+      tableResponseCount: stats?.tableResponseCount ?? 0,
+      responseUsage: {
+        tableIds: Array.from(usage.tableIdsWithResponses),
+        rowKeys: Array.from(usage.rowKeysWithResponses),
+        colKeys: Array.from(usage.colKeysWithValues),
+      },
     };
   }
 
@@ -1118,7 +1384,7 @@ export class AnnouncementService {
     const [total, rows] = await Promise.all([
       this.announcementModel.countDocuments(query),
       this.announcementModel
-        .find(query, { contentMd: 0 })
+        .find(query, { contentMd: 0, 'interactiveTables.rows': 0 })
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(pageSize)
@@ -1126,38 +1392,7 @@ export class AnnouncementService {
     ]);
 
     const announcementIds = rows.map(row => String(row._id));
-    const statsMap = new Map<string, { readCount: number; confirmedCount: number }>();
-
-    if (announcementIds.length > 0) {
-      const aggregated = await this.announcementReadModel.aggregate<{
-        _id: string;
-        readCount: number;
-        confirmedCount: number;
-      }>([
-        { $match: { announcementId: { $in: announcementIds } } },
-        {
-          $group: {
-            _id: '$announcementId',
-            readCount: {
-              $sum: {
-                $cond: [{ $ifNull: ['$readAt', false] }, 1, 0],
-              },
-            },
-            confirmedCount: {
-              $sum: {
-                $cond: [{ $ifNull: ['$popupConfirmedAt', false] }, 1, 0],
-              },
-            },
-          },
-        },
-      ]);
-      for (const item of aggregated) {
-        statsMap.set(item._id, {
-          readCount: item.readCount,
-          confirmedCount: item.confirmedCount,
-        });
-      }
-    }
+    const statsMap = await this.buildAnnouncementStatsMap(announcementIds);
 
     return {
       total,
@@ -1166,12 +1401,23 @@ export class AnnouncementService {
       rows: rows.map(row => {
         const id = String(row._id);
         const stats = statsMap.get(id);
+        const tableCount = (row.interactiveTables || []).length;
         return {
           ...row,
           _id: id,
           attachments: row.attachments || [],
+          confirmMode: resolveEffectiveConfirmMode(row),
+          replyMode: resolveEffectiveReplyMode(row),
+          responseVisibility: resolveEffectiveResponseVisibility(row),
+          deadlineAt: row.deadlineAt || null,
+          allowEditAfterSubmit: row.allowEditAfterSubmit !== false,
+          isCollectionLocked: Boolean(row.isCollectionLocked),
+          tableCount,
+          hasInteractiveTables: tableCount > 0,
           readCount: stats?.readCount ?? 0,
           confirmedCount: stats?.confirmedCount ?? 0,
+          issueCount: stats?.issueCount ?? 0,
+          tableResponseCount: stats?.tableResponseCount ?? 0,
         };
       }),
     };
@@ -1266,7 +1512,7 @@ export class AnnouncementService {
     const [total, rows] = await Promise.all([
       this.announcementModel.countDocuments(query),
       this.announcementModel
-        .find(query, { contentMd: 0 })
+        .find(query, { contentMd: 0, 'interactiveTables.rows': 0 })
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(pageSize)
@@ -1274,33 +1520,7 @@ export class AnnouncementService {
     ]);
 
     const announcementIds = rows.map(row => String(row._id));
-    const statsMap = new Map<string, { readCount: number; confirmedCount: number }>();
-    if (announcementIds.length > 0) {
-      const aggregated = await this.announcementReadModel.aggregate<{
-        _id: string;
-        readCount: number;
-        confirmedCount: number;
-      }>([
-        { $match: { announcementId: { $in: announcementIds } } },
-        {
-          $group: {
-            _id: '$announcementId',
-            readCount: {
-              $sum: { $cond: [{ $ifNull: ['$readAt', false] }, 1, 0] },
-            },
-            confirmedCount: {
-              $sum: { $cond: [{ $ifNull: ['$popupConfirmedAt', false] }, 1, 0] },
-            },
-          },
-        },
-      ]);
-      for (const item of aggregated) {
-        statsMap.set(item._id, {
-          readCount: item.readCount,
-          confirmedCount: item.confirmedCount,
-        });
-      }
-    }
+    const statsMap = await this.buildAnnouncementStatsMap(announcementIds);
 
     return {
       total,
@@ -1309,12 +1529,23 @@ export class AnnouncementService {
       rows: rows.map(row => {
         const id = String(row._id);
         const stats = statsMap.get(id);
+        const tableCount = (row.interactiveTables || []).length;
         return {
           ...row,
           _id: id,
           attachments: row.attachments || [],
+          confirmMode: resolveEffectiveConfirmMode(row),
+          replyMode: resolveEffectiveReplyMode(row),
+          responseVisibility: resolveEffectiveResponseVisibility(row),
+          deadlineAt: row.deadlineAt || null,
+          allowEditAfterSubmit: row.allowEditAfterSubmit !== false,
+          isCollectionLocked: Boolean(row.isCollectionLocked),
+          tableCount,
+          hasInteractiveTables: tableCount > 0,
           readCount: stats?.readCount ?? 0,
           confirmedCount: stats?.confirmedCount ?? 0,
+          issueCount: stats?.issueCount ?? 0,
+          tableResponseCount: stats?.tableResponseCount ?? 0,
           canManage: this.canManageAnnouncementInTeamScope(row, managedGroupSet),
         };
       }),
@@ -1439,6 +1670,169 @@ export class AnnouncementService {
 
   // ==================== 用户端通知与公告接收 ====================
 
+  private async buildUserGroupNamesMap(
+    userIds: string[]
+  ): Promise<Map<string, string[]>> {
+    const result = new Map<string, string[]>();
+    const uniqueIds = Array.from(new Set(userIds.filter(Boolean)));
+    if (uniqueIds.length === 0) {
+      return result;
+    }
+    const now = new Date();
+    const groups = await this.groupModel
+      .find(
+        {
+          isEnabled: true,
+          'members.userId': { $in: uniqueIds },
+        },
+        { groupName: 1, members: 1 }
+      )
+      .lean();
+    const userSet = new Set(uniqueIds);
+    for (const group of groups) {
+      for (const member of group.members || []) {
+        if (!userSet.has(member.userId)) continue;
+        if (member.expireAt && new Date(member.expireAt).getTime() <= now.getTime()) {
+          continue;
+        }
+        const names = result.get(member.userId) || [];
+        if (!names.includes(group.groupName)) {
+          names.push(group.groupName);
+        }
+        result.set(member.userId, names);
+      }
+    }
+    return result;
+  }
+
+  private canSubmitToAnnouncement(
+    announcement: Pick<Announcement, 'isCollectionLocked' | 'deadlineAt'>
+  ): boolean {
+    if (announcement.isCollectionLocked) {
+      return false;
+    }
+    if (
+      announcement.deadlineAt &&
+      new Date(announcement.deadlineAt).getTime() <= Date.now()
+    ) {
+      return false;
+    }
+    return true;
+  }
+
+  private assertCanSubmitToAnnouncement(
+    announcement: Pick<Announcement, 'isCollectionLocked' | 'deadlineAt'>
+  ): void {
+    if (announcement.isCollectionLocked) {
+      throwError(1003, '管理员已结束本次公告收集，当前仅支持查看');
+    }
+    if (
+      announcement.deadlineAt &&
+      new Date(announcement.deadlineAt).getTime() <= Date.now()
+    ) {
+      throwError(1003, '已超过本次公告确认与填报截止时间');
+    }
+  }
+
+  private async buildAnnouncementCollaborationPayload(
+    announcement: Announcement & { _id: unknown },
+    userId: string
+  ) {
+    const id = String(announcement._id);
+    const visibility = resolveEffectiveResponseVisibility(announcement);
+    const showOthers = visibility === 'all_recipients';
+
+    const readFilter: Record<string, unknown> = showOthers
+      ? {
+        announcementId: id,
+        $or: [
+          { confirmedAt: { $exists: true, $ne: null } },
+          { popupConfirmedAt: { $exists: true, $ne: null } },
+          { replyText: { $exists: true, $ne: '' } },
+        ],
+      }
+      : { announcementId: id, userId };
+
+    const tableRespFilter: Record<string, unknown> = showOthers
+      ? { announcementId: id }
+      : { announcementId: id, userId };
+
+    const [readRecords, tableResponses] = await Promise.all([
+      this.announcementReadModel
+        .find(readFilter)
+        .sort({ confirmedAt: -1, updatedAt: -1 })
+        .lean(),
+      this.announcementTableResponseModel
+        .find(tableRespFilter)
+        .sort({ updatedAt: -1 })
+        .lean(),
+    ]);
+
+    const userIds = Array.from(
+      new Set([
+        ...readRecords.map(r => r.userId),
+        ...tableResponses.map(r => r.userId),
+      ])
+    );
+
+    const missingNameUserIds = Array.from(
+      new Set([
+        ...readRecords.filter(r => !r.userName).map(r => r.userId),
+        ...tableResponses.filter(r => !r.userName).map(r => r.userId),
+      ])
+    );
+
+    const [groupNamesMap, userDocs] = await Promise.all([
+      this.buildUserGroupNamesMap(userIds),
+      missingNameUserIds.length > 0
+        ? this.userModel
+          .find({ _id: { $in: missingNameUserIds } }, { _id: 1, loginName: 1 })
+          .lean()
+        : Promise.resolve([]),
+    ]);
+
+    const userNameFallbackMap = new Map(
+      userDocs.map(u => [String(u._id), u.loginName])
+    );
+
+    const announcementReplies = readRecords
+      .filter(r => Boolean(r.confirmedAt || r.popupConfirmedAt || (r.replyText || '').trim()))
+      .map(r => ({
+        userId: r.userId,
+        userName: r.userName || userNameFallbackMap.get(r.userId) || '未知成员',
+        groupNames: groupNamesMap.get(r.userId) || [],
+        confirmStatus:
+          r.confirmStatus ||
+          (r.confirmedAt || r.popupConfirmedAt ? 'confirmed' : ''),
+        replyText: r.replyText || '',
+        confirmedAt: r.confirmedAt || r.popupConfirmedAt || null,
+        updatedAt: r.replyUpdatedAt || r.confirmedAt || r.popupConfirmedAt || r.updatedAt || null,
+        isMe: r.userId === userId,
+      }));
+
+    const formattedTableResponses = tableResponses.map(r => ({
+      _id: String(r._id),
+      tableId: r.tableId,
+      rowId: r.rowId,
+      userId: r.userId,
+      userName: r.userName || userNameFallbackMap.get(r.userId) || '未知成员',
+      groupNames: groupNamesMap.get(r.userId) || [],
+      status: r.status,
+      replyText: r.replyText || '',
+      fieldValues: r.fieldValues || {},
+      version: r.version || 1,
+      submittedAt: r.submittedAt || r.createdAt || null,
+      updatedAt: r.updatedAt || r.submittedAt || null,
+      isMe: r.userId === userId,
+    }));
+
+    return {
+      announcementReplies,
+      tableResponses: formattedTableResponses,
+      serverTime: new Date().toISOString(),
+    };
+  }
+
   async getUserNotificationSummary() {
     const userId = this.ctx.tokenInfo.id;
     const now = new Date();
@@ -1457,6 +1851,13 @@ export class AnnouncementService {
         showBanner: 1,
         bannerExpireAt: 1,
         forcePopup: 1,
+        confirmMode: 1,
+        replyMode: 1,
+        responseVisibility: 1,
+        deadlineAt: 1,
+        allowEditAfterSubmit: 1,
+        isCollectionLocked: 1,
+        'interactiveTables.tableId': 1,
         publishedAt: 1,
         publisher: 1,
         creator: 1,
@@ -1470,6 +1871,7 @@ export class AnnouncementService {
         totalUnread: apiChangeUnread,
         announcementUnread: 0,
         apiChangeUnread,
+        pendingConfirmCount: 0,
         hasUrgent: false,
         activeBanners: [],
         pendingForcePopups: [],
@@ -1480,12 +1882,20 @@ export class AnnouncementService {
     const readDocs = await this.announcementReadModel
       .find(
         { userId, announcementId: { $in: ids } },
-        { announcementId: 1, readAt: 1, bannerDismissedAt: 1, popupConfirmedAt: 1 }
+        {
+          announcementId: 1,
+          readAt: 1,
+          bannerDismissedAt: 1,
+          popupConfirmedAt: 1,
+          confirmedAt: 1,
+          confirmStatus: 1,
+        }
       )
       .lean();
     const readMap = new Map(readDocs.map(doc => [doc.announcementId, doc]));
 
     let announcementUnread = 0;
+    let pendingConfirmCount = 0;
     let hasUrgent = false;
     const activeBanners: Record<string, unknown>[] = [];
     const pendingPopupIds: string[] = [];
@@ -1494,8 +1904,12 @@ export class AnnouncementService {
       const id = String(item._id);
       const readState = readMap.get(id);
       const isRead = Boolean(readState?.readAt);
-      const isPopupConfirmed = Boolean(readState?.popupConfirmedAt);
+      const isConfirmed = Boolean(readState?.confirmedAt || readState?.popupConfirmedAt);
       const bannerDismissed = Boolean(readState?.bannerDismissedAt);
+      const confirmMode = resolveEffectiveConfirmMode(item);
+      const replyMode = resolveEffectiveReplyMode(item);
+      const tableCount = (item.interactiveTables || []).length;
+      const canSubmit = this.canSubmitToAnnouncement(item);
 
       if (!isRead) {
         announcementUnread += 1;
@@ -1504,7 +1918,8 @@ export class AnnouncementService {
         }
       }
 
-      if (item.forcePopup && !isPopupConfirmed) {
+      if (confirmMode === 'required' && !isConfirmed && canSubmit) {
+        pendingConfirmCount += 1;
         hasUrgent = true;
         pendingPopupIds.push(id);
       }
@@ -1520,6 +1935,12 @@ export class AnnouncementService {
           targetType: item.targetType,
           targetGroupSnapshots: item.targetGroupSnapshots || [],
           forcePopup: Boolean(item.forcePopup),
+          confirmMode,
+          replyMode,
+          deadlineAt: item.deadlineAt || null,
+          isConfirmed,
+          hasInteractiveTables: tableCount > 0,
+          tableCount,
           publishedAt: item.publishedAt,
           isRead,
           attachmentCount: (item.attachments || []).length,
@@ -1540,25 +1961,42 @@ export class AnnouncementService {
     let pendingForcePopups: Record<string, unknown>[] = [];
     if (pendingPopupIds.length > 0) {
       const popupDocs = await this.announcementModel
-        .find({ _id: { $in: pendingPopupIds }, isEnabled: true, status: 'published' })
+        .find(
+          { _id: { $in: pendingPopupIds }, isEnabled: true, status: 'published' },
+          { 'interactiveTables.rows': 0 }
+        )
         .lean();
       pendingForcePopups = popupDocs
-        .map(doc => ({
-          _id: String(doc._id),
-          title: doc.title,
-          summary: doc.summary,
-          contentMd: doc.contentMd,
-          attachments: doc.attachments || [],
-          level: doc.level,
-          targetType: doc.targetType,
-          targetGroupSnapshots: doc.targetGroupSnapshots || [],
-          showBanner: Boolean(doc.showBanner),
-          forcePopup: Boolean(doc.forcePopup),
-          publishedAt: doc.publishedAt,
-          publisher: doc.publisher || doc.creator,
-          isRead: Boolean(readMap.get(String(doc._id))?.readAt),
-          isPopupConfirmed: false,
-        }))
+        .map(doc => {
+          const id = String(doc._id);
+          const tableCount = (doc.interactiveTables || []).length;
+          return {
+            _id: id,
+            title: doc.title,
+            summary: doc.summary,
+            contentMd: tableCount > 0 ? '' : doc.contentMd,
+            attachments: doc.attachments || [],
+            level: doc.level,
+            targetType: doc.targetType,
+            targetGroupSnapshots: doc.targetGroupSnapshots || [],
+            showBanner: Boolean(doc.showBanner),
+            forcePopup: Boolean(doc.forcePopup),
+            confirmMode: resolveEffectiveConfirmMode(doc),
+            replyMode: resolveEffectiveReplyMode(doc),
+            responseVisibility: resolveEffectiveResponseVisibility(doc),
+            deadlineAt: doc.deadlineAt || null,
+            allowEditAfterSubmit: doc.allowEditAfterSubmit !== false,
+            isCollectionLocked: Boolean(doc.isCollectionLocked),
+            hasInteractiveTables: tableCount > 0,
+            tableCount,
+            publishedAt: doc.publishedAt,
+            publisher: doc.publisher || doc.creator,
+            isRead: Boolean(readMap.get(id)?.readAt),
+            isPopupConfirmed: false,
+            isConfirmed: false,
+            confirmStatus: '',
+          };
+        })
         .sort((a, b) => {
           const priorityDiff =
             LEVEL_PRIORITY[b.level as AnnouncementLevel] -
@@ -1574,6 +2012,7 @@ export class AnnouncementService {
       totalUnread: announcementUnread + apiChangeUnread,
       announcementUnread,
       apiChangeUnread,
+      pendingConfirmCount,
       hasUrgent,
       activeBanners,
       pendingForcePopups,
@@ -1642,6 +2081,38 @@ export class AnnouncementService {
       }
     }
 
+    if (params.confirmFilter === 'pending' || params.confirmFilter === 'confirmed') {
+      const confirmedDocs = await this.announcementReadModel
+        .find(
+          {
+            userId,
+            $or: [
+              { confirmedAt: { $exists: true, $ne: null } },
+              { popupConfirmedAt: { $exists: true, $ne: null } },
+            ],
+          },
+          { announcementId: 1 }
+        )
+        .lean();
+      const confirmedIds = confirmedDocs.map(doc => doc.announcementId);
+      if (params.confirmFilter === 'confirmed') {
+        if (confirmedIds.length === 0) {
+          return { total: 0, pageNum, pageSize, rows: [] };
+        }
+        andConditions.push({ _id: { $in: confirmedIds } });
+      } else {
+        andConditions.push({
+          $or: [
+            { confirmMode: { $in: ['required', 'optional'] } },
+            { forcePopup: true },
+          ],
+        });
+        if (confirmedIds.length > 0) {
+          andConditions.push({ _id: { $nin: confirmedIds } });
+        }
+      }
+    }
+
     const finalQuery =
       andConditions.length === 1 ? andConditions[0] : { $and: andConditions };
 
@@ -1649,7 +2120,7 @@ export class AnnouncementService {
     const [total, rows] = await Promise.all([
       this.announcementModel.countDocuments(finalQuery),
       this.announcementModel
-        .find(finalQuery, { contentMd: 0 })
+        .find(finalQuery, { contentMd: 0, 'interactiveTables.rows': 0 })
         .sort({ publishedAt: -1 })
         .skip(skip)
         .limit(pageSize)
@@ -1657,15 +2128,32 @@ export class AnnouncementService {
     ]);
 
     const pageIds = rows.map(row => String(row._id));
-    const readDocs = pageIds.length > 0
-      ? await this.announcementReadModel
-        .find(
-          { userId, announcementId: { $in: pageIds } },
-          { announcementId: 1, readAt: 1, popupConfirmedAt: 1 }
-        )
-        .lean()
-      : [];
+    const [readDocs, myTableCounts] = pageIds.length > 0
+      ? await Promise.all([
+        this.announcementReadModel
+          .find(
+            { userId, announcementId: { $in: pageIds } },
+            {
+              announcementId: 1,
+              readAt: 1,
+              popupConfirmedAt: 1,
+              confirmedAt: 1,
+              confirmStatus: 1,
+              replyText: 1,
+            }
+          )
+          .lean(),
+        this.announcementTableResponseModel.aggregate<{
+          _id: string;
+          count: number;
+        }>([
+          { $match: { userId, announcementId: { $in: pageIds } } },
+          { $group: { _id: '$announcementId', count: { $sum: 1 } } },
+        ]),
+      ])
+      : [[], []];
     const readMap = new Map(readDocs.map(doc => [doc.announcementId, doc]));
+    const tableCountMap = new Map(myTableCounts.map(item => [item._id, item.count]));
 
     return {
       total,
@@ -1674,6 +2162,9 @@ export class AnnouncementService {
       rows: rows.map(row => {
         const id = String(row._id);
         const state = readMap.get(id);
+        const isConfirmed = Boolean(state?.confirmedAt || state?.popupConfirmedAt);
+        const confirmedAt = state?.confirmedAt || state?.popupConfirmedAt || null;
+        const tableCount = (row.interactiveTables || []).length;
         return {
           _id: id,
           title: row.title,
@@ -1684,12 +2175,26 @@ export class AnnouncementService {
           targetGroupSnapshots: row.targetGroupSnapshots || [],
           showBanner: Boolean(row.showBanner),
           forcePopup: Boolean(row.forcePopup),
+          confirmMode: resolveEffectiveConfirmMode(row),
+          replyMode: resolveEffectiveReplyMode(row),
+          responseVisibility: resolveEffectiveResponseVisibility(row),
+          deadlineAt: row.deadlineAt || null,
+          allowEditAfterSubmit: row.allowEditAfterSubmit !== false,
+          isCollectionLocked: Boolean(row.isCollectionLocked),
+          hasInteractiveTables: tableCount > 0,
+          tableCount,
           publishedAt: row.publishedAt,
           publisher: row.publisher || row.creator,
           isRead: Boolean(state?.readAt),
           readAt: state?.readAt || null,
-          isPopupConfirmed: Boolean(state?.popupConfirmedAt),
-          popupConfirmedAt: state?.popupConfirmedAt || null,
+          isPopupConfirmed: isConfirmed,
+          popupConfirmedAt: confirmedAt,
+          isConfirmed,
+          confirmedAt,
+          confirmStatus:
+            state?.confirmStatus || (isConfirmed ? 'confirmed' : ''),
+          myReplyText: state?.replyText || '',
+          myTableRespondedCount: tableCountMap.get(id) ?? 0,
         };
       }),
     };
@@ -1698,9 +2203,17 @@ export class AnnouncementService {
   async getUserAnnouncementDetail(id: string) {
     const userId = this.ctx.tokenInfo.id;
     const announcement = await this.assertUserCanViewAnnouncement(id, userId);
-    const readState = await this.announcementReadModel
-      .findOne({ announcementId: id, userId })
-      .lean();
+    const [readState, collab] = await Promise.all([
+      this.announcementReadModel.findOne({ announcementId: id, userId }).lean(),
+      this.buildAnnouncementCollaborationPayload(announcement, userId),
+    ]);
+    const isConfirmed = Boolean(
+      readState?.confirmedAt || readState?.popupConfirmedAt
+    );
+    const confirmedAt = readState?.confirmedAt || readState?.popupConfirmedAt || null;
+    const interactiveTables = announcement.interactiveTables || [];
+    const canSubmit = this.canSubmitToAnnouncement(announcement);
+
     return {
       _id: String(announcement._id),
       title: announcement.title,
@@ -1713,12 +2226,45 @@ export class AnnouncementService {
       showBanner: Boolean(announcement.showBanner),
       bannerExpireAt: announcement.bannerExpireAt || null,
       forcePopup: Boolean(announcement.forcePopup),
+      confirmMode: resolveEffectiveConfirmMode(announcement),
+      replyMode: resolveEffectiveReplyMode(announcement),
+      responseVisibility: resolveEffectiveResponseVisibility(announcement),
+      deadlineAt: announcement.deadlineAt || null,
+      allowEditAfterSubmit: announcement.allowEditAfterSubmit !== false,
+      isCollectionLocked: Boolean(announcement.isCollectionLocked),
+      canSubmit,
+      interactiveTables,
+      tableCount: interactiveTables.length,
+      hasInteractiveTables: interactiveTables.length > 0,
       publishedAt: announcement.publishedAt,
       publisher: announcement.publisher || announcement.creator,
       isRead: Boolean(readState?.readAt),
       readAt: readState?.readAt || null,
-      isPopupConfirmed: Boolean(readState?.popupConfirmedAt),
-      popupConfirmedAt: readState?.popupConfirmedAt || null,
+      isPopupConfirmed: isConfirmed,
+      popupConfirmedAt: confirmedAt,
+      isConfirmed,
+      confirmedAt,
+      confirmStatus:
+        readState?.confirmStatus || (isConfirmed ? 'confirmed' : ''),
+      myReplyText: readState?.replyText || '',
+      announcementReplies: collab.announcementReplies,
+      tableResponses: collab.tableResponses,
+      serverTime: collab.serverTime,
+    };
+  }
+
+  async getUserAnnouncementResponses(id: string) {
+    const userId = this.ctx.tokenInfo.id;
+    const announcement = await this.assertUserCanViewAnnouncement(id, userId);
+    const collab = await this.buildAnnouncementCollaborationPayload(
+      announcement,
+      userId
+    );
+    return {
+      isCollectionLocked: Boolean(announcement.isCollectionLocked),
+      deadlineAt: announcement.deadlineAt || null,
+      canSubmit: this.canSubmitToAnnouncement(announcement),
+      ...collab,
     };
   }
 
@@ -1732,7 +2278,7 @@ export class AnnouncementService {
     if (!existing?.readAt) {
       await this.announcementReadModel.updateOne(
         { announcementId: id, userId },
-        { $set: { readAt: now } },
+        { $set: { readAt: now, userName: this.ctx.tokenInfo.loginName } },
         { upsert: true }
       );
     }
@@ -1769,7 +2315,9 @@ export class AnnouncementService {
       unreadIds.map(announcementId => ({
         updateOne: {
           filter: { announcementId, userId },
-          update: { $set: { readAt: now } },
+          update: {
+            $set: { readAt: now, userName: this.ctx.tokenInfo.loginName },
+          },
           upsert: true,
         },
       }))
@@ -1783,32 +2331,749 @@ export class AnnouncementService {
     const now = new Date();
     await this.announcementReadModel.updateOne(
       { announcementId: id, userId },
-      { $set: { bannerDismissedAt: now } },
+      { $set: { bannerDismissedAt: now, userName: this.ctx.tokenInfo.loginName } },
       { upsert: true }
     );
     return { bannerDismissedAt: now };
   }
 
-  async confirmForcePopup(id: string) {
+  async confirmAnnouncement(params: ConfirmAnnouncementDTO) {
     const userId = this.ctx.tokenInfo.id;
-    await this.assertUserCanViewAnnouncement(id, userId);
-    const now = new Date();
+    const userName = this.ctx.tokenInfo.loginName;
+    const announcement = await this.assertUserCanViewAnnouncement(
+      params._id,
+      userId
+    );
+    this.assertCanSubmitToAnnouncement(announcement);
+
+    const confirmMode = resolveEffectiveConfirmMode(announcement);
+    const replyMode = resolveEffectiveReplyMode(announcement);
+    const confirmStatus: Exclude<AnnouncementConfirmStatus, ''> =
+      params.confirmStatus || 'confirmed';
+    const replyText = String(params.replyText || '').trim();
+
+    if (confirmStatus === 'issue' && !replyText) {
+      throwError(1003, '标记为「有问题/需沟通」时，请填写具体说明');
+    }
+    if (
+      replyMode === 'required' &&
+      confirmStatus !== 'not_applicable' &&
+      !replyText
+    ) {
+      throwError(1003, '该公告要求填写回复内容后才可确认');
+    }
+    if (replyText.length > 500) {
+      throwError(1003, '答复内容不能超过 500 字符');
+    }
+
     const existing = await this.announcementReadModel
-      .findOne({ announcementId: id, userId }, { readAt: 1, popupConfirmedAt: 1 })
+      .findOne({ announcementId: params._id, userId })
       .lean();
+    const alreadyConfirmed = Boolean(
+      existing?.confirmedAt || existing?.popupConfirmedAt
+    );
+    if (alreadyConfirmed && announcement.allowEditAfterSubmit === false) {
+      throwError(1003, '该公告不允许修改已提交的确认与答复');
+    }
+
+    const now = new Date();
+    const confirmedAt = existing?.confirmedAt || existing?.popupConfirmedAt || now;
+    const readAt = existing?.readAt || now;
+    const popupConfirmedAt =
+      confirmMode === 'required' || announcement.forcePopup
+        ? existing?.popupConfirmedAt || confirmedAt
+        : existing?.popupConfirmedAt;
+
+    const updateSet: Record<string, unknown> = {
+      userName,
+      readAt,
+      confirmedAt,
+      confirmStatus,
+      replyText,
+      replyUpdatedAt: now,
+    };
+    if (popupConfirmedAt) {
+      updateSet.popupConfirmedAt = popupConfirmedAt;
+    }
+
     await this.announcementReadModel.updateOne(
-      { announcementId: id, userId },
-      {
-        $set: {
-          popupConfirmedAt: existing?.popupConfirmedAt || now,
-          readAt: existing?.readAt || now,
-        },
-      },
+      { announcementId: params._id, userId },
+      { $set: updateSet },
       { upsert: true }
     );
+
     return {
-      popupConfirmedAt: existing?.popupConfirmedAt || now,
-      readAt: existing?.readAt || now,
+      readAt,
+      confirmedAt,
+      popupConfirmedAt: popupConfirmedAt || confirmedAt,
+      confirmStatus,
+      replyText,
     };
+  }
+
+  async confirmForcePopup(id: string) {
+    return this.confirmAnnouncement({
+      _id: id,
+      confirmStatus: 'confirmed',
+    });
+  }
+
+  async respondTableRow(params: RespondTableRowDTO) {
+    const userId = this.ctx.tokenInfo.id;
+    const userName = this.ctx.tokenInfo.loginName;
+    const announcement = await this.assertUserCanViewAnnouncement(
+      params.announcementId,
+      userId
+    );
+    this.assertCanSubmitToAnnouncement(announcement);
+
+    const table = (announcement.interactiveTables || []).find(
+      item => item.tableId === params.tableId
+    );
+    if (!table) {
+      throwError(1003, '目标表格不存在');
+    }
+    const row = (table.rows || []).find(item => item.rowId === params.rowId);
+    if (!row) {
+      throwError(1003, '目标数据行不存在');
+    }
+    if (row.isArchived) {
+      throwError(1003, '该数据行已归档，不可继续提交');
+    }
+
+    const { replyText, fieldValues } = validateAndNormalizeRowResponseInput(
+      table,
+      params.status,
+      params.fieldValues,
+      params.replyText
+    );
+
+    const now = new Date();
+    if (table.rowResponseMode === 'single_claim') {
+      const existingRowResp = await this.announcementTableResponseModel
+        .findOne({
+          announcementId: params.announcementId,
+          tableId: params.tableId,
+          rowId: params.rowId,
+        })
+        .lean();
+
+      if (existingRowResp && existingRowResp.userId !== userId) {
+        throwError(
+          4001,
+          `该条数据已被「${existingRowResp.userName || '其他成员'}」认领并回填，不可覆盖`
+        );
+      }
+      if (existingRowResp && announcement.allowEditAfterSubmit === false) {
+        throwError(1003, '该公告不允许修改已提交的表格回填');
+      }
+      if (
+        existingRowResp &&
+        params.expectedVersion !== undefined &&
+        (existingRowResp.version || 1) !== params.expectedVersion
+      ) {
+        throwError(1003, '该条数据刚被更新，请刷新最新结果后重试');
+      }
+
+      if (existingRowResp) {
+        const updated = await this.announcementTableResponseModel
+          .findOneAndUpdate(
+            { _id: existingRowResp._id, version: existingRowResp.version || 1 },
+            {
+              $set: {
+                userName,
+                status: params.status,
+                replyText,
+                fieldValues,
+              },
+              $inc: { version: 1 },
+            },
+            { new: true }
+          )
+          .lean();
+        if (!updated) {
+          throwError(1003, '该条数据存在并发更新，请刷新后重试');
+        }
+        await this.markAnnouncementRead(params.announcementId);
+        return this.formatSingleTableResponse(updated, userId);
+      }
+
+      const created = await this.announcementTableResponseModel.create({
+        announcementId: params.announcementId,
+        tableId: params.tableId,
+        rowId: params.rowId,
+        userId,
+        userName,
+        status: params.status,
+        replyText,
+        fieldValues,
+        version: 1,
+        submittedAt: now,
+      });
+      await this.markAnnouncementRead(params.announcementId);
+      return this.formatSingleTableResponse(created.toObject(), userId);
+    }
+
+    // 默认 multi_user 模式：按 (announcementId, tableId, rowId, userId) 独立保存，零覆盖冲突
+    const existingMine = await this.announcementTableResponseModel
+      .findOne({
+        announcementId: params.announcementId,
+        tableId: params.tableId,
+        rowId: params.rowId,
+        userId,
+      })
+      .lean();
+    if (existingMine && announcement.allowEditAfterSubmit === false) {
+      throwError(1003, '该公告不允许修改已提交的表格回填');
+    }
+
+    const saved = await this.announcementTableResponseModel
+      .findOneAndUpdate(
+        {
+          announcementId: params.announcementId,
+          tableId: params.tableId,
+          rowId: params.rowId,
+          userId,
+        },
+        {
+          $set: {
+            userName,
+            status: params.status,
+            replyText,
+            fieldValues,
+            submittedAt: existingMine?.submittedAt || now,
+          },
+          $inc: { version: 1 },
+        },
+        { upsert: true, new: true }
+      )
+      .lean();
+
+    await this.markAnnouncementRead(params.announcementId);
+    return this.formatSingleTableResponse(saved!, userId);
+  }
+
+  private async formatSingleTableResponse(
+    doc: AnnouncementTableResponse & { _id: unknown },
+    currentUserId: string
+  ) {
+    const groupNamesMap = await this.buildUserGroupNamesMap([doc.userId]);
+    return {
+      _id: String(doc._id),
+      tableId: doc.tableId,
+      rowId: doc.rowId,
+      userId: doc.userId,
+      userName: doc.userName,
+      groupNames: groupNamesMap.get(doc.userId) || [],
+      status: doc.status,
+      replyText: doc.replyText || '',
+      fieldValues: doc.fieldValues || {},
+      version: doc.version || 1,
+      submittedAt: doc.submittedAt || doc.createdAt || null,
+      updatedAt: doc.updatedAt || doc.submittedAt || null,
+      isMe: doc.userId === currentUserId,
+    };
+  }
+
+  async revokeTableRowResponse(params: RevokeTableRowResponseDTO) {
+    const userId = this.ctx.tokenInfo.id;
+    const announcement = await this.assertUserCanViewAnnouncement(
+      params.announcementId,
+      userId
+    );
+    this.assertCanSubmitToAnnouncement(announcement);
+    if (announcement.allowEditAfterSubmit === false) {
+      throwError(1003, '该公告不允许撤销已提交的表格回填');
+    }
+    await this.announcementTableResponseModel.deleteOne({
+      announcementId: params.announcementId,
+      tableId: params.tableId,
+      rowId: params.rowId,
+      userId,
+    });
+    return { revoked: true };
+  }
+
+  // ==================== 管理员收集锁定、双维度汇总与 Excel 导出 ====================
+
+  private async setCollectionLockInternal(id: string, locked: boolean) {
+    this.assertObjectId(id);
+    const existing = await this.announcementModel
+      .findOne({ _id: id, isEnabled: true })
+      .lean();
+    if (!existing) {
+      throwError(1003, '公告不存在');
+    }
+    const operator = this.getCurrentOperator();
+    await this.announcementModel.updateOne(
+      { _id: id },
+      { $set: { isCollectionLocked: Boolean(locked), updator: operator } }
+    );
+    return { _id: id, isCollectionLocked: Boolean(locked) };
+  }
+
+  async setAdminAnnouncementLock(id: string, locked: boolean) {
+    return this.setCollectionLockInternal(id, locked);
+  }
+
+  async setTeamAnnouncementLock(id: string, locked: boolean) {
+    this.assertObjectId(id);
+    const managedGroupSet = await this.getManagedGroupIdSet();
+    const existing = await this.announcementModel
+      .findOne({ _id: id, isEnabled: true })
+      .lean();
+    if (!existing) {
+      throwError(1003, '公告不存在');
+    }
+    if (!this.canManageAnnouncementInTeamScope(existing, managedGroupSet)) {
+      throwError(4001, '无权修改该公告的收集锁定状态');
+    }
+    return this.setCollectionLockInternal(id, locked);
+  }
+
+  private async resolveTargetMembersForSummary(
+    announcement: Announcement & { _id: unknown },
+    scopeOptions?: { allowedGroupIds?: Set<string> }
+  ): Promise<
+    Array<{
+      userId: string;
+      userName: string;
+      groupNames: string[];
+    }>
+  > {
+    const now = new Date();
+    if (announcement.targetType === 'all' && !scopeOptions?.allowedGroupIds) {
+      const users = await this.userModel
+        .find({ isEnabled: { $ne: false } }, { _id: 1, loginName: 1 })
+        .sort({ loginName: 1 })
+        .lean();
+      const userIds = users.map(u => String(u._id));
+      const groupNamesMap = await this.buildUserGroupNamesMap(userIds);
+      return users.map(u => {
+        const uid = String(u._id);
+        return {
+          userId: uid,
+          userName: u.loginName || uid,
+          groupNames: groupNamesMap.get(uid) || [],
+        };
+      });
+    }
+
+    let queryGroupIds = announcement.targetGroupIds || [];
+    if (scopeOptions?.allowedGroupIds) {
+      queryGroupIds = queryGroupIds.filter(gid =>
+        scopeOptions.allowedGroupIds!.has(gid)
+      );
+    }
+    if (queryGroupIds.length === 0) {
+      return [];
+    }
+
+    const groups = await this.groupModel
+      .find(
+        { _id: { $in: queryGroupIds }, isEnabled: true },
+        { groupName: 1, members: 1 }
+      )
+      .lean();
+
+    const memberMap = new Map<
+      string,
+      { userId: string; userName: string; groupNames: string[] }
+    >();
+    for (const group of groups) {
+      for (const member of group.members || []) {
+        if (member.expireAt && new Date(member.expireAt).getTime() <= now.getTime()) {
+          continue;
+        }
+        const existing = memberMap.get(member.userId);
+        if (!existing) {
+          memberMap.set(member.userId, {
+            userId: member.userId,
+            userName: member.userName || member.userId,
+            groupNames: [group.groupName],
+          });
+        } else if (!existing.groupNames.includes(group.groupName)) {
+          existing.groupNames.push(group.groupName);
+        }
+      }
+    }
+
+    const candidateIds = Array.from(memberMap.keys());
+    if (candidateIds.length === 0) {
+      return [];
+    }
+    const activeUsers = await this.userModel
+      .find(
+        { _id: { $in: candidateIds }, isEnabled: { $ne: false } },
+        { _id: 1, loginName: 1 }
+      )
+      .lean();
+    const activeUserMap = new Map(
+      activeUsers.map(u => [String(u._id), u.loginName])
+    );
+
+    const list: Array<{ userId: string; userName: string; groupNames: string[] }> = [];
+    for (const [uid, info] of memberMap.entries()) {
+      if (!activeUserMap.has(uid)) continue;
+      list.push({
+        userId: uid,
+        userName: activeUserMap.get(uid) || info.userName,
+        groupNames: info.groupNames,
+      });
+    }
+    list.sort((a, b) => a.userName.localeCompare(b.userName, 'zh-CN'));
+    return list;
+  }
+
+  private async buildAnnouncementSummaryInternal(
+    id: string,
+    scopeOptions?: { allowedGroupIds?: Set<string> }
+  ) {
+    this.assertObjectId(id);
+    const announcement = await this.announcementModel
+      .findOne({ _id: id, isEnabled: true })
+      .lean();
+    if (!announcement) {
+      throwError(1003, '公告不存在');
+    }
+
+    const targetMembers = await this.resolveTargetMembersForSummary(
+      announcement,
+      scopeOptions
+    );
+    const allowedUserSet = scopeOptions?.allowedGroupIds
+      ? new Set(targetMembers.map(m => m.userId))
+      : null;
+
+    const readFilter: Record<string, unknown> = { announcementId: id };
+    const tableFilter: Record<string, unknown> = { announcementId: id };
+    if (allowedUserSet) {
+      const allowedList = Array.from(allowedUserSet);
+      readFilter.userId = { $in: allowedList };
+      tableFilter.userId = { $in: allowedList };
+    }
+
+    const [readDocs, tableResponseDocs] = await Promise.all([
+      this.announcementReadModel.find(readFilter).lean(),
+      this.announcementTableResponseModel
+        .find(tableFilter)
+        .sort({ updatedAt: -1 })
+        .lean(),
+    ]);
+
+    const memberMap = new Map(targetMembers.map(m => [m.userId, m]));
+    const readMap = new Map(readDocs.map(r => [r.userId, r]));
+
+    // 若为系统管理员视角，把已提交过响应但不在当前成员快照里的历史提交人也补齐，避免数据遗漏
+    const extraUserIds: string[] = [];
+    if (!allowedUserSet) {
+      for (const r of readDocs) {
+        if (!memberMap.has(r.userId)) extraUserIds.push(r.userId);
+      }
+      for (const tr of tableResponseDocs) {
+        if (!memberMap.has(tr.userId)) extraUserIds.push(tr.userId);
+      }
+    }
+    const extraGroupMap = extraUserIds.length > 0
+      ? await this.buildUserGroupNamesMap(extraUserIds)
+      : new Map<string, string[]>();
+
+    const userTableCountMap = new Map<string, { total: number; issue: number }>();
+    const responseByTableRowMap = new Map<
+      string,
+      Array<{
+        _id: string;
+        userId: string;
+        userName: string;
+        groupNames: string[];
+        status: 'confirmed' | 'issue';
+        replyText: string;
+        fieldValues: Record<string, TableFieldValue>;
+        version: number;
+        submittedAt: Date | null;
+        updatedAt: Date | null;
+      }>
+    >();
+
+    for (const tr of tableResponseDocs) {
+      const cnt = userTableCountMap.get(tr.userId) || { total: 0, issue: 0 };
+      cnt.total += 1;
+      if (tr.status === 'issue') cnt.issue += 1;
+      userTableCountMap.set(tr.userId, cnt);
+
+      const memberInfo = memberMap.get(tr.userId);
+      const groupNames =
+        memberInfo?.groupNames || extraGroupMap.get(tr.userId) || [];
+      const key = `${tr.tableId}:${tr.rowId}`;
+      const list = responseByTableRowMap.get(key) || [];
+      list.push({
+        _id: String(tr._id),
+        userId: tr.userId,
+        userName: memberInfo?.userName || tr.userName || tr.userId,
+        groupNames,
+        status: tr.status,
+        replyText: tr.replyText || '',
+        fieldValues: tr.fieldValues || {},
+        version: tr.version || 1,
+        submittedAt: tr.submittedAt || tr.createdAt || null,
+        updatedAt: tr.updatedAt || tr.submittedAt || null,
+      });
+      responseByTableRowMap.set(key, list);
+    }
+
+    const members = targetMembers.map(member => {
+      const readDoc = readMap.get(member.userId);
+      const isRead = Boolean(readDoc?.readAt);
+      const isConfirmed = Boolean(readDoc?.confirmedAt || readDoc?.popupConfirmedAt);
+      const confirmStatus =
+        readDoc?.confirmStatus || (isConfirmed ? 'confirmed' : '');
+      const tStats = userTableCountMap.get(member.userId) || { total: 0, issue: 0 };
+      return {
+        userId: member.userId,
+        userName: member.userName,
+        groupNames: member.groupNames,
+        isRead,
+        readAt: readDoc?.readAt || null,
+        isConfirmed,
+        confirmedAt: readDoc?.confirmedAt || readDoc?.popupConfirmedAt || null,
+        confirmStatus,
+        replyText: readDoc?.replyText || '',
+        tableRespondedCount: tStats.total,
+        tableIssueCount: tStats.issue,
+      };
+    });
+
+    // 排序：有问题优先 -> 未确认 -> 已读未确认 -> 已确认
+    const memberOrderScore = (m: (typeof members)[number]) => {
+      if (m.confirmStatus === 'issue' || m.tableIssueCount > 0) return 0;
+      if (!m.isConfirmed && !m.isRead) return 1;
+      if (!m.isConfirmed && m.isRead) return 2;
+      return 3;
+    };
+    members.sort((a, b) => {
+      const diff = memberOrderScore(a) - memberOrderScore(b);
+      if (diff !== 0) return diff;
+      return a.userName.localeCompare(b.userName, 'zh-CN');
+    });
+
+    const tables = (announcement.interactiveTables || []).map(table => {
+      let respondedRowCount = 0;
+      let issueRowCount = 0;
+      const rows = (table.rows || []).map(row => {
+        const key = `${table.tableId}:${row.rowId}`;
+        const responses = responseByTableRowMap.get(key) || [];
+        const confirmedCount = responses.filter(r => r.status === 'confirmed').length;
+        const issueCount = responses.filter(r => r.status === 'issue').length;
+        if (responses.length > 0) respondedRowCount += 1;
+        if (issueCount > 0) issueRowCount += 1;
+        return {
+          ...row,
+          confirmedCount,
+          issueCount,
+          responseCount: responses.length,
+          responses,
+        };
+      });
+      return {
+        ...table,
+        totalRowCount: rows.filter(r => !r.isArchived).length,
+        respondedRowCount,
+        issueRowCount,
+        rows,
+      };
+    });
+
+    const readCount = members.filter(m => m.isRead).length;
+    const confirmedCount = members.filter(m => m.isConfirmed).length;
+    const unconfirmedCount = members.length - confirmedCount;
+    const issueUserCount = members.filter(
+      m => m.confirmStatus === 'issue' || m.tableIssueCount > 0
+    ).length;
+    const notApplicableCount = members.filter(
+      m => m.confirmStatus === 'not_applicable'
+    ).length;
+    const tableParticipantCount = members.filter(
+      m => m.tableRespondedCount > 0
+    ).length;
+
+    return {
+      announcement: {
+        _id: String(announcement._id),
+        title: announcement.title,
+        status: announcement.status,
+        level: announcement.level,
+        targetType: announcement.targetType,
+        targetGroupSnapshots: announcement.targetGroupSnapshots || [],
+        confirmMode: resolveEffectiveConfirmMode(announcement),
+        replyMode: resolveEffectiveReplyMode(announcement),
+        responseVisibility: resolveEffectiveResponseVisibility(announcement),
+        deadlineAt: announcement.deadlineAt || null,
+        allowEditAfterSubmit: announcement.allowEditAfterSubmit !== false,
+        isCollectionLocked: Boolean(announcement.isCollectionLocked),
+        publishedAt: announcement.publishedAt || null,
+      },
+      stats: {
+        targetUserCount: members.length,
+        readCount,
+        confirmedCount,
+        unconfirmedCount,
+        issueUserCount,
+        notApplicableCount,
+        tableParticipantCount,
+        totalTableResponses: tableResponseDocs.length,
+      },
+      tables,
+      members,
+    };
+  }
+
+  async getAdminAnnouncementSummary(id: string) {
+    return this.buildAnnouncementSummaryInternal(id);
+  }
+
+  async getTeamAnnouncementSummary(id: string, groupId?: string) {
+    this.assertObjectId(id);
+    const managedGroupSet = groupId
+      ? await this.assertCanManageGroup(groupId)
+      : await this.getManagedGroupIdSet();
+    if (managedGroupSet.size === 0) {
+      throwError(4001, '仅团队管理员或系统管理员可查看团队公告汇总');
+    }
+    const announcement = await this.announcementModel
+      .findOne({ _id: id, isEnabled: true })
+      .lean();
+    if (!announcement) {
+      throwError(1003, '公告不存在');
+    }
+    const hasOverlap =
+      this.isSystemAdmin() ||
+      (announcement.targetType === 'groups' &&
+        (announcement.targetGroupIds || []).some(gid => managedGroupSet.has(gid)));
+    if (!hasOverlap) {
+      throwError(4001, '无权查看非本团队公告汇总');
+    }
+
+    if (this.isSystemAdmin() && !groupId) {
+      return this.buildAnnouncementSummaryInternal(id);
+    }
+    const allowedGroupIds = groupId
+      ? new Set([groupId])
+      : managedGroupSet;
+    return this.buildAnnouncementSummaryInternal(id, { allowedGroupIds });
+  }
+
+  private async serveOrIssueExcelExport(
+    summary: Awaited<ReturnType<AnnouncementService['buildAnnouncementSummaryInternal']>>,
+    mode?: '' | 'stream' | 'ticket'
+  ) {
+    const membersExport: SummaryMemberExportItem[] = summary.members.map(m => ({
+      userName: m.userName,
+      groupNames: m.groupNames,
+      isRead: m.isRead,
+      isConfirmed: m.isConfirmed,
+      confirmStatus: m.confirmStatus,
+      replyText: m.replyText,
+      tableRespondedCount: m.tableRespondedCount,
+      tableIssueCount: m.tableIssueCount,
+      confirmedAt: m.confirmedAt,
+      readAt: m.readAt,
+    }));
+    const tablesExport: SummaryTableExportItem[] = summary.tables.map(t => ({
+      tableId: t.tableId,
+      title: t.title,
+      columns: t.columns,
+      rows: t.rows.map(r => ({
+        rowId: r.rowId,
+        cells: r.cells,
+        isArchived: r.isArchived,
+        responses: r.responses.map(resp => ({
+          userName: resp.userName,
+          groupNames: resp.groupNames,
+          status: resp.status,
+          replyText: resp.replyText,
+          fieldValues: resp.fieldValues,
+          updatedAt: resp.updatedAt,
+        })),
+      })),
+    }));
+
+    const buffer = buildAnnouncementSummaryExcelBuffer({
+      announcementTitle: summary.announcement.title,
+      members: membersExport,
+      tables: tablesExport,
+    });
+    const safeTitle = sanitizeAttachmentFileName(
+      `${summary.announcement.title || '公告汇总'}_汇总统计.xlsx`
+    );
+
+    if (mode === 'ticket') {
+      const ticket = randomBytes(24).toString('hex');
+      const payload: ExportTicketPayload = {
+        bufferBase64: buffer.toString('base64'),
+        fileName: safeTitle,
+        size: buffer.length,
+      };
+      await this.cache.set(
+        `announcement:export_ticket:${ticket}`,
+        payload,
+        DOWNLOAD_TICKET_TTL_MS
+      );
+      return {
+        ticket,
+        fileName: safeTitle,
+        size: buffer.length,
+      };
+    }
+
+    this.ctx.__skipResponseWrapper = true;
+    this.ctx.set(
+      'content-type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    );
+    this.ctx.set('content-disposition', buildContentDisposition(safeTitle));
+    this.ctx.set('x-content-type-options', 'nosniff');
+    this.ctx.set('cache-control', 'private, no-store');
+    this.ctx.set('content-length', String(buffer.length));
+    this.ctx.body = buffer;
+    return undefined;
+  }
+
+  async exportAdminAnnouncementSummary(
+    id: string,
+    mode?: '' | 'stream' | 'ticket'
+  ) {
+    const summary = await this.getAdminAnnouncementSummary(id);
+    return this.serveOrIssueExcelExport(summary, mode);
+  }
+
+  async exportTeamAnnouncementSummary(
+    id: string,
+    groupId?: string,
+    mode?: '' | 'stream' | 'ticket'
+  ) {
+    const summary = await this.getTeamAnnouncementSummary(id, groupId);
+    return this.serveOrIssueExcelExport(summary, mode);
+  }
+
+  async downloadExportByTicket(ticket: string): Promise<void> {
+    if (!ticket || !TICKET_REGEX.test(ticket)) {
+      throwError(1003, '导出凭证无效或已过期');
+    }
+    const cacheKey = `announcement:export_ticket:${ticket}`;
+    const payload = await this.cache.get<ExportTicketPayload>(cacheKey);
+    if (!payload || !payload.bufferBase64) {
+      throwError(1003, '导出链接已过期，请重新点击导出');
+    }
+    const buffer = Buffer.from(payload.bufferBase64, 'base64');
+    this.ctx.__skipResponseWrapper = true;
+    this.ctx.set(
+      'content-type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    );
+    this.ctx.set('content-disposition', buildContentDisposition(payload.fileName));
+    this.ctx.set('x-content-type-options', 'nosniff');
+    this.ctx.set('cache-control', 'private, no-store');
+    this.ctx.set('content-length', String(buffer.length));
+    this.ctx.body = buffer;
   }
 }

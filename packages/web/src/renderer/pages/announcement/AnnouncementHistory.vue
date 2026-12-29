@@ -214,6 +214,17 @@
               </el-select>
 
               <el-select
+                v-model="filters.confirmFilter"
+                clearable
+                :placeholder="t('全部确认状态')"
+                class="filter-select"
+                @change="handleSearch"
+              >
+                <el-option :label="t('待确认')" value="pending" />
+                <el-option :label="t('已确认')" value="confirmed" />
+              </el-select>
+
+              <el-select
                 v-model="filters.level"
                 clearable
                 :placeholder="t('全部级别')"
@@ -268,6 +279,15 @@
                       <span v-if="!row.isRead" class="unread-dot" :class="{ urgent: row.level === 'urgent' }"></span>
                       <el-tag :type="getLevelTagType(row.level)" size="small" effect="light" class="flex-shrink-0">
                         {{ getLevelLabel(row.level) }}
+                      </el-tag>
+                      <el-tag
+                        v-if="row.hasInteractiveTables || (row.tableCount || 0) > 0"
+                        type="primary"
+                        size="small"
+                        effect="plain"
+                        class="flex-shrink-0"
+                      >
+                        {{ t('含回填表') }}
                       </el-tag>
                       <span class="title-text" :title="row.title">{{ row.title }}</span>
                     </div>
@@ -335,14 +355,25 @@
                 </template>
               </el-table-column>
 
-              <el-table-column :label="t('状态')" width="120" align="center">
+              <el-table-column :label="t('状态')" width="136" align="center">
                 <template #default="{ row }">
                   <div class="read-status-cell">
                     <el-tag :type="row.isRead ? 'info' : 'primary'" size="small" effect="plain">
                       {{ row.isRead ? t('已读') : t('未读') }}
                     </el-tag>
-                    <span v-if="row.forcePopup && !row.isPopupConfirmed" class="confirm-sub">
-                      {{ t('待确认') }}
+                    <el-tag
+                      v-if="row.isConfirmed || row.isPopupConfirmed"
+                      :type="row.confirmStatus === 'issue' ? 'danger' : 'success'"
+                      size="small"
+                      effect="plain"
+                    >
+                      {{ row.confirmStatus === 'issue' ? t('有问题') : t('已确认') }}
+                    </el-tag>
+                    <span
+                      v-else-if="(row.confirmMode || (row.forcePopup ? 'required' : 'none')) !== 'none'"
+                      class="confirm-sub"
+                    >
+                      {{ (row.confirmMode || (row.forcePopup ? 'required' : 'none')) === 'required' ? t('待强制确认') : t('待确认') }}
                     </span>
                   </div>
                 </template>
@@ -592,12 +623,14 @@ const downloadingKeys = ref<string[]>([]);
 const filters = reactive<{
   keyword: string;
   readStatus: '' | 'read' | 'unread';
+  confirmFilter: '' | 'pending' | 'confirmed';
   level: '' | AnnouncementLevel;
   targetType: '' | AnnouncementTargetType;
   hasAttachment: boolean;
 }>({
   keyword: '',
   readStatus: '',
+  confirmFilter: '',
   level: '',
   targetType: '',
   hasAttachment: false,
@@ -700,6 +733,7 @@ const loadHistory = async () => {
       pageNum: pagination.pageNum,
       pageSize: pagination.pageSize,
       readStatus: filters.readStatus || undefined,
+      confirmFilter: filters.confirmFilter || undefined,
       level: filters.level || undefined,
       targetType: filters.targetType || undefined,
       hasAttachment: filters.hasAttachment || undefined,
@@ -779,6 +813,7 @@ const handleSearch = () => {
 const handleResetFilters = () => {
   filters.keyword = '';
   filters.readStatus = '';
+  filters.confirmFilter = '';
   filters.level = '';
   filters.targetType = '';
   filters.hasAttachment = false;
@@ -963,7 +998,12 @@ watch(
       target.readAt = target.readAt || event.readAt || new Date().toISOString();
       if (event.type === 'confirm') {
         target.isPopupConfirmed = true;
+        target.isConfirmed = true;
         target.popupConfirmedAt = event.popupConfirmedAt || target.readAt;
+        target.confirmedAt = event.popupConfirmedAt || target.readAt;
+        if (event.confirmStatus) {
+          target.confirmStatus = event.confirmStatus as UserAnnouncementItem['confirmStatus'];
+        }
       }
     }
     const inboxTarget = inboxRows.value.find(row => row._id === event.id);

@@ -32,6 +32,7 @@ import { SystemConfig } from '../entity/security/system_config.js';
 import { Announcement } from '../entity/announcement/announcement.js';
 import { AnnouncementAttachment } from '../entity/announcement/announcement_attachment.js';
 import { AnnouncementRead } from '../entity/announcement/announcement_read.js';
+import { AnnouncementTableResponse } from '../entity/announcement/announcement_table_response.js';
 import { DocChangeLog } from '../entity/doc/doc_change_log.js';
 import { ApiSubscription } from '../entity/subscription/api_subscription.js';
 import { UserInboxMessage } from '../entity/notification/user_inbox_message.js';
@@ -144,6 +145,7 @@ export default (): MidwayConfig => {
             Announcement,
             AnnouncementAttachment,
             AnnouncementRead,
+            AnnouncementTableResponse,
             DocChangeLog,
             ApiSubscription,
             UserInboxMessage,
@@ -200,6 +202,7 @@ export default (): MidwayConfig => {
         '/api/proxy/http',
         '/api/system/config',
         '/api/announcement/attachment/stream',
+        '/api/announcement/export/stream',
       ],
     },
     security: {

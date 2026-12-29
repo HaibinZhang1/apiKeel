@@ -116,13 +116,22 @@
                   <span class="card-title" :title="entry.data.title">{{ entry.data.title }}</span>
                 </div>
                 <el-tag
-                  v-if="entry.data.forcePopup && !entry.data.isPopupConfirmed"
-                  type="danger"
+                  v-if="isPendingConfirm(entry.data)"
+                  :type="getConfirmMode(entry.data) === 'required' ? 'danger' : 'warning'"
                   size="small"
                   effect="plain"
                   class="flex-shrink-0"
                 >
-                  {{ t('待确认') }}
+                  {{ getConfirmMode(entry.data) === 'required' ? t('待强制确认') : t('待确认') }}
+                </el-tag>
+                <el-tag
+                  v-else-if="entry.data.isConfirmed || entry.data.isPopupConfirmed"
+                  :type="entry.data.confirmStatus === 'issue' ? 'danger' : 'success'"
+                  size="small"
+                  effect="plain"
+                  class="flex-shrink-0"
+                >
+                  {{ entry.data.confirmStatus === 'issue' ? t('已报问题') : t('已确认') }}
                 </el-tag>
               </div>
 
@@ -141,6 +150,14 @@
                   >
                     <Paperclip :size="11" />
                     <span>{{ entry.data.attachments.length }}</span>
+                  </span>
+                  <span
+                    v-if="entry.data.hasInteractiveTables || (entry.data.tableCount || 0) > 0"
+                    class="attachment-pill"
+                    :title="t('{count} 张可回填表格', { count: entry.data.tableCount || 1 })"
+                  >
+                    <Table2 :size="11" />
+                    <span>{{ t('回填表') }}</span>
                   </span>
                 </div>
                 <span class="time-text">{{ formatTime(entry.data.publishedAt) }}</span>
@@ -263,6 +280,7 @@ import {
   Megaphone,
   Paperclip,
   RefreshCw,
+  Table2,
   Users,
   X,
 } from 'lucide-vue-next';
@@ -343,6 +361,17 @@ const sourceLabel = (source: DocChangeSource) => {
   if (source === 'openapi_sync') return t('OpenAPI 同步');
   if (source === 'import') return t('导入');
   return t('手工');
+};
+
+const getConfirmMode = (item: UserAnnouncementItem) => {
+  if (item.confirmMode) return item.confirmMode;
+  return item.forcePopup ? 'required' : 'none';
+};
+
+const isPendingConfirm = (item: UserAnnouncementItem) => {
+  const mode = getConfirmMode(item);
+  if (mode === 'none') return false;
+  return !(item.isConfirmed || item.isPopupConfirmed);
 };
 
 const formatTime = (value?: string | null) => {

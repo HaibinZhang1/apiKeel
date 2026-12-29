@@ -233,37 +233,48 @@
 
 ### 管理员公告推送与历史管理（均需 `@UseGuard(AdminGuard)`）
 - [GET] `/api/admin/announcement/groups` — 获取所有启用团队及有效成员数（用于推送范围选择）
-- [GET] `/api/admin/announcement/list` — 分页查询公告推送历史 — query: `AdminAnnouncementListDTO` (`pageNum?, pageSize?, status?, targetType?, keyword?`)，返回已读数与已确认数（不含已读人员名单）
-- [GET] `/api/admin/announcement/detail` — 获取公告完整详情（含 `contentMd`） — query: `AnnouncementIdDTO` (`_id`)
-- [POST] `/api/admin/announcement/create` — 新建公告（支持草稿 / 立即发布 / 定时发布、顶部横幅与强制弹窗确认） — body: `CreateAnnouncementDTO`
-- [PUT] `/api/admin/announcement/update` — 更新公告内容、策略或定时发布配置 — body: `UpdateAnnouncementDTO`
+- [GET] `/api/admin/announcement/list` — 分页查询公告推送历史 — query: `AdminAnnouncementListDTO` (`pageNum?, pageSize?, status?, targetType?, keyword?`)，返回已读数、已确认数、有问题数与表格反馈数
+- [GET] `/api/admin/announcement/detail` — 获取公告完整详情（含 `contentMd`、确认/答复策略、`interactiveTables` 及 `responseUsage`） — query: `AnnouncementIdDTO` (`_id`)
+- [POST] `/api/admin/announcement/create` — 新建公告（支持草稿 / 立即发布 / 定时发布、顶部横幅、确认与答复策略、可回填协作表格） — body: `CreateAnnouncementDTO`
+- [PUT] `/api/admin/announcement/update` — 更新公告内容、策略、可回填表格或定时发布配置 — body: `UpdateAnnouncementDTO`
 - [POST] `/api/admin/announcement/publish` — 立即发布或定时发布指定公告 — body: `PublishAnnouncementDTO` (`_id, scheduledAt?`)
 - [POST] `/api/admin/announcement/revoke` — 撤回已发布或定时待发公告 — body: `AnnouncementIdDTO` (`_id`)
 - [DEL] `/api/admin/announcement/delete` — 软删除公告 — body: `AnnouncementIdDTO` (`_id`)
 - [POST] `/api/admin/announcement/attachment/upload` — 上传公告附件到磁盘目录 `UPLOAD_DIR/announcements/YYYY/MM/`（支持 `application/octet-stream` 流式直传 `?fileName=...` 或 multipart `file`，默认单文件最大 200MB，可通过 `ANNOUNCEMENT_ATTACHMENT_MAX_SIZE_MB` 配置）
 - [GET] `/api/admin/announcement/attachment/download` — 管理员下载公告附件（支持 `?mode=ticket` 签发 60s 原生流式下载凭证） — query: `DownloadAdminAttachmentDTO` (`fileId, mode?`)
+- [POST] `/api/admin/announcement/lock` — 锁定或恢复公告确认与表格收集 — body: `LockAnnouncementCollectionDTO` (`_id, locked`)
+- [GET] `/api/admin/announcement/summary` — 获取公告双维度汇总（KPI、按表格行汇总明细、按目标成员进度与未确认名单） — query: `AnnouncementSummaryQueryDTO` (`_id`)
+- [GET] `/api/admin/announcement/summary/export` — 导出公告确认与表格汇总多 Sheet Excel（防公式注入，支持 `?mode=ticket`） — query: `ExportAnnouncementSummaryDTO` (`_id, mode?`)
 
 ### 团队管理员公告管理（按所管团队隔离）
 - [GET] `/api/group/announcement/list` — 分页查询所属团队公告列表
 - [GET] `/api/group/announcement/detail` — 获取团队公告详情
-- [POST] `/api/group/announcement/create` — 新建团队公告（支持附件）
+- [POST] `/api/group/announcement/create` — 新建团队公告（支持附件与可回填表格）
 - [PUT] `/api/group/announcement/update` — 更新团队公告
 - [POST] `/api/group/announcement/publish` — 发布/定时发布团队公告
 - [POST] `/api/group/announcement/revoke` — 撤回团队公告
 - [DEL] `/api/group/announcement/delete` — 软删除团队公告
 - [POST] `/api/group/announcement/attachment/upload` — 上传团队公告附件到磁盘（支持 `application/octet-stream` 流式直传 `?groupId=...&fileName=...` 或 multipart `file` + `groupId`）
 - [GET] `/api/group/announcement/attachment/download` — 下载团队公告附件（支持 `?mode=ticket`） — query: `DownloadTeamAttachmentDTO` (`fileId, announcementId?, groupId?, mode?`)
+- [POST] `/api/group/announcement/lock` — 团队管理员锁定或恢复公告收集 — body: `LockAnnouncementCollectionDTO` (`_id, locked`)
+- [GET] `/api/group/announcement/summary` — 获取所属团队隔离范围内的公告汇总与未确认名单 — query: `AnnouncementSummaryQueryDTO` (`_id, groupId?`)
+- [GET] `/api/group/announcement/summary/export` — 导出所属团队隔离范围内的汇总 Excel（支持 `?mode=ticket`） — query: `ExportAnnouncementSummaryDTO` (`_id, groupId?, mode?`)
 
 ### 用户端消息中心与公告接收（需登录态）
-- [GET] `/api/notification/summary` — 获取未读聚合摘要（含 `announcementUnread` + `apiChangeUnread` = `totalUnread`）、当前有效顶部横幅列表与待强制确认公告队列
-- [GET] `/api/notification/announcements` — 分页获取当前用户可见的已发布公告历史列表 — query: `UserAnnouncementListDTO` (`pageNum?, pageSize?, unreadOnly?, readStatus?, level?, targetType?, hasAttachment?, keyword?`)
-- [GET] `/api/notification/announcement/detail` — 获取单条可见公告完整 Markdown 详情与附件列表 — query: `AnnouncementIdDTO` (`_id`)
+- [GET] `/api/notification/summary` — 获取未读聚合摘要（含 `announcementUnread` + `apiChangeUnread` = `totalUnread`、`pendingConfirmCount`）、当前有效顶部横幅列表与待强制确认公告队列
+- [GET] `/api/notification/announcements` — 分页获取当前用户可见的已发布公告历史列表 — query: `UserAnnouncementListDTO` (`pageNum?, pageSize?, unreadOnly?, readStatus?, confirmFilter?, level?, targetType?, hasAttachment?, keyword?`)
+- [GET] `/api/notification/announcement/detail` — 获取单条可见公告完整详情（含 `interactiveTables` 及按可见性过滤的互见确认与表格回填结果） — query: `AnnouncementIdDTO` (`_id`)
+- [GET] `/api/notification/announcement/responses` — 轻量拉取单条公告的最新互见确认与表格回填记录（用于局部实时刷新） — query: `AnnouncementIdDTO` (`_id`)
 - [POST] `/api/notification/announcement/read` — 标记单条公告已读 — body: `AnnouncementIdDTO` (`_id`)
 - [POST] `/api/notification/announcement/read_all` — 一键标记全部可见公告已读（不跳过强制弹窗确认）
 - [POST] `/api/notification/announcement/dismiss_banner` — 关闭单条公告的顶部横幅展示 — body: `AnnouncementIdDTO` (`_id`)
-- [POST] `/api/notification/announcement/confirm_popup` — 确认强制公告弹窗（同步记为已读与已确认） — body: `AnnouncementIdDTO` (`_id`)
+- [POST] `/api/notification/announcement/confirm_popup` — 兼容旧接口：确认强制公告弹窗（等价于 `confirmStatus=confirmed`） — body: `AnnouncementIdDTO` (`_id`)
+- [POST] `/api/notification/announcement/confirm` — 提交或更新公告级确认态度（`confirmed / issue / not_applicable`）与回复一句话 — body: `ConfirmAnnouncementDTO` (`_id, confirmStatus?, replyText?`)
+- [POST] `/api/notification/announcement/table_row/respond` — 提交或更新表格指定数据行的确认态度（`confirmed / issue`）、自定义回填列与回复说明（支持多人协作与单人认领乐观锁） — body: `RespondTableRowDTO`
+- [DEL] `/api/notification/announcement/table_row/respond` — 撤销当前用户对表格指定行的确认与回填 — body: `RevokeTableRowResponseDTO`
 - [GET] `/api/notification/announcement/attachment/download` — 下载当前用户可见历史/最新公告中的附件（支持 `?mode=ticket`） — query: `DownloadUserAttachmentDTO` (`announcementId, fileId, mode?`)
 - [GET] `/api/announcement/attachment/stream` — 凭 60s 短期下载凭证直出磁盘文件流（供浏览器原生下载大文件，不占页面内存） — query: `DownloadTicketStreamDTO` (`ticket`)
+- [GET] `/api/announcement/export/stream` — 凭 60s 短期凭证流式下载公告汇总 Excel — query: `DownloadTicketStreamDTO` (`ticket`)
 - [GET] `/api/notification/inbox` — 分页查询当前用户的接口变更站内信列表 — query: `UserInboxListDto` (`pageNum?, pageSize?, unreadOnly?, readStatus?, level?, breakingOnly?, keyword?`)
 - [POST] `/api/notification/inbox/read` — 标记单条接口变更站内信已读 — body: `InboxMessageIdDto` (`_id`)
 - [POST] `/api/notification/inbox/read_all` — 一键标记全部接口变更站内信已读

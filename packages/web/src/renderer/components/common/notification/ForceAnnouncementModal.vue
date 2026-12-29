@@ -1,8 +1,8 @@
 <template>
   <el-dialog
     :model-value="visible"
-    width="760px"
-    top="6vh"
+    :width="dialogWidth"
+    top="5vh"
     :close-on-click-modal="false"
     :close-on-press-escape="false"
     :show-close="false"
@@ -23,58 +23,176 @@
     </template>
 
     <div v-if="currentPopup" class="modal-body">
-      <AnnouncementArticle :announcement="currentPopup" />
+      <el-skeleton v-if="loadingFullDetail && !activeDetail" :rows="6" animated />
+      <template v-else-if="activeDetail">
+        <AnnouncementArticle
+          :announcement="activeDetail"
+          :table-responses="activeDetail.tableResponses || []"
+          :can-submit="Boolean(activeDetail.canSubmit !== false)"
+          :allow-edit-after-submit="activeDetail.allowEditAfterSubmit !== false"
+          :refreshing-responses="refreshingResponses"
+          @table-responded="handleRefreshActiveResponses"
+          @refresh-responses="handleRefreshActiveResponses"
+        />
+        <AnnouncementAckPanel
+          :detail="activeDetail"
+          :primary-button-text="pendingCount > 1 ? t('提交确认（下一条）') : t('提交并完成确认')"
+          @confirmed="handleAfterConfirmed"
+        />
+      </template>
     </div>
 
     <template #footer>
       <div class="modal-footer">
-        <span class="footer-tip">{{ t('请阅读以上公告内容并点击确认后继续使用') }}</span>
-        <el-button
-          type="primary"
-          :loading="notificationStore.confirmingPopup"
-          @click="handleConfirm"
-        >
-          {{ pendingCount > 1 ? t('我已阅读并确认（下一条）') : t('我已阅读并确认') }}
-        </el-button>
+        <div class="footer-left">
+          <el-button size="small" @click="handleDefer">
+            <Clock3 :size="14" class="mr-1" />
+            <span>{{ t('稍后处理（收起至顶部提醒条）') }}</span>
+          </el-button>
+          <span class="footer-tip">
+            {{ t('稍后处理后可在工作台查阅资料，顶部将保留不可关闭提醒条') }}
+          </span>
+        </div>
       </div>
     </template>
   </el-dialog>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
-import { AlertTriangle } from 'lucide-vue-next';
+import { ElMessage } from 'element-plus';
+import { AlertTriangle, Clock3 } from 'lucide-vue-next';
+import {
+  fetchUserAnnouncementDetail,
+  fetchUserAnnouncementResponsesApi,
+} from '@/api/announcement';
 import { useNotificationStore } from '@/store/notification/notificationStore';
+import type { UserAnnouncementDetail } from '@src/types/announcement/announcement';
 import AnnouncementArticle from './AnnouncementArticle.vue';
+import AnnouncementAckPanel from './AnnouncementAckPanel.vue';
 
 const { t } = useI18n();
 const route = useRoute();
 const notificationStore = useNotificationStore();
 
+const loadingFullDetail = ref(false);
+const refreshingResponses = ref(false);
+const activeDetail = ref<UserAnnouncementDetail | null>(null);
+let liveRefreshTimer: ReturnType<typeof setInterval> | null = null;
+
 const currentPopup = computed(() => {
-  return notificationStore.pendingForcePopups[0] || null;
+  return notificationStore.activeForcePopupQueue[0] || null;
 });
 
 const pendingCount = computed(() => {
-  return notificationStore.pendingForcePopups.length;
+  return notificationStore.activeForcePopupQueue.length;
 });
 
 const visible = computed(() => {
   if (!notificationStore.isOnlineLoggedIn) return false;
   if (['/login', '/share'].includes(route.path)) return false;
-  return Boolean(currentPopup.value);
+  if (!currentPopup.value) return false;
+  // 若用户正在详情弹窗中查看同一条公告，避免双弹窗叠加
+  if (
+    notificationStore.detailDialogVisible &&
+    notificationStore.currentDetail?._id === currentPopup.value._id
+  ) {
+    return false;
+  }
+  return true;
 });
 
-const handleConfirm = async () => {
-  if (!currentPopup.value) return;
-  try {
-    await notificationStore.confirmForcePopup(currentPopup.value._id);
-  } catch {
-    // 交由全局拦截器提示
+const dialogWidth = computed(() => {
+  const hasTables =
+    Boolean(activeDetail.value?.interactiveTables?.length) ||
+    Boolean(currentPopup.value?.hasInteractiveTables);
+  return hasTables ? 'min(1120px, 92vw)' : '780px';
+});
+
+const stopLiveRefresh = () => {
+  if (liveRefreshTimer) {
+    clearInterval(liveRefreshTimer);
+    liveRefreshTimer = null;
   }
 };
+
+const loadFullPopupDetail = async (id: string) => {
+  loadingFullDetail.value = true;
+  try {
+    const res = await fetchUserAnnouncementDetail(id);
+    if (currentPopup.value?._id === id) {
+      activeDetail.value = res.data;
+    }
+  } catch {
+    if (currentPopup.value?._id === id) {
+      activeDetail.value = currentPopup.value;
+    }
+  } finally {
+    loadingFullDetail.value = false;
+  }
+};
+
+const handleRefreshActiveResponses = async () => {
+  const id = activeDetail.value?._id;
+  if (!id || refreshingResponses.value) return;
+  refreshingResponses.value = true;
+  try {
+    const res = await fetchUserAnnouncementResponsesApi(id);
+    if (activeDetail.value && activeDetail.value._id === id) {
+      activeDetail.value = {
+        ...activeDetail.value,
+        isCollectionLocked: res.data.isCollectionLocked,
+        deadlineAt: res.data.deadlineAt ?? activeDetail.value.deadlineAt,
+        canSubmit: res.data.canSubmit,
+        announcementReplies: res.data.announcementReplies,
+        tableResponses: res.data.tableResponses,
+        serverTime: res.data.serverTime,
+      };
+    }
+  } catch {
+    // 静默忽略刷新失败
+  } finally {
+    refreshingResponses.value = false;
+  }
+};
+
+watch(
+  () => [visible.value, currentPopup.value?._id] as const,
+  ([isVis, popupId]) => {
+    stopLiveRefresh();
+    if (!isVis || !popupId) {
+      if (!popupId) {
+        activeDetail.value = null;
+      }
+      return;
+    }
+    if (activeDetail.value?._id !== popupId) {
+      activeDetail.value = null;
+      void loadFullPopupDetail(popupId);
+    }
+    liveRefreshTimer = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      void handleRefreshActiveResponses();
+    }, 20_000);
+  },
+  { immediate: true }
+);
+
+const handleAfterConfirmed = () => {
+  activeDetail.value = null;
+};
+
+const handleDefer = () => {
+  if (!currentPopup.value) return;
+  notificationStore.deferForcePopup(currentPopup.value._id);
+  ElMessage.info(t('已收起至顶部提醒条，查阅完资料后可点击顶部「立即处理」继续确认'));
+};
+
+onBeforeUnmount(() => {
+  stopLiveRefresh();
+});
 </script>
 
 <style lang="scss" scoped>
@@ -111,7 +229,7 @@ const handleConfirm = async () => {
 }
 
 .modal-body {
-  max-height: 60vh;
+  max-height: 70vh;
   overflow-y: auto;
   padding-right: 4px;
 }
@@ -122,8 +240,15 @@ const handleConfirm = async () => {
   justify-content: space-between;
   gap: 12px;
 
+  .footer-left {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
   .footer-tip {
-    font-size: 12.5px;
+    font-size: 12px;
     color: var(--text-secondary);
   }
 }

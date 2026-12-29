@@ -110,9 +110,55 @@
 
           <div class="strategy-item">
             <div class="strategy-header">
-              <el-switch v-model="form.forcePopup" />
-              <span class="strategy-label">{{ t('强制弹窗确认') }}</span>
-              <span class="strategy-desc">{{ t('开启后目标用户登录后将自动弹出完整公告，必须点击“我已阅读并确认”方可关闭') }}</span>
+              <span class="strategy-label">{{ t('确认要求') }}</span>
+              <el-radio-group v-model="form.confirmMode" size="small" @change="handleConfirmModeChange">
+                <el-radio-button value="none">{{ t('无需确认') }}</el-radio-button>
+                <el-radio-button value="optional">{{ t('可选确认') }}</el-radio-button>
+                <el-radio-button value="required">{{ t('必须强制确认') }}</el-radio-button>
+              </el-radio-group>
+              <span class="strategy-desc">
+                {{
+                  form.confirmMode === 'required'
+                    ? t('目标用户登录后自动弹出，可点击「稍后处理」收起至顶部不可关闭提醒条直至完成确认')
+                    : form.confirmMode === 'optional'
+                      ? t('用户可在公告详情页主动点击「确认 / 有问题」并附言，不阻断使用')
+                      : t('仅作为普通阅读公告展示')
+                }}
+              </span>
+            </div>
+
+            <div class="strategy-grid-sub">
+              <div class="sub-field">
+                <span class="extra-label">{{ t('文字答复') }}</span>
+                <el-radio-group v-model="form.replyMode" size="small">
+                  <el-radio-button value="disabled">{{ t('关闭') }}</el-radio-button>
+                  <el-radio-button value="optional">{{ t('可选回复') }}</el-radio-button>
+                  <el-radio-button value="required">{{ t('必填回复') }}</el-radio-button>
+                </el-radio-group>
+              </div>
+              <div class="sub-field">
+                <span class="extra-label">{{ t('结果互见') }}</span>
+                <el-radio-group v-model="form.responseVisibility" size="small">
+                  <el-radio-button value="all_recipients">{{ t('接收人互相可见') }}</el-radio-button>
+                  <el-radio-button value="admin_only">{{ t('仅管理员与本人可见') }}</el-radio-button>
+                </el-radio-group>
+              </div>
+              <div class="sub-field">
+                <span class="extra-label">{{ t('确认截止时间') }}</span>
+                <el-date-picker
+                  v-model="form.deadlineAt"
+                  type="datetime"
+                  size="small"
+                  :placeholder="t('可选，留空表示不限时间')"
+                  value-format="YYYY-MM-DDTHH:mm:ss.SSSZ"
+                  :disabled-date="disablePastDate"
+                  clearable
+                />
+              </div>
+              <div class="sub-field">
+                <el-switch v-model="form.allowEditAfterSubmit" size="small" />
+                <span class="extra-label">{{ t('允许提交后修改确认与回填') }}</span>
+              </div>
             </div>
           </div>
         </div>
@@ -148,10 +194,95 @@
 
         <el-form-item :label="t('公告正文')" prop="contentMd" class="markdown-form-item">
           <MarkdownSplitEditor
+            ref="markdownEditorRef"
             v-model="form.contentMd"
             :height="360"
+            :enable-interactive-table="true"
             :placeholder="t('支持 Markdown 格式编写完整公告内容，如标题、列表、代码块、表格与链接...')"
+            @insert-interactive-table="openCreateInteractiveTable"
           />
+        </el-form-item>
+
+        <el-form-item :label="t('可回填表格')" class="interactive-tables-form-item">
+          <div class="interactive-tables-box">
+            <div class="tables-toolbar">
+              <el-button
+                size="small"
+                type="primary"
+                plain
+                :disabled="form.interactiveTables.length >= 5"
+                @click="openCreateInteractiveTable"
+              >
+                <Table2 :size="14" class="mr-1" />
+                <span>{{ t('新建可回填表格') }}</span>
+              </el-button>
+              <span class="tables-counter">
+                {{ t('已配置 {count} / 5 张表格（支持自定义回填列与结果互见）', { count: form.interactiveTables.length }) }}
+              </span>
+            </div>
+            <div v-if="form.interactiveTables.length > 0" class="configured-table-list">
+              <div
+                v-for="(tbl, tIdx) in form.interactiveTables"
+                :key="tbl.tableId"
+                class="configured-table-card"
+              >
+                <div class="tbl-card-left">
+                  <div class="tbl-title-line">
+                    <Table2 :size="14" class="tbl-icon" />
+                    <span class="tbl-name">{{ tbl.title }}</span>
+                    <el-tag size="small" effect="plain" type="info">
+                      {{ tbl.rowResponseMode === 'single_claim' ? t('单人认领') : t('多人协作') }}
+                    </el-tag>
+                    <el-tag
+                      size="small"
+                      effect="plain"
+                      :type="isTableAnchoredInMarkdown(tbl.tableId) ? 'success' : 'warning'"
+                    >
+                      {{ isTableAnchoredInMarkdown(tbl.tableId) ? t('已嵌入正文') : t('默认附于正文下方') }}
+                    </el-tag>
+                  </div>
+                  <div class="tbl-meta-line">
+                    <span>{{ t('{rows} 行数据', { rows: tbl.rows.length }) }}</span>
+                    <span>·</span>
+                    <span>
+                      {{
+                        t('只读列 {d} / 回填列 {f}', {
+                          d: tbl.columns.filter(c => c.role === 'display').length,
+                          f: tbl.columns.filter(c => c.role === 'fillable').length,
+                        })
+                      }}
+                    </span>
+                    <span v-if="getFillableColumnLabels(tbl).length > 0" class="fillable-preview">
+                      · {{ t('回填列：{cols}', { cols: getFillableColumnLabels(tbl).join('、') }) }}
+                    </span>
+                  </div>
+                </div>
+                <div class="tbl-card-actions">
+                  <el-button
+                    v-if="!isTableAnchoredInMarkdown(tbl.tableId)"
+                    link
+                    type="primary"
+                    size="small"
+                    @click="insertTableAnchor(tbl.tableId)"
+                  >
+                    {{ t('插入正文光标处') }}
+                  </el-button>
+                  <el-button link type="primary" size="small" @click="openEditInteractiveTable(tIdx)">
+                    {{ t('编辑') }}
+                  </el-button>
+                  <el-button
+                    link
+                    type="danger"
+                    size="small"
+                    :disabled="isTableLockedByResponses(tbl.tableId)"
+                    @click="removeInteractiveTable(tIdx)"
+                  >
+                    {{ t('移除') }}
+                  </el-button>
+                </div>
+              </div>
+            </div>
+          </div>
         </el-form-item>
 
         <el-form-item :label="t('公告附件')" class="attachment-form-item">
@@ -253,7 +384,7 @@
     <el-dialog
       v-model="previewVisible"
       :title="t('完整公告效果预览')"
-      width="780px"
+      :width="form.interactiveTables.length > 0 ? '960px' : '780px'"
       top="6vh"
       append-to-body
       destroy-on-close
@@ -261,6 +392,7 @@
       <div class="preview-dialog-body">
         <AnnouncementArticle
           :announcement="previewArticleData"
+          :preview-mode="true"
           :download-scope="isTeamScoped ? 'team' : 'admin'"
           :scoped-group-id="scopedGroupId"
         />
@@ -269,6 +401,14 @@
         <el-button @click="previewVisible = false">{{ t('关闭') }}</el-button>
       </template>
     </el-dialog>
+
+    <AnnouncementTableBuilderDialog
+      v-model="tableBuilderVisible"
+      :initial-table="editingTableData"
+      :response-usage="responseUsage"
+      :source-markdown="form.contentMd"
+      @save="handleSaveInteractiveTable"
+    />
   </el-drawer>
 </template>
 
@@ -283,12 +423,13 @@ import {
   type UploadRawFile,
   type UploadRequestOptions,
 } from 'element-plus';
-import { Download, Eye, Paperclip, Trash2, Upload } from 'lucide-vue-next';
+import { Download, Eye, Paperclip, Table2, Trash2, Upload } from 'lucide-vue-next';
 import { ClConfirm } from '@/components/ui/cleanDesign/clConfirm/ClConfirm2';
 import MarkdownSplitEditor from '@/components/common/markdown/MarkdownSplitEditor.vue';
 import AnnouncementArticle, {
   type AnnouncementArticleData,
 } from '@/components/common/notification/AnnouncementArticle.vue';
+import AnnouncementTableBuilderDialog from './AnnouncementTableBuilderDialog.vue';
 import {
   ANNOUNCEMENT_ATTACHMENT_ALLOWED_EXTENSIONS,
   ANNOUNCEMENT_ATTACHMENT_MAX_COUNT,
@@ -310,8 +451,13 @@ import type {
   AdminAnnouncementItem,
   AdminGroupOption,
   AnnouncementAttachmentItem,
+  AnnouncementConfirmMode,
+  AnnouncementInteractiveTable,
   AnnouncementLevel,
   AnnouncementPublishMode,
+  AnnouncementReplyMode,
+  AnnouncementResponseUsage,
+  AnnouncementResponseVisibility,
   AnnouncementStatus,
   AnnouncementTargetType,
   SaveAnnouncementPayload,
@@ -344,10 +490,15 @@ const { t } = useI18n();
 const runtimeStore = useRuntime();
 
 const formRef = ref<FormInstance>();
+const markdownEditorRef = ref<InstanceType<typeof MarkdownSplitEditor> | null>(null);
 const loadingDetail = ref(false);
 const submitting = ref(false);
 const previewVisible = ref(false);
 const editingStatus = ref<AnnouncementStatus | null>(null);
+const responseUsage = ref<AnnouncementResponseUsage | null>(null);
+const tableBuilderVisible = ref(false);
+const editingTableIndex = ref<number>(-1);
+const editingTableData = ref<AnnouncementInteractiveTable | null>(null);
 const uploadingTasks = ref<Array<{ id: string; fileName: string; size: number; percent: number }>>([]);
 const uploadingCount = computed(() => uploadingTasks.value.length);
 const downloadingFileId = ref('');
@@ -364,6 +515,12 @@ const form = reactive<{
   showBanner: boolean;
   bannerExpireAt: string | null;
   forcePopup: boolean;
+  confirmMode: AnnouncementConfirmMode;
+  replyMode: AnnouncementReplyMode;
+  responseVisibility: AnnouncementResponseVisibility;
+  deadlineAt: string | null;
+  allowEditAfterSubmit: boolean;
+  interactiveTables: AnnouncementInteractiveTable[];
   publishMode: AnnouncementPublishMode;
   scheduledAt: string | null;
 }>({
@@ -377,6 +534,12 @@ const form = reactive<{
   showBanner: false,
   bannerExpireAt: null,
   forcePopup: false,
+  confirmMode: 'none',
+  replyMode: 'disabled',
+  responseVisibility: 'all_recipients',
+  deadlineAt: null,
+  allowEditAfterSubmit: true,
+  interactiveTables: [],
   publishMode: 'now',
   scheduledAt: null,
 });
@@ -468,7 +631,13 @@ const previewArticleData = computed<AnnouncementArticleData>(() => {
       groupId: id,
       groupName: groupMap.get(id) || id,
     })),
-    forcePopup: form.forcePopup,
+    forcePopup: form.confirmMode === 'required',
+    confirmMode: form.confirmMode,
+    replyMode: form.replyMode,
+    responseVisibility: form.responseVisibility,
+    deadlineAt: form.deadlineAt,
+    allowEditAfterSubmit: form.allowEditAfterSubmit,
+    interactiveTables: form.interactiveTables,
     publishedAt: form.publishMode === 'scheduled' && form.scheduledAt
       ? form.scheduledAt
       : new Date().toISOString(),
@@ -483,8 +652,118 @@ const disablePastDate = (date: Date) => {
   return date.getTime() < dayjs().startOf('day').valueOf();
 };
 
+const handleConfirmModeChange = (mode: string | number | boolean | undefined) => {
+  form.forcePopup = mode === 'required';
+};
+
+const isTableAnchoredInMarkdown = (tableId: string) => {
+  return (form.contentMd || '').includes(`:::table[${tableId}]:::`);
+};
+
+const getFillableColumnLabels = (tbl: AnnouncementInteractiveTable) => {
+  return (tbl.columns || []).filter(c => c.role === 'fillable').map(c => c.label);
+};
+
+const isTableLockedByResponses = (tableId: string) => {
+  return Boolean(responseUsage.value?.tableIds?.includes(tableId));
+};
+
+const insertTableAnchor = (tableId: string) => {
+  const token = `:::table[${tableId}]:::`;
+  if (markdownEditorRef.value) {
+    markdownEditorRef.value.insertBlock(token);
+  } else {
+    form.contentMd = `${form.contentMd}${form.contentMd && !form.contentMd.endsWith('\n') ? '\n\n' : ''}${token}\n`;
+  }
+};
+
+const openCreateInteractiveTable = () => {
+  if (form.interactiveTables.length >= 5) {
+    ElMessage.warning(t('单条公告最多支持 5 张可回填表格'));
+    return;
+  }
+  editingTableIndex.value = -1;
+  editingTableData.value = null;
+  tableBuilderVisible.value = true;
+};
+
+const openEditInteractiveTable = (index: number) => {
+  editingTableIndex.value = index;
+  editingTableData.value = form.interactiveTables[index] || null;
+  tableBuilderVisible.value = true;
+};
+
+const handleSaveInteractiveTable = (table: AnnouncementInteractiveTable) => {
+  if (editingTableIndex.value >= 0) {
+    form.interactiveTables.splice(editingTableIndex.value, 1, table);
+  } else {
+    form.interactiveTables.push(table);
+    if (!isTableAnchoredInMarkdown(table.tableId)) {
+      insertTableAnchor(table.tableId);
+    }
+    if (form.confirmMode === 'none') {
+      form.confirmMode = 'optional';
+    }
+  }
+};
+
+const removeInteractiveTable = (index: number) => {
+  const target = form.interactiveTables[index];
+  if (!target || isTableLockedByResponses(target.tableId)) return;
+  form.interactiveTables.splice(index, 1);
+  const anchorPattern = new RegExp(`\\n*:::table\\[${target.tableId}\\]:::\\n*`, 'g');
+  form.contentMd = form.contentMd.replace(anchorPattern, '\n\n').trim();
+};
+
+const cloneTablesForCopy = (
+  tables: AnnouncementInteractiveTable[],
+  contentMd: string
+): { clonedTables: AnnouncementInteractiveTable[]; updatedMd: string } => {
+  let nextMd = contentMd;
+  const genCopyId = (prefix: string) =>
+    `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+  const clonedTables = (tables || []).map(tbl => {
+    const nextTableId = genCopyId('tbl');
+    nextMd = nextMd.replaceAll(`:::table[${tbl.tableId}]:::`, `:::table[${nextTableId}]:::`);
+    const colIdMap = new Map<string, string>();
+    const columns = (tbl.columns || []).map(col => {
+      const nextColId = genCopyId('col');
+      colIdMap.set(col.colId, nextColId);
+      return {
+        ...col,
+        colId: nextColId,
+        options: Array.isArray(col.options) ? [...col.options] : [],
+      };
+    });
+    const rows = (tbl.rows || [])
+      .filter(row => !row.isArchived)
+      .map(row => {
+        const nextCells: Record<string, string> = {};
+        for (const [oldColId, val] of Object.entries(row.cells || {})) {
+          const mappedId = colIdMap.get(oldColId);
+          if (mappedId) {
+            nextCells[mappedId] = val;
+          }
+        }
+        return {
+          rowId: genCopyId('row'),
+          cells: nextCells,
+          isArchived: false,
+        };
+      });
+    return {
+      ...tbl,
+      tableId: nextTableId,
+      columns,
+      rows,
+    };
+  });
+  return { clonedTables, updatedMd: nextMd };
+};
+
 const resetForm = () => {
   editingStatus.value = null;
+  responseUsage.value = null;
   uploadingTasks.value = [];
   downloadingFileId.value = '';
   form.title = '';
@@ -497,15 +776,31 @@ const resetForm = () => {
   form.showBanner = false;
   form.bannerExpireAt = null;
   form.forcePopup = false;
+  form.confirmMode = 'none';
+  form.replyMode = 'disabled';
+  form.responseVisibility = 'all_recipients';
+  form.deadlineAt = null;
+  form.allowEditAfterSubmit = true;
+  form.interactiveTables = [];
   form.publishMode = 'now';
   form.scheduledAt = null;
 };
 
 const applyAnnouncementToForm = (detail: AdminAnnouncementItem, isCopy: boolean) => {
   editingStatus.value = isCopy ? null : detail.status;
+  responseUsage.value = isCopy ? null : (detail.responseUsage || null);
   form.title = isCopy ? `${detail.title} (${t('副本')})` : detail.title;
   form.summary = detail.summary || '';
-  form.contentMd = detail.contentMd || '';
+  const rawContentMd = detail.contentMd || '';
+  const rawTables = (detail.interactiveTables || []) as AnnouncementInteractiveTable[];
+  if (isCopy && rawTables.length > 0) {
+    const { clonedTables, updatedMd } = cloneTablesForCopy(rawTables, rawContentMd);
+    form.contentMd = updatedMd;
+    form.interactiveTables = clonedTables;
+  } else {
+    form.contentMd = rawContentMd;
+    form.interactiveTables = JSON.parse(JSON.stringify(rawTables)) as AnnouncementInteractiveTable[];
+  }
   form.attachments = (detail.attachments || []).map(item => ({ ...item }));
   form.targetType = isTeamScoped.value ? 'groups' : (detail.targetType || 'all');
   form.targetGroupIds = isTeamScoped.value
@@ -514,7 +809,15 @@ const applyAnnouncementToForm = (detail: AdminAnnouncementItem, isCopy: boolean)
   form.level = detail.level || 'info';
   form.showBanner = Boolean(detail.showBanner);
   form.bannerExpireAt = detail.bannerExpireAt || null;
-  form.forcePopup = Boolean(detail.forcePopup);
+  const resolvedConfirmMode: AnnouncementConfirmMode = detail.confirmMode
+    ? detail.confirmMode
+    : (detail.forcePopup ? 'required' : 'none');
+  form.confirmMode = resolvedConfirmMode;
+  form.forcePopup = resolvedConfirmMode === 'required';
+  form.replyMode = detail.replyMode || 'disabled';
+  form.responseVisibility = detail.responseVisibility || 'all_recipients';
+  form.deadlineAt = isCopy ? null : (detail.deadlineAt || null);
+  form.allowEditAfterSubmit = detail.allowEditAfterSubmit !== false;
   if (isCopy) {
     form.publishMode = 'draft';
     form.scheduledAt = null;
@@ -638,7 +941,12 @@ const buildConfirmMessage = () => {
     : t('指定团队（{count} 个）', { count: form.targetGroupIds.length });
   const features: string[] = [];
   if (form.showBanner) features.push(t('顶部横幅提醒'));
-  if (form.forcePopup) features.push(t('强制弹窗确认'));
+  if (form.confirmMode === 'required') features.push(t('必须强制确认'));
+  else if (form.confirmMode === 'optional') features.push(t('支持确认'));
+  if (form.replyMode !== 'disabled') features.push(form.replyMode === 'required' ? t('必填回复') : t('支持回复'));
+  if (form.interactiveTables.length > 0) {
+    features.push(t('{count} 张可回填表格', { count: form.interactiveTables.length }));
+  }
   const featureText = features.length > 0 ? features.join('、') : t('仅消息中心展示');
   if (form.publishMode === 'scheduled' && form.scheduledAt) {
     return t('确认设置定时发布公告吗？范围：{scope}；策略：{feature}；发布时间：{time}', {
@@ -701,7 +1009,13 @@ const handleSubmit = async () => {
     level: form.level,
     showBanner: form.showBanner,
     bannerExpireAt: form.showBanner ? form.bannerExpireAt : null,
-    forcePopup: form.forcePopup,
+    forcePopup: form.confirmMode === 'required',
+    confirmMode: form.confirmMode,
+    replyMode: form.replyMode,
+    responseVisibility: form.responseVisibility,
+    deadlineAt: form.deadlineAt || null,
+    allowEditAfterSubmit: form.allowEditAfterSubmit,
+    interactiveTables: form.interactiveTables,
     publishMode: isEditingPublished.value ? 'now' : form.publishMode,
     scheduledAt: !isEditingPublished.value && form.publishMode === 'scheduled' ? form.scheduledAt : null,
     attachmentIds: form.attachments.map(item => item.fileId),
@@ -809,6 +1123,119 @@ const handleSubmit = async () => {
       .extra-label {
         font-size: 12px;
         color: var(--text-secondary);
+      }
+    }
+
+    .strategy-grid-sub {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px 18px;
+      padding: 8px 10px;
+      border-radius: 6px;
+      background: var(--bg-primary);
+      border: 1px solid var(--el-border-color-extra-light);
+
+      .sub-field {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+
+        .extra-label {
+          font-size: 12px;
+          color: var(--text-secondary);
+          white-space: nowrap;
+        }
+      }
+    }
+  }
+
+  .interactive-tables-form-item {
+    :deep(.el-form-item__content) {
+      display: block;
+    }
+
+    .interactive-tables-box {
+      padding: 12px 14px;
+      border-radius: 6px;
+      border: 1px dashed var(--el-border-color);
+      background: var(--el-fill-color-lighter);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+
+      .tables-toolbar {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+
+        .tables-counter {
+          font-size: 12px;
+          color: var(--text-secondary);
+        }
+      }
+
+      .configured-table-list {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .configured-table-card {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 9px 12px;
+        border-radius: 6px;
+        background: var(--bg-primary);
+        border: 1px solid var(--el-border-color-lighter);
+
+        .tbl-card-left {
+          display: flex;
+          flex-direction: column;
+          gap: 4px;
+          min-width: 0;
+          flex: 1;
+
+          .tbl-title-line {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 6px;
+
+            .tbl-icon {
+              color: var(--el-color-primary);
+            }
+
+            .tbl-name {
+              font-size: 13px;
+              font-weight: 600;
+              color: var(--text-primary);
+            }
+          }
+
+          .tbl-meta-line {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 6px;
+            font-size: 12px;
+            color: var(--text-secondary);
+
+            .fillable-preview {
+              color: var(--el-color-primary);
+            }
+          }
+        }
+
+        .tbl-card-actions {
+          display: flex;
+          align-items: center;
+          gap: 4px;
+          flex-shrink: 0;
+        }
       }
     }
   }

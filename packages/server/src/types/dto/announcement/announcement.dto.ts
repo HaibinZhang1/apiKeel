@@ -1,9 +1,18 @@
 import { Rule, RuleType } from '@midwayjs/validate';
 import type {
+  AnnouncementConfirmMode,
+  AnnouncementInteractiveTable,
   AnnouncementLevel,
+  AnnouncementReplyMode,
+  AnnouncementResponseVisibility,
   AnnouncementStatus,
   AnnouncementTargetType,
 } from '../../../entity/announcement/announcement.js';
+import type { AnnouncementConfirmStatus } from '../../../entity/announcement/announcement_read.js';
+import type {
+  TableFieldValue,
+  TableRowResponseStatus,
+} from '../../../entity/announcement/announcement_table_response.js';
 
 export type AnnouncementPublishMode = 'draft' | 'now' | 'scheduled';
 
@@ -34,6 +43,24 @@ export class CreateAnnouncementDTO {
 
   @Rule(RuleType.boolean().default(false))
     forcePopup?: boolean;
+
+  @Rule(RuleType.string().valid('none', 'optional', 'required').optional().error(new Error('确认策略不合法')))
+    confirmMode?: AnnouncementConfirmMode;
+
+  @Rule(RuleType.string().valid('disabled', 'optional', 'required').optional().error(new Error('答复策略不合法')))
+    replyMode?: AnnouncementReplyMode;
+
+  @Rule(RuleType.string().valid('all_recipients', 'admin_only').optional().error(new Error('可见范围配置不合法')))
+    responseVisibility?: AnnouncementResponseVisibility;
+
+  @Rule(RuleType.alternatives().try(RuleType.date(), RuleType.string().isoDate(), RuleType.valid(null, '')).optional())
+    deadlineAt?: Date | string | null;
+
+  @Rule(RuleType.boolean().optional())
+    allowEditAfterSubmit?: boolean;
+
+  @Rule(RuleType.array().items(RuleType.object()).max(5).optional().error(new Error('单条公告最多支持5张可回填表格')))
+    interactiveTables?: AnnouncementInteractiveTable[];
 
   @Rule(RuleType.string().valid('draft', 'now', 'scheduled').default('draft').error(new Error('发布方式不合法')))
     publishMode: AnnouncementPublishMode;
@@ -75,6 +102,24 @@ export class UpdateAnnouncementDTO {
 
   @Rule(RuleType.boolean().optional())
     forcePopup?: boolean;
+
+  @Rule(RuleType.string().valid('none', 'optional', 'required').optional().error(new Error('确认策略不合法')))
+    confirmMode?: AnnouncementConfirmMode;
+
+  @Rule(RuleType.string().valid('disabled', 'optional', 'required').optional().error(new Error('答复策略不合法')))
+    replyMode?: AnnouncementReplyMode;
+
+  @Rule(RuleType.string().valid('all_recipients', 'admin_only').optional().error(new Error('可见范围配置不合法')))
+    responseVisibility?: AnnouncementResponseVisibility;
+
+  @Rule(RuleType.alternatives().try(RuleType.date(), RuleType.string().isoDate(), RuleType.valid(null, '')).optional())
+    deadlineAt?: Date | string | null;
+
+  @Rule(RuleType.boolean().optional())
+    allowEditAfterSubmit?: boolean;
+
+  @Rule(RuleType.array().items(RuleType.object()).max(5).optional().error(new Error('单条公告最多支持5张可回填表格')))
+    interactiveTables?: AnnouncementInteractiveTable[];
 
   @Rule(RuleType.string().valid('draft', 'now', 'scheduled').optional().error(new Error('发布方式不合法')))
     publishMode?: AnnouncementPublishMode;
@@ -137,6 +182,9 @@ export class UserAnnouncementListDTO {
 
   @Rule(RuleType.boolean().optional())
     hasAttachment?: boolean;
+
+  @Rule(RuleType.string().valid('', 'all', 'pending', 'confirmed').optional())
+    confirmFilter?: '' | 'all' | 'pending' | 'confirmed';
 
   @Rule(RuleType.string().trim().max(100).allow('').optional())
     keyword?: string;
@@ -203,4 +251,76 @@ export class TeamAnnouncementDetailDTO {
 
   @Rule(RuleType.string().trim().allow('').optional())
     groupId?: string;
+}
+
+export class ConfirmAnnouncementDTO {
+  @Rule(RuleType.string().trim().required().error(new Error('公告ID不能为空')))
+    _id: string;
+
+  @Rule(RuleType.string().valid('confirmed', 'issue', 'not_applicable').default('confirmed').error(new Error('确认状态不合法')))
+    confirmStatus?: Exclude<AnnouncementConfirmStatus, ''>;
+
+  @Rule(RuleType.string().trim().max(500).allow('').optional().error(new Error('答复内容不超过500字符')))
+    replyText?: string;
+}
+
+export class RespondTableRowDTO {
+  @Rule(RuleType.string().trim().required().error(new Error('公告ID不能为空')))
+    announcementId: string;
+
+  @Rule(RuleType.string().trim().min(1).max(64).required().error(new Error('表格ID不能为空')))
+    tableId: string;
+
+  @Rule(RuleType.string().trim().min(1).max(64).required().error(new Error('数据行ID不能为空')))
+    rowId: string;
+
+  @Rule(RuleType.string().valid('confirmed', 'issue').default('confirmed').error(new Error('行确认状态不合法')))
+    status: TableRowResponseStatus;
+
+  @Rule(RuleType.string().trim().max(1000).allow('').optional().error(new Error('行回复内容不超过1000字符')))
+    replyText?: string;
+
+  @Rule(RuleType.object().optional())
+    fieldValues?: Record<string, TableFieldValue>;
+
+  @Rule(RuleType.number().integer().min(0).optional())
+    expectedVersion?: number;
+}
+
+export class RevokeTableRowResponseDTO {
+  @Rule(RuleType.string().trim().required().error(new Error('公告ID不能为空')))
+    announcementId: string;
+
+  @Rule(RuleType.string().trim().min(1).max(64).required().error(new Error('表格ID不能为空')))
+    tableId: string;
+
+  @Rule(RuleType.string().trim().min(1).max(64).required().error(new Error('数据行ID不能为空')))
+    rowId: string;
+}
+
+export class LockAnnouncementCollectionDTO {
+  @Rule(RuleType.string().trim().required().error(new Error('公告ID不能为空')))
+    _id: string;
+
+  @Rule(RuleType.boolean().required().error(new Error('锁定状态不能为空')))
+    locked: boolean;
+}
+
+export class AnnouncementSummaryQueryDTO {
+  @Rule(RuleType.string().trim().required().error(new Error('公告ID不能为空')))
+    _id: string;
+
+  @Rule(RuleType.string().trim().allow('').optional())
+    groupId?: string;
+}
+
+export class ExportAnnouncementSummaryDTO {
+  @Rule(RuleType.string().trim().required().error(new Error('公告ID不能为空')))
+    _id: string;
+
+  @Rule(RuleType.string().trim().allow('').optional())
+    groupId?: string;
+
+  @Rule(RuleType.string().valid('', 'stream', 'ticket').optional())
+    mode?: '' | 'stream' | 'ticket';
 }

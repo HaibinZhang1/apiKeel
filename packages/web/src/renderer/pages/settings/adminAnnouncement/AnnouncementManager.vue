@@ -81,12 +81,27 @@
             <div v-if="row.summary" class="summary-line" :title="row.summary">
               {{ row.summary }}
             </div>
-            <div v-if="row.showBanner || row.forcePopup || (row.attachments && row.attachments.length > 0)" class="strategy-tags">
+            <div
+              v-if="row.showBanner || getRowConfirmMode(row) !== 'none' || row.replyMode !== 'disabled' || (row.tableCount || 0) > 0 || row.isCollectionLocked || (row.attachments && row.attachments.length > 0)"
+              class="strategy-tags"
+            >
               <el-tag v-if="row.showBanner" size="small" type="info" effect="plain">
                 {{ t('顶部横幅') }}
               </el-tag>
-              <el-tag v-if="row.forcePopup" size="small" type="danger" effect="plain">
-                {{ t('强制弹窗确认') }}
+              <el-tag v-if="getRowConfirmMode(row) === 'required'" size="small" type="danger" effect="plain">
+                {{ t('强制确认') }}
+              </el-tag>
+              <el-tag v-else-if="getRowConfirmMode(row) === 'optional'" size="small" type="warning" effect="plain">
+                {{ t('支持确认') }}
+              </el-tag>
+              <el-tag v-if="row.replyMode && row.replyMode !== 'disabled'" size="small" type="success" effect="plain">
+                {{ row.replyMode === 'required' ? t('必填回复') : t('支持回复') }}
+              </el-tag>
+              <el-tag v-if="(row.tableCount || 0) > 0" size="small" type="primary" effect="light">
+                {{ t('{count} 张回填表', { count: row.tableCount }) }}
+              </el-tag>
+              <el-tag v-if="row.isCollectionLocked" size="small" type="info" effect="dark">
+                {{ t('已结束收集') }}
               </el-tag>
               <el-tag v-if="row.attachments && row.attachments.length > 0" size="small" type="primary" effect="plain">
                 <span class="attachment-tag-inner">
@@ -139,12 +154,18 @@
         </template>
       </el-table-column>
 
-      <el-table-column :label="t('触达统计')" width="120" align="center">
+      <el-table-column :label="t('触达统计')" width="142" align="center">
         <template #default="{ row }">
           <div class="stats-cell">
             <span>{{ t('已读 {count}', { count: row.readCount || 0 }) }}</span>
-            <span v-if="row.forcePopup" class="confirmed-stat">
+            <span v-if="getRowConfirmMode(row) !== 'none' || (row.confirmedCount || 0) > 0" class="confirmed-stat">
               {{ t('已确认 {count}', { count: row.confirmedCount || 0 }) }}
+            </span>
+            <span v-if="(row.issueCount || 0) > 0" class="issue-stat">
+              {{ t('有问题 {count}', { count: row.issueCount }) }}
+            </span>
+            <span v-if="(row.tableResponseCount || 0) > 0" class="confirmed-stat">
+              {{ t('表格反馈 {count}', { count: row.tableResponseCount }) }}
             </span>
           </div>
         </template>
@@ -159,11 +180,20 @@
         </template>
       </el-table-column>
 
-      <el-table-column :label="t('操作')" width="250" fixed="right" align="center">
+      <el-table-column :label="t('操作')" width="290" fixed="right" align="center">
         <template #default="{ row }">
           <div class="action-links">
             <el-button link type="primary" size="small" @click="handlePreview(row)">
               {{ t('预览') }}
+            </el-button>
+            <el-button
+              v-if="row.status === 'published' || row.status === 'revoked'"
+              link
+              type="primary"
+              size="small"
+              @click="handleOpenSummary(row)"
+            >
+              {{ t('汇总统计') }}
             </el-button>
             <el-button v-if="canOperateRow(row)" link type="primary" size="small" @click="handleEdit(row)">
               {{ t('编辑') }}
@@ -222,7 +252,7 @@
     <el-dialog
       v-model="previewVisible"
       :title="t('公告详情预览')"
-      width="780px"
+      :width="previewDetail?.interactiveTables?.length ? '960px' : '780px'"
       top="6vh"
       append-to-body
       destroy-on-close
@@ -232,6 +262,7 @@
         <AnnouncementArticle
           v-else-if="previewDetail"
           :announcement="previewDetail"
+          :preview-mode="true"
           :download-scope="isTeamScoped ? 'team' : 'admin'"
           :scoped-group-id="scopedGroupId"
         />
@@ -240,6 +271,14 @@
         <el-button @click="previewVisible = false">{{ t('关闭') }}</el-button>
       </template>
     </el-dialog>
+
+    <AnnouncementSummaryDrawer
+      v-model="summaryVisible"
+      :announcement-id="summaryAnnouncementId"
+      :scoped-group-id="scopedGroupId"
+      :can-manage="summaryCanManage"
+      @updated="loadList"
+    />
   </div>
 </template>
 
@@ -268,6 +307,7 @@ import AnnouncementArticle, {
   type AnnouncementArticleData,
 } from '@/components/common/notification/AnnouncementArticle.vue';
 import AnnouncementEditorDrawer from './AnnouncementEditorDrawer.vue';
+import AnnouncementSummaryDrawer from './AnnouncementSummaryDrawer.vue';
 import type {
   AdminAnnouncementItem,
   AdminGroupOption,
@@ -315,6 +355,21 @@ const editorAnnouncementId = ref('');
 const previewVisible = ref(false);
 const previewLoading = ref(false);
 const previewDetail = ref<AnnouncementArticleData | null>(null);
+
+const summaryVisible = ref(false);
+const summaryAnnouncementId = ref('');
+const summaryCanManage = ref(true);
+
+const getRowConfirmMode = (row: AdminAnnouncementItem) => {
+  if (row.confirmMode) return row.confirmMode;
+  return row.forcePopup ? 'required' : 'none';
+};
+
+const handleOpenSummary = (row: AdminAnnouncementItem) => {
+  summaryAnnouncementId.value = row._id;
+  summaryCanManage.value = canOperateRow(row);
+  summaryVisible.value = true;
+};
 
 const formatDateTime = (value?: string | null) => {
   if (!value) return '-';
@@ -441,6 +496,13 @@ const handlePreview = async (row: AdminAnnouncementItem) => {
       targetType: data.targetType,
       targetGroupSnapshots: data.targetGroupSnapshots || [],
       forcePopup: data.forcePopup,
+      confirmMode: data.confirmMode,
+      replyMode: data.replyMode,
+      responseVisibility: data.responseVisibility,
+      deadlineAt: data.deadlineAt || null,
+      allowEditAfterSubmit: data.allowEditAfterSubmit,
+      isCollectionLocked: data.isCollectionLocked,
+      interactiveTables: data.interactiveTables || [],
       publishedAt: data.publishedAt || data.scheduledAt || data.createdAt || null,
       publisher: data.publisher || data.creator,
     };
@@ -645,6 +707,12 @@ onMounted(() => {
     .confirmed-stat {
       font-size: 11.5px;
       color: var(--text-secondary);
+    }
+
+    .issue-stat {
+      font-size: 11.5px;
+      color: var(--el-color-danger);
+      font-weight: 500;
     }
 
     .action-links {

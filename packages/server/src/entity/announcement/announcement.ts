@@ -1,9 +1,23 @@
-import { index, modelOptions, prop } from '@typegoose/typegoose';
+import { index, modelOptions, prop, Severity } from '@typegoose/typegoose';
+import mongoose from 'mongoose';
 import { Timestamps } from '../common/common.js';
 
 export type AnnouncementTargetType = 'all' | 'groups';
 export type AnnouncementLevel = 'info' | 'important' | 'urgent';
 export type AnnouncementStatus = 'draft' | 'scheduled' | 'published' | 'revoked';
+export type AnnouncementConfirmMode = 'none' | 'optional' | 'required';
+export type AnnouncementReplyMode = 'disabled' | 'optional' | 'required';
+export type AnnouncementResponseVisibility = 'all_recipients' | 'admin_only';
+export type InteractiveColumnRole = 'display' | 'fillable';
+export type FillableFieldType =
+  | 'text'
+  | 'textarea'
+  | 'select'
+  | 'multiSelect'
+  | 'date'
+  | 'number'
+  | 'boolean';
+export type TableRowResponseMode = 'multi_user' | 'single_claim';
 
 export class AnnouncementOperator {
   @prop({ required: true })
@@ -38,9 +52,82 @@ export class AnnouncementAttachmentRef {
   public uploadedAt?: Date;
 }
 
+@modelOptions({ options: { allowMixed: Severity.ALLOW } })
+export class InteractiveTableColumn {
+  @prop({ required: true, maxlength: 64 })
+  public colId: string;
+
+  @prop({ required: true, maxlength: 60, trim: true })
+  public label: string;
+
+  @prop({ enum: ['display', 'fillable'], default: 'display' })
+  public role: InteractiveColumnRole;
+
+  @prop({
+    enum: ['text', 'textarea', 'select', 'multiSelect', 'date', 'number', 'boolean'],
+    default: 'text',
+  })
+  public fieldType?: FillableFieldType;
+
+  @prop({ default: false })
+  public required?: boolean;
+
+  @prop({ type: () => [String], default: [] })
+  public options?: string[];
+
+  @prop({ default: '', maxlength: 120 })
+  public placeholder?: string;
+
+  @prop()
+  public width?: number;
+}
+
+@modelOptions({ options: { allowMixed: Severity.ALLOW } })
+export class InteractiveTableRow {
+  @prop({ required: true, maxlength: 64 })
+  public rowId: string;
+
+  @prop({ type: () => mongoose.Schema.Types.Mixed, default: {} })
+  public cells: Record<string, string>;
+
+  @prop({ type: () => [String], default: [] })
+  public assigneeUserIds?: string[];
+
+  @prop({ default: false })
+  public isArchived?: boolean;
+
+  @prop()
+  public updatedAt?: Date;
+}
+
+@modelOptions({ options: { allowMixed: Severity.ALLOW } })
+export class AnnouncementInteractiveTable {
+  @prop({ required: true, maxlength: 64 })
+  public tableId: string;
+
+  @prop({ required: true, maxlength: 100, trim: true })
+  public title: string;
+
+  @prop({ default: '', maxlength: 300, trim: true })
+  public description?: string;
+
+  @prop({ enum: ['multi_user', 'single_claim'], default: 'multi_user' })
+  public rowResponseMode: TableRowResponseMode;
+
+  @prop({ default: true })
+  public requireReplyOnIssue: boolean;
+
+  @prop({ type: () => [InteractiveTableColumn], _id: false, default: [] })
+  public columns: InteractiveTableColumn[];
+
+  @prop({ type: () => [InteractiveTableRow], _id: false, default: [] })
+  public rows: InteractiveTableRow[];
+}
+
 @index({ isEnabled: 1, status: 1, publishedAt: -1 })
 @index({ isEnabled: 1, status: 1, scheduledAt: 1 })
 @modelOptions({
+  options: { allowMixed: Severity.ALLOW },
   schemaOptions: { timestamps: true, collection: 'announcements' },
 })
 export class Announcement extends Timestamps {
@@ -105,10 +192,52 @@ export class Announcement extends Timestamps {
   public bannerExpireAt?: Date | null;
 
   /**
-   * 是否开启强制弹窗确认
+   * 是否开启强制弹窗确认（兼容旧字段，与 confirmMode='required' 协同）
    */
   @prop({ default: false })
   public forcePopup: boolean;
+
+  /**
+   * 确认要求：none 无需确认 / optional 可选确认 / required 必须强制确认
+   */
+  @prop({ enum: ['none', 'optional', 'required'], default: 'none' })
+  public confirmMode?: AnnouncementConfirmMode;
+
+  /**
+   * 公告级答复模式：disabled 不开启 / optional 可选回复 / required 必填回复
+   */
+  @prop({ enum: ['disabled', 'optional', 'required'], default: 'disabled' })
+  public replyMode?: AnnouncementReplyMode;
+
+  /**
+   * 确认与回填结果相互可见范围：all_recipients 同公告接收人互见 / admin_only 仅管理员与本人可见
+   */
+  @prop({ enum: ['all_recipients', 'admin_only'], default: 'all_recipients' })
+  public responseVisibility?: AnnouncementResponseVisibility;
+
+  /**
+   * 确认/填报截止时间（可选，空表示不限）
+   */
+  @prop()
+  public deadlineAt?: Date | null;
+
+  /**
+   * 提交后（截止且未锁定前）是否允许修改确认与回填内容
+   */
+  @prop({ default: true })
+  public allowEditAfterSubmit?: boolean;
+
+  /**
+   * 管理员手动结束收集/锁定标记（锁定后不可提交/修改，结果保留只读归档）
+   */
+  @prop({ default: false })
+  public isCollectionLocked?: boolean;
+
+  /**
+   * 公告内嵌可回填协作表格定义
+   */
+  @prop({ type: () => [AnnouncementInteractiveTable], _id: false, default: [] })
+  public interactiveTables?: AnnouncementInteractiveTable[];
 
   /**
    * 公告状态：draft 草稿 / scheduled 定时待发 / published 已发布 / revoked 已撤回

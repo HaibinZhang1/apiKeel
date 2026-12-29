@@ -5,8 +5,17 @@
         <el-tag :type="levelTagType" size="small" effect="light" class="level-tag">
           {{ levelLabel }}
         </el-tag>
-        <el-tag v-if="announcement.forcePopup" type="danger" size="small" effect="plain">
+        <el-tag v-if="effectiveConfirmMode === 'required'" type="danger" size="small" effect="plain">
           {{ t('强制确认') }}
+        </el-tag>
+        <el-tag v-else-if="effectiveConfirmMode === 'optional'" type="warning" size="small" effect="plain">
+          {{ t('支持确认') }}
+        </el-tag>
+        <el-tag v-if="interactiveTables.length > 0" type="primary" size="small" effect="plain">
+          {{ t('{count} 张可回填表格', { count: interactiveTables.length }) }}
+        </el-tag>
+        <el-tag v-if="announcement.isCollectionLocked" type="info" size="small" effect="plain">
+          {{ t('已结束收集') }}
         </el-tag>
         <h2 class="article-title">{{ announcement.title }}</h2>
       </div>
@@ -24,6 +33,10 @@
           <span v-if="announcement.targetType === 'all'">{{ t('全员公告') }}</span>
           <span v-else>{{ groupNamesText }}</span>
         </span>
+        <span v-if="formattedDeadline" class="meta-item meta-deadline">
+          <CalendarClock :size="13" />
+          <span>{{ t('截止：{time}', { time: formattedDeadline }) }}</span>
+        </span>
       </div>
     </div>
 
@@ -33,7 +46,25 @@
     </div>
 
     <div class="article-content">
-      <MarkdownPreview :source="announcement.contentMd || ''" :empty-text="t('暂无公告正文')" />
+      <template v-for="(segment, sIdx) in contentSegments" :key="segment.key || sIdx">
+        <MarkdownPreview
+          v-if="segment.type === 'markdown'"
+          :source="segment.content"
+          :empty-text="sIdx === 0 && interactiveTables.length === 0 ? t('暂无公告正文') : ''"
+        />
+        <AnnouncementInteractiveTable
+          v-else
+          :announcement-id="announcement._id"
+          :table="segment.table"
+          :responses="tableResponses"
+          :can-submit="canSubmit"
+          :allow-edit-after-submit="allowEditAfterSubmit"
+          :preview-mode="previewMode"
+          :refreshing="refreshingResponses"
+          @responded="emit('table-responded')"
+          @refresh="emit('refresh-responses')"
+        />
+      </template>
     </div>
 
     <div v-if="attachments.length > 0" class="article-attachments">
@@ -74,6 +105,7 @@ import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import dayjs from 'dayjs';
 import {
+  CalendarClock,
   Clock,
   Download,
   FileArchive,
@@ -85,16 +117,22 @@ import {
   Users,
 } from 'lucide-vue-next';
 import MarkdownPreview from '@/components/common/markdown/MarkdownPreview.vue';
+import AnnouncementInteractiveTable from './AnnouncementInteractiveTable.vue';
 import {
   downloadAnnouncementAttachment,
   formatAttachmentFileSize,
 } from '@/api/announcement';
 import type {
   AnnouncementAttachmentItem,
+  AnnouncementConfirmMode,
   AnnouncementGroupSnapshot,
+  AnnouncementInteractiveTable as AnnouncementInteractiveTableType,
   AnnouncementLevel,
   AnnouncementOperator,
+  AnnouncementReplyMode,
+  AnnouncementResponseVisibility,
   AnnouncementTargetType,
+  TableRowResponseItem,
 } from '@src/types/announcement/announcement';
 
 export interface AnnouncementArticleData {
@@ -107,23 +145,115 @@ export interface AnnouncementArticleData {
   targetType: AnnouncementTargetType;
   targetGroupSnapshots?: AnnouncementGroupSnapshot[];
   forcePopup?: boolean;
+  confirmMode?: AnnouncementConfirmMode;
+  replyMode?: AnnouncementReplyMode;
+  responseVisibility?: AnnouncementResponseVisibility;
+  deadlineAt?: string | null;
+  allowEditAfterSubmit?: boolean;
+  isCollectionLocked?: boolean;
+  interactiveTables?: AnnouncementInteractiveTableType[];
   publishedAt?: string | null;
   publisher?: AnnouncementOperator;
 }
 
+type ArticleContentSegment =
+  | { type: 'markdown'; key: string; content: string }
+  | { type: 'table'; key: string; table: AnnouncementInteractiveTableType };
+
 const props = withDefaults(defineProps<{
   announcement: AnnouncementArticleData;
+  tableResponses?: TableRowResponseItem[];
+  canSubmit?: boolean;
+  allowEditAfterSubmit?: boolean;
+  previewMode?: boolean;
+  refreshingResponses?: boolean;
   downloadScope?: 'user' | 'admin' | 'team';
   scopedGroupId?: string;
 }>(), {
+  tableResponses: () => [],
+  canSubmit: false,
+  allowEditAfterSubmit: true,
+  previewMode: false,
+  refreshingResponses: false,
   downloadScope: 'user',
   scopedGroupId: '',
 });
+
+const emit = defineEmits<{
+  'table-responded': [];
+  'refresh-responses': [];
+}>();
 
 const { t } = useI18n();
 const downloadingFileIds = ref<string[]>([]);
 
 const attachments = computed(() => props.announcement.attachments || []);
+const interactiveTables = computed(() => props.announcement.interactiveTables || []);
+
+const effectiveConfirmMode = computed<AnnouncementConfirmMode>(() => {
+  if (props.announcement.confirmMode) return props.announcement.confirmMode;
+  return props.announcement.forcePopup ? 'required' : 'none';
+});
+
+const contentSegments = computed<ArticleContentSegment[]>(() => {
+  const source = props.announcement.contentMd || '';
+  const tables = interactiveTables.value;
+  if (tables.length === 0) {
+    return [{ type: 'markdown', key: 'md-only', content: source }];
+  }
+
+  const tableMap = new Map(tables.map(item => [item.tableId, item]));
+  const usedTableIds = new Set<string>();
+  const segments: ArticleContentSegment[] = [];
+  const tokenRegex = /:::table\[([a-zA-Z0-9_-]+)\]:::/g;
+  let lastIndex = 0;
+  let match: RegExpExecArray | null = tokenRegex.exec(source);
+
+  while (match !== null) {
+    const chunk = source.slice(lastIndex, match.index);
+    if (chunk.trim()) {
+      segments.push({
+        type: 'markdown',
+        key: `md-${lastIndex}`,
+        content: chunk,
+      });
+    }
+    const tableId = match[1];
+    const tableObj = tableMap.get(tableId);
+    if (tableObj && !usedTableIds.has(tableId)) {
+      usedTableIds.add(tableId);
+      segments.push({
+        type: 'table',
+        key: `tbl-${tableId}`,
+        table: tableObj,
+      });
+    }
+    lastIndex = match.index + match[0].length;
+    match = tokenRegex.exec(source);
+  }
+
+  const tail = source.slice(lastIndex);
+  if (tail.trim()) {
+    segments.push({
+      type: 'markdown',
+      key: `md-tail-${lastIndex}`,
+      content: tail,
+    });
+  }
+
+  // 未通过占位符嵌入正文的表格默认展示在正文末尾
+  for (const tbl of tables) {
+    if (!usedTableIds.has(tbl.tableId)) {
+      segments.push({
+        type: 'table',
+        key: `tbl-tail-${tbl.tableId}`,
+        table: tbl,
+      });
+    }
+  }
+
+  return segments;
+});
 
 const getFileIcon = (fileName: string) => {
   const lower = fileName.toLowerCase();
@@ -170,6 +300,11 @@ const publisherName = computed(() => {
 const formattedTime = computed(() => {
   if (!props.announcement.publishedAt) return '';
   return dayjs(props.announcement.publishedAt).format('YYYY-MM-DD HH:mm');
+});
+
+const formattedDeadline = computed(() => {
+  if (!props.announcement.deadlineAt) return '';
+  return dayjs(props.announcement.deadlineAt).format('YYYY-MM-DD HH:mm');
 });
 
 const groupNamesText = computed(() => {
@@ -220,6 +355,10 @@ const groupNamesText = computed(() => {
       display: inline-flex;
       align-items: center;
       gap: 4px;
+    }
+
+    .meta-deadline {
+      color: var(--el-color-warning-dark-2, var(--el-color-warning));
     }
   }
 

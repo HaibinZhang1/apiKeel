@@ -1,13 +1,16 @@
 import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
 import {
-  confirmForceAnnouncementPopupApi,
+  confirmAnnouncementApi,
   dismissAnnouncementBannerApi,
   fetchNotificationSummary,
   fetchUserAnnouncementDetail,
+  fetchUserAnnouncementResponsesApi,
   fetchUserAnnouncements,
   markAllAnnouncementsReadApi,
   markAnnouncementReadApi,
+  respondAnnouncementTableRowApi,
+  revokeAnnouncementTableRowApi,
 } from '@/api/announcement';
 import {
   fetchUserInboxMessages,
@@ -20,14 +23,46 @@ import { isDesktop } from '@/helper';
 import { IPC_EVENTS } from '@src/types/ipc';
 import type {
   BannerAnnouncementItem,
+  ConfirmAnnouncementPayload,
+  RespondTableRowPayload,
+  RevokeTableRowPayload,
   UserAnnouncementDetail,
   UserAnnouncementItem,
 } from '@src/types/announcement/announcement';
 import type { UserInboxMessageItem } from '@src/types/changeLog/changeLog';
 
 const POLL_INTERVAL_MS = 60_000;
+const DEFERRED_FORCE_STORAGE_PREFIX = 'apikeel:deferred_force_popups:';
 
 export type NotificationCenterTab = 'all' | 'announcement' | 'api_change';
+
+const readDeferredIdsFromSession = (userId: string): string[] => {
+  if (!userId || typeof window === 'undefined') return [];
+  try {
+    const raw = window.sessionStorage.getItem(`${DEFERRED_FORCE_STORAGE_PREFIX}${userId}`);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.map(item => String(item || '').trim()).filter(Boolean)
+      : [];
+  } catch {
+    return [];
+  }
+};
+
+const writeDeferredIdsToSession = (userId: string, ids: string[]) => {
+  if (!userId || typeof window === 'undefined') return;
+  try {
+    const key = `${DEFERRED_FORCE_STORAGE_PREFIX}${userId}`;
+    if (ids.length === 0) {
+      window.sessionStorage.removeItem(key);
+    } else {
+      window.sessionStorage.setItem(key, JSON.stringify(ids));
+    }
+  } catch {
+    // 忽略浏览器隐身模式或存储限制异常
+  }
+};
 
 export const useNotificationStore = defineStore('notification', () => {
   const runtimeStore = useRuntime();
@@ -35,9 +70,12 @@ export const useNotificationStore = defineStore('notification', () => {
   const totalUnread = ref(0);
   const announcementUnread = ref(0);
   const apiChangeUnread = ref(0);
+  const pendingConfirmCount = ref(0);
   const hasUrgent = ref(false);
   const activeBanners = ref<BannerAnnouncementItem[]>([]);
   const pendingForcePopups = ref<UserAnnouncementDetail[]>([]);
+  const deferredForcePopupIds = ref<string[]>([]);
+  const prioritizedForcePopupId = ref('');
 
   const panelVisible = ref(false);
   const activeTab = ref<NotificationCenterTab>('all');
@@ -57,16 +95,18 @@ export const useNotificationStore = defineStore('notification', () => {
   const currentDetail = ref<UserAnnouncementDetail | null>(null);
   const confirmingPopup = ref(false);
   const lastStateChange = ref<{
-    type: 'read' | 'read_all' | 'confirm';
+    type: 'read' | 'read_all' | 'confirm' | 'table_respond';
     id?: string;
     readAt?: string;
     popupConfirmedAt?: string;
+    confirmStatus?: string;
     ts: number;
   } | null>(null);
 
   let pollTimer: ReturnType<typeof setInterval> | null = null;
   let listenersBound = false;
   let summaryInFlight = false;
+  let hydratedDeferredUserId = '';
 
   const isOnlineLoggedIn = computed(() => {
     return (
@@ -74,6 +114,34 @@ export const useNotificationStore = defineStore('notification', () => {
       Boolean(runtimeStore.userInfo.id) &&
       Boolean(runtimeStore.userInfo.token)
     );
+  });
+
+  const ensureDeferredHydrated = () => {
+    const uid = runtimeStore.userInfo.id || '';
+    if (uid && hydratedDeferredUserId !== uid) {
+      deferredForcePopupIds.value = readDeferredIdsFromSession(uid);
+      hydratedDeferredUserId = uid;
+    }
+  };
+
+  // 当前待自动弹出的强制确认队列（剔除用户点了“稍后处理”的公告）
+  const activeForcePopupQueue = computed<UserAnnouncementDetail[]>(() => {
+    const deferredSet = new Set(deferredForcePopupIds.value);
+    const list = pendingForcePopups.value.filter(item => !deferredSet.has(item._id));
+    if (prioritizedForcePopupId.value) {
+      const idx = list.findIndex(item => item._id === prioritizedForcePopupId.value);
+      if (idx > 0) {
+        const [target] = list.splice(idx, 1);
+        list.unshift(target);
+      }
+    }
+    return list;
+  });
+
+  // 被用户点“稍后处理”暂缓的强制确认公告，固定显示在顶部不可关闭的提醒条中
+  const deferredForceBanners = computed<UserAnnouncementDetail[]>(() => {
+    const deferredSet = new Set(deferredForcePopupIds.value);
+    return pendingForcePopups.value.filter(item => deferredSet.has(item._id));
   });
 
   const hasMoreAnnouncements = computed(() => {
@@ -97,6 +165,7 @@ export const useNotificationStore = defineStore('notification', () => {
 
   const fetchSummary = async () => {
     if (!isOnlineLoggedIn.value || summaryInFlight) return;
+    ensureDeferredHydrated();
     summaryInFlight = true;
     try {
       const res = await fetchNotificationSummary();
@@ -104,15 +173,48 @@ export const useNotificationStore = defineStore('notification', () => {
       totalUnread.value = data.totalUnread || 0;
       announcementUnread.value = data.announcementUnread || 0;
       apiChangeUnread.value = data.apiChangeUnread || 0;
+      pendingConfirmCount.value = data.pendingConfirmCount || 0;
       hasUrgent.value = Boolean(data.hasUrgent);
       activeBanners.value = data.activeBanners || [];
       pendingForcePopups.value = data.pendingForcePopups || [];
+
+      // 清理已完成或已被撤回/过期的暂缓 ID
+      const liveIds = new Set(pendingForcePopups.value.map(item => item._id));
+      const nextDeferred = deferredForcePopupIds.value.filter(id => liveIds.has(id));
+      if (nextDeferred.length !== deferredForcePopupIds.value.length) {
+        deferredForcePopupIds.value = nextDeferred;
+        writeDeferredIdsToSession(runtimeStore.userInfo.id || '', nextDeferred);
+      }
+      if (prioritizedForcePopupId.value && !liveIds.has(prioritizedForcePopupId.value)) {
+        prioritizedForcePopupId.value = '';
+      }
+
       syncUnreadToTopBar();
     } catch {
       // 静默忽略轮询期间的瞬时异常
     } finally {
       summaryInFlight = false;
     }
+  };
+
+  const deferForcePopup = (id: string) => {
+    ensureDeferredHydrated();
+    if (!deferredForcePopupIds.value.includes(id)) {
+      deferredForcePopupIds.value = [...deferredForcePopupIds.value, id];
+      writeDeferredIdsToSession(runtimeStore.userInfo.id || '', deferredForcePopupIds.value);
+    }
+    if (prioritizedForcePopupId.value === id) {
+      prioritizedForcePopupId.value = '';
+    }
+  };
+
+  const resumeDeferredForcePopup = (id: string) => {
+    ensureDeferredHydrated();
+    if (deferredForcePopupIds.value.includes(id)) {
+      deferredForcePopupIds.value = deferredForcePopupIds.value.filter(item => item !== id);
+      writeDeferredIdsToSession(runtimeStore.userInfo.id || '', deferredForcePopupIds.value);
+    }
+    prioritizedForcePopupId.value = id;
   };
 
   const fetchAnnouncements = async (options?: { reset?: boolean }) => {
@@ -261,6 +363,29 @@ export const useNotificationStore = defineStore('notification', () => {
     }
   };
 
+  const refreshCurrentDetailResponses = async (id?: string) => {
+    const targetId = id || currentDetail.value?._id;
+    if (!isOnlineLoggedIn.value || !targetId) return null;
+    try {
+      const res = await fetchUserAnnouncementResponsesApi(targetId);
+      const payload = res.data;
+      if (currentDetail.value && currentDetail.value._id === targetId) {
+        currentDetail.value = {
+          ...currentDetail.value,
+          isCollectionLocked: payload.isCollectionLocked,
+          deadlineAt: payload.deadlineAt ?? currentDetail.value.deadlineAt,
+          canSubmit: payload.canSubmit,
+          announcementReplies: payload.announcementReplies,
+          tableResponses: payload.tableResponses,
+          serverTime: payload.serverTime,
+        };
+      }
+      return payload;
+    } catch {
+      return null;
+    }
+  };
+
   const closeDetailDialog = () => {
     detailDialogVisible.value = false;
   };
@@ -305,20 +430,35 @@ export const useNotificationStore = defineStore('notification', () => {
     }
   };
 
-  const confirmForcePopup = async (id: string) => {
-    if (!isOnlineLoggedIn.value || confirmingPopup.value) return;
+  const confirmAnnouncement = async (payload: ConfirmAnnouncementPayload) => {
+    if (!isOnlineLoggedIn.value || confirmingPopup.value) return null;
     confirmingPopup.value = true;
     try {
-      const res = await confirmForceAnnouncementPopupApi(id);
-      const readAt = res.data?.readAt || new Date().toISOString();
-      const popupConfirmedAt = res.data?.popupConfirmedAt || readAt;
+      const res = await confirmAnnouncementApi(payload);
+      const data = res.data;
+      const readAt = data?.readAt || new Date().toISOString();
+      const confirmedAt = data?.confirmedAt || data?.popupConfirmedAt || readAt;
+      const id = payload._id;
+
       pendingForcePopups.value = pendingForcePopups.value.filter(item => item._id !== id);
+      if (deferredForcePopupIds.value.includes(id)) {
+        deferredForcePopupIds.value = deferredForcePopupIds.value.filter(item => item !== id);
+        writeDeferredIdsToSession(runtimeStore.userInfo.id || '', deferredForcePopupIds.value);
+      }
+      if (prioritizedForcePopupId.value === id) {
+        prioritizedForcePopupId.value = '';
+      }
+
       const target = announcements.value.find(item => item._id === id);
       if (target) {
         target.isRead = true;
         target.readAt = target.readAt || readAt;
         target.isPopupConfirmed = true;
-        target.popupConfirmedAt = popupConfirmedAt;
+        target.popupConfirmedAt = confirmedAt;
+        target.isConfirmed = true;
+        target.confirmedAt = confirmedAt;
+        target.confirmStatus = data?.confirmStatus || payload.confirmStatus;
+        target.myReplyText = data?.replyText ?? payload.replyText ?? '';
       }
       if (currentDetail.value && currentDetail.value._id === id) {
         currentDetail.value = {
@@ -326,20 +466,66 @@ export const useNotificationStore = defineStore('notification', () => {
           isRead: true,
           readAt: currentDetail.value.readAt || readAt,
           isPopupConfirmed: true,
-          popupConfirmedAt,
+          popupConfirmedAt: confirmedAt,
+          isConfirmed: true,
+          confirmedAt,
+          confirmStatus: data?.confirmStatus || payload.confirmStatus,
+          myReplyText: data?.replyText ?? payload.replyText ?? '',
         };
+        void refreshCurrentDetailResponses(id);
       }
       lastStateChange.value = {
         type: 'confirm',
         id,
         readAt,
-        popupConfirmedAt,
+        popupConfirmedAt: confirmedAt,
+        confirmStatus: data?.confirmStatus || payload.confirmStatus,
         ts: Date.now(),
       };
       await fetchSummary();
+      return data;
     } finally {
       confirmingPopup.value = false;
     }
+  };
+
+  const confirmForcePopup = async (id: string) => {
+    await confirmAnnouncement({
+      _id: id,
+      confirmStatus: 'confirmed',
+    });
+  };
+
+  const respondTableRow = async (payload: RespondTableRowPayload) => {
+    if (!isOnlineLoggedIn.value) return null;
+    const res = await respondAnnouncementTableRowApi(payload);
+    const refreshed = await refreshCurrentDetailResponses(payload.announcementId);
+    const listItem = announcements.value.find(item => item._id === payload.announcementId);
+    if (listItem && refreshed) {
+      listItem.isRead = true;
+      listItem.myTableRespondedCount = refreshed.tableResponses.filter(r => r.isMe).length;
+    }
+    lastStateChange.value = {
+      type: 'table_respond',
+      id: payload.announcementId,
+      ts: Date.now(),
+    };
+    return res.data;
+  };
+
+  const revokeTableRow = async (payload: RevokeTableRowPayload) => {
+    if (!isOnlineLoggedIn.value) return;
+    await revokeAnnouncementTableRowApi(payload);
+    const refreshed = await refreshCurrentDetailResponses(payload.announcementId);
+    const listItem = announcements.value.find(item => item._id === payload.announcementId);
+    if (listItem && refreshed) {
+      listItem.myTableRespondedCount = refreshed.tableResponses.filter(r => r.isMe).length;
+    }
+    lastStateChange.value = {
+      type: 'table_respond',
+      id: payload.announcementId,
+      ts: Date.now(),
+    };
   };
 
   const openPanel = async () => {
@@ -381,6 +567,7 @@ export const useNotificationStore = defineStore('notification', () => {
 
   const startPolling = () => {
     if (!isOnlineLoggedIn.value) return;
+    ensureDeferredHydrated();
     void fetchSummary();
     if (!pollTimer) {
       pollTimer = setInterval(() => {
@@ -413,9 +600,13 @@ export const useNotificationStore = defineStore('notification', () => {
     totalUnread.value = 0;
     announcementUnread.value = 0;
     apiChangeUnread.value = 0;
+    pendingConfirmCount.value = 0;
     hasUrgent.value = false;
     activeBanners.value = [];
     pendingForcePopups.value = [];
+    deferredForcePopupIds.value = [];
+    prioritizedForcePopupId.value = '';
+    hydratedDeferredUserId = '';
     panelVisible.value = false;
     unreadOnly.value = false;
     announcements.value = [];
@@ -434,9 +625,13 @@ export const useNotificationStore = defineStore('notification', () => {
     totalUnread,
     announcementUnread,
     apiChangeUnread,
+    pendingConfirmCount,
     hasUrgent,
     activeBanners,
     pendingForcePopups,
+    activeForcePopupQueue,
+    deferredForceBanners,
+    deferredForcePopupIds,
     panelVisible,
     activeTab,
     unreadOnly,
@@ -455,16 +650,22 @@ export const useNotificationStore = defineStore('notification', () => {
     isOnlineLoggedIn,
     syncUnreadToTopBar,
     fetchSummary,
+    deferForcePopup,
+    resumeDeferredForcePopup,
     fetchAnnouncements,
     fetchInboxMessages,
     openAnnouncementDetail,
+    refreshCurrentDetailResponses,
     closeDetailDialog,
     markAsRead,
     markAllRead,
     markInboxAsRead,
     markAllInboxRead,
     dismissBanner,
+    confirmAnnouncement,
     confirmForcePopup,
+    respondTableRow,
+    revokeTableRow,
     openPanel,
     closePanel,
     togglePanel,

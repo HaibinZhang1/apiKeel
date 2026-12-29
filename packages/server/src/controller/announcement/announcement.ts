@@ -17,12 +17,18 @@ import { AnnouncementService } from '../../service/announcement/announcement.ser
 import {
   AdminAnnouncementListDTO,
   AnnouncementIdDTO,
+  AnnouncementSummaryQueryDTO,
+  ConfirmAnnouncementDTO,
   CreateAnnouncementDTO,
   DownloadAdminAttachmentDTO,
   DownloadTeamAttachmentDTO,
   DownloadTicketStreamDTO,
   DownloadUserAttachmentDTO,
+  ExportAnnouncementSummaryDTO,
+  LockAnnouncementCollectionDTO,
   PublishAnnouncementDTO,
+  RespondTableRowDTO,
+  RevokeTableRowResponseDTO,
   TeamAnnouncementDetailDTO,
   TeamAnnouncementListDTO,
   UpdateAnnouncementDTO,
@@ -104,6 +110,24 @@ export class AnnouncementController {
     return this.announcementService.downloadAdminAttachment(params.fileId, params.mode);
   }
 
+  @Post('/admin/announcement/lock')
+  @UseGuard(AdminGuard)
+  async setAdminAnnouncementLock(@Body() params: LockAnnouncementCollectionDTO) {
+    return this.announcementService.setAdminAnnouncementLock(params._id, params.locked);
+  }
+
+  @Get('/admin/announcement/summary')
+  @UseGuard(AdminGuard)
+  async getAdminAnnouncementSummary(@Query() params: AnnouncementSummaryQueryDTO) {
+    return this.announcementService.getAdminAnnouncementSummary(params._id);
+  }
+
+  @Get('/admin/announcement/summary/export')
+  @UseGuard(AdminGuard)
+  async exportAdminAnnouncementSummary(@Query() params: ExportAnnouncementSummaryDTO) {
+    return this.announcementService.exportAdminAnnouncementSummary(params._id, params.mode);
+  }
+
   // ==================== 团队管理员公告接口（按所管团队严格隔离） ====================
 
   @Get('/group/announcement/list')
@@ -166,6 +190,25 @@ export class AnnouncementController {
     );
   }
 
+  @Post('/group/announcement/lock')
+  async setTeamAnnouncementLock(@Body() params: LockAnnouncementCollectionDTO) {
+    return this.announcementService.setTeamAnnouncementLock(params._id, params.locked);
+  }
+
+  @Get('/group/announcement/summary')
+  async getTeamAnnouncementSummary(@Query() params: AnnouncementSummaryQueryDTO) {
+    return this.announcementService.getTeamAnnouncementSummary(params._id, params.groupId);
+  }
+
+  @Get('/group/announcement/summary/export')
+  async exportTeamAnnouncementSummary(@Query() params: ExportAnnouncementSummaryDTO) {
+    return this.announcementService.exportTeamAnnouncementSummary(
+      params._id,
+      params.groupId,
+      params.mode
+    );
+  }
+
   // ==================== 用户通知/公告接收接口 ====================
 
   @Get('/notification/summary')
@@ -203,6 +246,26 @@ export class AnnouncementController {
     return this.announcementService.confirmForcePopup(params._id);
   }
 
+  @Get('/notification/announcement/responses')
+  async getUserAnnouncementResponses(@Query() params: AnnouncementIdDTO) {
+    return this.announcementService.getUserAnnouncementResponses(params._id);
+  }
+
+  @Post('/notification/announcement/confirm')
+  async confirmAnnouncement(@Body() params: ConfirmAnnouncementDTO) {
+    return this.announcementService.confirmAnnouncement(params);
+  }
+
+  @Post('/notification/announcement/table_row/respond')
+  async respondTableRow(@Body() params: RespondTableRowDTO) {
+    return this.announcementService.respondTableRow(params);
+  }
+
+  @Del('/notification/announcement/table_row/respond')
+  async revokeTableRowResponse(@Body() params: RevokeTableRowResponseDTO) {
+    return this.announcementService.revokeTableRowResponse(params);
+  }
+
   @Get('/notification/inbox')
   async getUserInboxList(@Query() params: UserInboxListDto) {
     return this.announcementService.getUserInboxList(params);
@@ -231,5 +294,11 @@ export class AnnouncementController {
   @Get('/announcement/attachment/stream')
   async downloadAttachmentByTicket(@Query() params: DownloadTicketStreamDTO) {
     await this.announcementService.downloadAttachmentByTicket(params.ticket);
+  }
+
+  // 通过单次短期凭证原生下载公告汇总 Excel
+  @Get('/announcement/export/stream')
+  async downloadExportByTicket(@Query() params: DownloadTicketStreamDTO) {
+    await this.announcementService.downloadExportByTicket(params.ticket);
   }
 }

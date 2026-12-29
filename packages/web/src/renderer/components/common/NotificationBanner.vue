@@ -13,11 +13,11 @@
         </button>
       </div>
       <div class="right d-flex a-center">
-        <div v-if="isAnnouncementMode && activeBannerCount > 1" class="banner-pager">
+        <div v-if="bannerPagerCount > 1" class="banner-pager">
           <button type="button" class="btn-pager" :aria-label="t('上一条')" @click="handlePrevBanner">
             <ChevronLeft :size="14" />
           </button>
-          <span class="pager-index">{{ currentBannerIndex + 1 }} / {{ activeBannerCount }}</span>
+          <span class="pager-index">{{ currentPagerIndex + 1 }} / {{ bannerPagerCount }}</span>
           <button type="button" class="btn-pager" :aria-label="t('下一条')" @click="handleNextBanner">
             <ChevronRight :size="14" />
           </button>
@@ -53,6 +53,7 @@ const bindEmailDialogVisible = ref(false);
 const quickLoginCredential = ref<QuickLoginCredential | null>(getQuickLoginCredential());
 const quickLoginDismissed = ref(isNotificationDismissed('quick-login'));
 const currentBannerIndex = ref(0);
+const currentDeferredIndex = ref(0);
 
 // 构建快速登录通知（合并邮箱绑定提示）
 const quickLoginNotification = computed<BannerNotification | null>(() => {
@@ -81,6 +82,7 @@ const quickLoginNotification = computed<BannerNotification | null>(() => {
 });
 
 const activeBannerCount = computed(() => notificationStore.activeBanners.length);
+const deferredForceCount = computed(() => notificationStore.deferredForceBanners.length);
 
 watch(activeBannerCount, (count) => {
   if (count === 0) {
@@ -88,6 +90,43 @@ watch(activeBannerCount, (count) => {
   } else if (currentBannerIndex.value >= count) {
     currentBannerIndex.value = count - 1;
   }
+});
+
+watch(deferredForceCount, (count) => {
+  if (count === 0) {
+    currentDeferredIndex.value = 0;
+  } else if (currentDeferredIndex.value >= count) {
+    currentDeferredIndex.value = count - 1;
+  }
+});
+
+// 构建用户“稍后处理”暂缓的强制确认公告提醒条（不可关闭，必须处理后消除）
+const deferredForceNotification = computed<BannerNotification | null>(() => {
+  if (!notificationStore.isOnlineLoggedIn) return null;
+  if (['/login', '/share'].includes(route.path)) return null;
+  const list = notificationStore.deferredForceBanners;
+  if (list.length === 0) return null;
+  const index = Math.min(currentDeferredIndex.value, list.length - 1);
+  const item = list[index];
+  if (!item) return null;
+  const tableHint = item.hasInteractiveTables
+    ? t('（含待回填确认表格）')
+    : '';
+  return {
+    id: item._id,
+    type: 'announcement',
+    message: `${t('[待强制确认]')} ${item.title}`,
+    icon: AlertTriangle,
+    actionText: t('立即处理'),
+    onAction: () => {
+      notificationStore.resumeDeferredForcePopup(item._id);
+    },
+    closeable: false,
+    variant: 'error',
+    data: {
+      extraMessage: item.summary ? `— ${item.summary} ${tableHint}`.trim() : tableHint,
+    },
+  };
 });
 
 // 构建系统公告横幅通知
@@ -124,22 +163,57 @@ const announcementBannerNotification = computed<BannerNotification | null>(() =>
   };
 });
 
-const isAnnouncementMode = computed(() => {
-  return !quickLoginNotification.value && Boolean(announcementBannerNotification.value);
+const isDeferredForceMode = computed(() => {
+  return !quickLoginNotification.value && Boolean(deferredForceNotification.value);
 });
 
-// 当前显示的通知（优先级：快速登录凭证提示 > 顶部横幅公告）
+const isAnnouncementMode = computed(() => {
+  return (
+    !quickLoginNotification.value &&
+    !deferredForceNotification.value &&
+    Boolean(announcementBannerNotification.value)
+  );
+});
+
+const bannerPagerCount = computed(() => {
+  if (isDeferredForceMode.value) return deferredForceCount.value;
+  if (isAnnouncementMode.value) return activeBannerCount.value;
+  return 0;
+});
+
+const currentPagerIndex = computed(() => {
+  if (isDeferredForceMode.value) return currentDeferredIndex.value;
+  return currentBannerIndex.value;
+});
+
+// 当前显示的通知（优先级：快速登录凭证提示 > 暂缓的强制确认待办条 > 普通顶部横幅公告）
 const currentNotification = computed<BannerNotification | null>(() => {
-  return quickLoginNotification.value || announcementBannerNotification.value;
+  return (
+    quickLoginNotification.value ||
+    deferredForceNotification.value ||
+    announcementBannerNotification.value
+  );
 });
 
 const handlePrevBanner = () => {
+  if (isDeferredForceMode.value) {
+    const count = deferredForceCount.value;
+    if (count <= 1) return;
+    currentDeferredIndex.value = (currentDeferredIndex.value - 1 + count) % count;
+    return;
+  }
   const count = activeBannerCount.value;
   if (count <= 1) return;
   currentBannerIndex.value = (currentBannerIndex.value - 1 + count) % count;
 };
 
 const handleNextBanner = () => {
+  if (isDeferredForceMode.value) {
+    const count = deferredForceCount.value;
+    if (count <= 1) return;
+    currentDeferredIndex.value = (currentDeferredIndex.value + 1) % count;
+    return;
+  }
   const count = activeBannerCount.value;
   if (count <= 1) return;
   currentBannerIndex.value = (currentBannerIndex.value + 1) % count;
