@@ -14,8 +14,15 @@
       <!-- 基础配置 -->
       <div class="section-card">
         <div class="section-header">
-          <span class="section-title">{{ t('基础设置') }}</span>
-          <span class="section-sub">{{ t('管理员预填只读数据列，用户可针对各条数据选择「已确认 / 有问题」、填写自定义回填列并回复一句话') }}</span>
+          <div class="header-left">
+            <span class="section-title">{{ t('基础设置') }}</span>
+            <el-tooltip
+              :content="t('管理员预填只读数据列，接收人可针对各行标记「已确认 / 有问题」、填写自定义回填列并回复一句话')"
+              placement="top"
+            >
+              <CircleAlert :size="13" class="tip-icon" />
+            </el-tooltip>
+          </div>
         </div>
         <div class="base-grid">
           <div class="field-item">
@@ -46,6 +53,83 @@
             <el-switch v-model="draft.requireReplyOnIssue" />
             <span class="switch-text">{{ t('用户标记「有问题 / 需沟通」时强制要求填写原因说明') }}</span>
           </div>
+
+          <!-- 本表指定答复人配置 -->
+          <div class="field-item full-span responder-config-box">
+            <div class="responder-top-row">
+              <label class="field-label label-with-tip">
+                <span>{{ t('本表答复人') }}</span>
+                <el-tooltip
+                  :content="t('指定后仅所选成员可操作本表，其余推送对象仅阅览；答复人须在公告推送范围内，亦可在下方逐行单独指定')"
+                  placement="top"
+                >
+                  <CircleAlert :size="13" class="tip-icon" />
+                </el-tooltip>
+              </label>
+              <el-radio-group
+                v-model="draft.responderTargetType"
+                size="small"
+                @change="handleTableResponderTypeChange"
+              >
+                <el-radio-button value="all">{{ t('跟随公告范围') }}</el-radio-button>
+                <el-radio-button value="users">{{ t('指定本表答复人') }}</el-radio-button>
+              </el-radio-group>
+            </div>
+
+            <div v-if="draft.responderTargetType === 'users'" class="responder-select-row">
+              <el-select
+                v-model="draft.responderUserIds"
+                multiple
+                filterable
+                :remote="!isAnnouncementPoolFixed"
+                :filter-method="isAnnouncementPoolFixed ? handleFilterFixedTableResponders : undefined"
+                reserve-keyword
+                collapse-tags
+                collapse-tags-tooltip
+                :max-collapse-tags="6"
+                :remote-method="!isAnnouncementPoolFixed ? handleRemoteSearchUsers : undefined"
+                :loading="loadingCandidates"
+                :disabled="isAnnouncementPoolFixed && announcementFixedUserIds.length === 0"
+                :placeholder="tableResponderPlaceholder"
+                class="full-width"
+                @visible-change="handleTableResponderDropdownVisible"
+                @change="pruneRowAssigneesOutsideTableScope"
+              >
+                <el-option
+                  v-for="user in tableResponderSelectOptions"
+                  :key="user.userId"
+                  :label="user.userName"
+                  :value="user.userId"
+                >
+                  <div class="user-opt-row">
+                    <span class="user-opt-name">{{ user.userName }}</span>
+                    <span class="user-opt-meta">
+                      <template v-if="user.groupNames && user.groupNames.length > 0">
+                        {{ user.groupNames.slice(0, 2).join('、') }}
+                      </template>
+                      <template v-if="user.email">
+                        {{ user.groupNames && user.groupNames.length > 0 ? ' · ' : '' }}{{ user.email }}
+                      </template>
+                    </span>
+                  </div>
+                </el-option>
+              </el-select>
+              <el-button
+                v-if="isAnnouncementPoolFixed && announcementFixedUserIds.length > 0"
+                size="small"
+                @click="selectAllTableRespondersFromScope"
+              >
+                {{ t('全选范围人') }}
+              </el-button>
+              <el-button
+                v-if="(draft.responderUserIds || []).length > 0"
+                size="small"
+                @click="clearTableResponders"
+              >
+                {{ t('清空') }}
+              </el-button>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -54,6 +138,12 @@
         <div class="section-header">
           <div class="header-left">
             <span class="section-title">{{ t('列结构设计') }}</span>
+            <el-tooltip
+              :content="t('只读数据列由管理员在下方预填展示，用户回填列由接收人在确认时填写')"
+              placement="top"
+            >
+              <CircleAlert :size="13" class="tip-icon" />
+            </el-tooltip>
             <el-tag size="small" type="info" effect="plain">
               {{ t('只读列 {d} · 回填列 {f}', { d: displayColumns.length, f: fillableColumns.length }) }}
             </el-tag>
@@ -133,9 +223,7 @@
                 class="col-options-input"
               />
             </template>
-            <div v-else class="col-readonly-hint">
-              {{ t('由管理员在下方数据行中预填，普通用户仅查看') }}
-            </div>
+            <div v-else class="col-spacer"></div>
 
             <div class="col-actions">
               <el-tooltip v-if="isColumnLocked(col.colId)" :content="t('该列已有用户回填数据，禁止改类型或删除')" placement="top">
@@ -203,7 +291,6 @@
         <!-- 粘贴导入面板 -->
         <div v-if="pastePanelVisible" class="paste-panel">
           <div class="paste-panel-top">
-            <span class="paste-tip">{{ t('直接从 Excel、WPS 或飞书复制多行多列粘贴到下方（Tab 分隔），将自动识别并填充只读数据列与行') }}</span>
             <div class="paste-options">
               <el-checkbox v-model="pasteFirstRowAsHeader" size="small">
                 {{ t('首行作为只读列标题') }}
@@ -211,6 +298,12 @@
               <el-checkbox v-model="pasteReplaceExisting" size="small">
                 {{ t('替换现有只读行') }}
               </el-checkbox>
+              <el-tooltip
+                :content="t('从 Excel、WPS 或飞书复制多行多列粘贴到下方（Tab 分隔），自动识别并填充只读数据列与行')"
+                placement="top"
+              >
+                <CircleAlert :size="13" class="tip-icon" />
+              </el-tooltip>
             </div>
           </div>
           <el-input
@@ -246,6 +339,47 @@
                   :disabled="Boolean(row.isArchived)"
                   :placeholder="t('请输入{label}', { label: col.label })"
                 />
+              </template>
+            </el-table-column>
+            <el-table-column :label="t('指定答复人（可选）')" min-width="200">
+              <template #default="{ row }">
+                <el-select
+                  v-model="row.assigneeUserIds"
+                  multiple
+                  filterable
+                  :remote="!isRowPoolFixed"
+                  :filter-method="isRowPoolFixed ? handleFilterFixedRowAssignees : undefined"
+                  reserve-keyword
+                  collapse-tags
+                  collapse-tags-tooltip
+                  :max-collapse-tags="2"
+                  :remote-method="!isRowPoolFixed ? handleRemoteSearchUsers : undefined"
+                  :loading="loadingCandidates"
+                  size="small"
+                  :disabled="Boolean(row.isArchived) || (isRowPoolFixed && rowFixedPoolIds.length === 0)"
+                  :placeholder="t('不限（模糊搜索可指定）')"
+                  class="full-width"
+                  @visible-change="handleRowAssigneeDropdownVisible"
+                >
+                  <el-option
+                    v-for="user in getRowAssigneeOptions(row)"
+                    :key="user.userId"
+                    :label="user.userName"
+                    :value="user.userId"
+                  >
+                    <div class="user-opt-row">
+                      <span class="user-opt-name">{{ user.userName }}</span>
+                      <span class="user-opt-meta">
+                        <template v-if="user.groupNames && user.groupNames.length > 0">
+                          {{ user.groupNames.slice(0, 2).join('、') }}
+                        </template>
+                        <template v-if="user.email">
+                          {{ user.groupNames && user.groupNames.length > 0 ? ' · ' : '' }}{{ user.email }}
+                        </template>
+                      </span>
+                    </div>
+                  </el-option>
+                </el-select>
               </template>
             </el-table-column>
             <el-table-column :label="t('操作')" width="128" align="center" fixed="right">
@@ -285,9 +419,6 @@
 
     <template #footer>
       <div class="builder-footer">
-        <span class="footer-note">
-          {{ t('提示：保存后将生成稳定表格标识，可随时嵌入正文任意位置') }}
-        </span>
         <div class="footer-btns">
           <el-button @click="emit('update:modelValue', false)">{{ t('取消') }}</el-button>
           <el-button type="primary" @click="handleSave">{{ t('保存表格') }}</el-button>
@@ -304,15 +435,23 @@ import { ElMessage } from 'element-plus';
 import {
   ArrowDown,
   ArrowUp,
+  CircleAlert,
   ClipboardPaste,
   FileSpreadsheet,
   Lock,
   Plus,
   Trash2,
 } from 'lucide-vue-next';
+import {
+  fetchAdminAnnouncementUsers,
+  fetchTeamAnnouncementUsers,
+} from '@/api/announcement';
 import type {
+  AnnouncementCandidateUser,
   AnnouncementInteractiveTable,
+  AnnouncementReplyTargetType,
   AnnouncementResponseUsage,
+  AnnouncementTargetType,
   InteractiveTableColumn,
   InteractiveTableRow,
 } from '@src/types/announcement/announcement';
@@ -322,11 +461,27 @@ const props = withDefaults(defineProps<{
   initialTable?: AnnouncementInteractiveTable | null;
   responseUsage?: AnnouncementResponseUsage | null;
   sourceMarkdown?: string;
+  isTeamScoped?: boolean;
+  scopedGroupId?: string;
+  targetType?: AnnouncementTargetType;
+  targetGroupIds?: string[];
+  targetUserIds?: string[];
+  replyTargetType?: AnnouncementReplyTargetType;
+  replyTargetUserIds?: string[];
+  userDirectory?: Record<string, AnnouncementCandidateUser>;
 }>(), {
   modelValue: false,
   initialTable: null,
   responseUsage: null,
   sourceMarkdown: '',
+  isTeamScoped: false,
+  scopedGroupId: '',
+  targetType: 'all',
+  targetGroupIds: () => [],
+  targetUserIds: () => [],
+  replyTargetType: 'all',
+  replyTargetUserIds: () => [],
+  userDirectory: () => ({}),
 });
 
 const emit = defineEmits<{
@@ -350,6 +505,9 @@ const createEmptyTable = (): AnnouncementInteractiveTable => {
     description: '',
     rowResponseMode: 'multi_user',
     requireReplyOnIssue: true,
+    responderTargetType: 'all',
+    responderUserIds: [],
+    responderUserSnapshots: [],
     columns: [
       { colId: col1, label: t('条目名称'), role: 'display', placeholder: '' },
       { colId: col2, label: t('说明内容'), role: 'display', placeholder: '' },
@@ -367,6 +525,8 @@ const createEmptyTable = (): AnnouncementInteractiveTable => {
       {
         rowId: genId('row'),
         cells: { [col1]: '', [col2]: '' },
+        assigneeUserIds: [],
+        assigneeUserSnapshots: [],
         isArchived: false,
       },
     ],
@@ -378,6 +538,232 @@ const pastePanelVisible = ref(false);
 const pasteRawText = ref('');
 const pasteFirstRowAsHeader = ref(true);
 const pasteReplaceExisting = ref(true);
+
+const loadingCandidates = ref(false);
+const remoteCandidateUsers = ref<AnnouncementCandidateUser[]>([]);
+const localUserDirectory = reactive<Record<string, AnnouncementCandidateUser>>({});
+const tableResponderKeyword = ref('');
+const rowAssigneeKeyword = ref('');
+let candidateSearchTimer: ReturnType<typeof setTimeout> | null = null;
+
+const mergeUsersToLocalDirectory = (users: AnnouncementCandidateUser[]) => {
+  for (const u of users) {
+    if (!u?.userId) continue;
+    const prev = localUserDirectory[u.userId];
+    localUserDirectory[u.userId] = {
+      userId: u.userId,
+      userName: u.userName || prev?.userName || u.userId,
+      email: u.email || prev?.email || '',
+      groupNames: u.groupNames && u.groupNames.length > 0
+        ? u.groupNames
+        : (prev?.groupNames || []),
+    };
+  }
+};
+
+// 公告级固定候选池（若公告已指定推送人或指定公告答复人，则候选人自动限定在此范围内）
+const isAnnouncementPoolFixed = computed(() => {
+  return props.replyTargetType === 'users' || props.targetType === 'users';
+});
+
+const announcementFixedUserIds = computed<string[]>(() => {
+  if (props.replyTargetType === 'users') {
+    return props.replyTargetUserIds || [];
+  }
+  if (props.targetType === 'users') {
+    return props.targetUserIds || [];
+  }
+  return [];
+});
+
+// 行级候选池是否固定（表级已指定答复人 或 公告级已固定指定人）
+const isRowPoolFixed = computed(() => {
+  return draft.responderTargetType === 'users' || isAnnouncementPoolFixed.value;
+});
+
+const rowFixedPoolIds = computed<string[]>(() => {
+  if (draft.responderTargetType === 'users') {
+    return draft.responderUserIds || [];
+  }
+  return announcementFixedUserIds.value;
+});
+
+const resolveUserObj = (uid: string): AnnouncementCandidateUser => {
+  return (
+    localUserDirectory[uid] ||
+    props.userDirectory?.[uid] || {
+      userId: uid,
+      userName: uid,
+      email: '',
+      groupNames: [],
+    }
+  );
+};
+
+const matchUserKeyword = (user: AnnouncementCandidateUser, kw: string) => {
+  if (!kw) return true;
+  const lower = kw.toLowerCase();
+  return (
+    user.userName.toLowerCase().includes(lower) ||
+    (user.email || '').toLowerCase().includes(lower) ||
+    (user.groupNames || []).some(g => g.toLowerCase().includes(lower))
+  );
+};
+
+const tableResponderSelectOptions = computed<AnnouncementCandidateUser[]>(() => {
+  const selectedIds = draft.responderUserIds || [];
+  if (isAnnouncementPoolFixed.value) {
+    const selectedSet = new Set(selectedIds);
+    const kw = tableResponderKeyword.value.trim();
+    return announcementFixedUserIds.value
+      .map(resolveUserObj)
+      .filter(u => selectedSet.has(u.userId) || matchUserKeyword(u, kw));
+  }
+  const map = new Map<string, AnnouncementCandidateUser>();
+  for (const uid of selectedIds) {
+    map.set(uid, resolveUserObj(uid));
+  }
+  for (const u of remoteCandidateUsers.value) {
+    map.set(u.userId, u);
+  }
+  return Array.from(map.values());
+});
+
+const getRowAssigneeOptions = (row: InteractiveTableRow): AnnouncementCandidateUser[] => {
+  const selectedIds = row.assigneeUserIds || [];
+  if (isRowPoolFixed.value) {
+    const selectedSet = new Set(selectedIds);
+    const kw = rowAssigneeKeyword.value.trim();
+    return rowFixedPoolIds.value
+      .map(resolveUserObj)
+      .filter(u => selectedSet.has(u.userId) || matchUserKeyword(u, kw));
+  }
+  const map = new Map<string, AnnouncementCandidateUser>();
+  for (const uid of selectedIds) {
+    map.set(uid, resolveUserObj(uid));
+  }
+  for (const u of remoteCandidateUsers.value) {
+    map.set(u.userId, u);
+  }
+  return Array.from(map.values());
+};
+
+const tableResponderPlaceholder = computed(() => {
+  if (isAnnouncementPoolFixed.value) {
+    return announcementFixedUserIds.value.length === 0
+      ? t('请先在公告编辑页选择推送指定人')
+      : t('从公告推送/答复范围中模糊搜索并多选本表答复人');
+  }
+  if (props.isTeamScoped || props.targetType === 'groups') {
+    return t('模糊搜索所选团队成员并多选本表答复人');
+  }
+  return t('输入用户名或邮箱模糊搜索并多选本表答复人');
+});
+
+const fetchRemoteCandidates = async (keyword = '') => {
+  if (isAnnouncementPoolFixed.value) return;
+  loadingCandidates.value = true;
+  try {
+    if (props.isTeamScoped && props.scopedGroupId) {
+      const res = await fetchTeamAnnouncementUsers({
+        groupId: props.scopedGroupId,
+        keyword: keyword.trim() || undefined,
+        limit: 200,
+      });
+      const list = res.data || [];
+      mergeUsersToLocalDirectory(list);
+      remoteCandidateUsers.value = list;
+      return;
+    }
+    const groupIds = props.targetType === 'groups' ? props.targetGroupIds : undefined;
+    if (props.targetType === 'groups' && (!groupIds || groupIds.length === 0)) {
+      remoteCandidateUsers.value = [];
+      return;
+    }
+    const res = await fetchAdminAnnouncementUsers({
+      keyword: keyword.trim() || undefined,
+      groupIds,
+      limit: 200,
+    });
+    const list = res.data || [];
+    mergeUsersToLocalDirectory(list);
+    remoteCandidateUsers.value = list;
+  } catch {
+    // 忽略瞬时异常
+  } finally {
+    loadingCandidates.value = false;
+  }
+};
+
+const handleRemoteSearchUsers = (query: string) => {
+  if (candidateSearchTimer) clearTimeout(candidateSearchTimer);
+  candidateSearchTimer = setTimeout(() => {
+    void fetchRemoteCandidates(query);
+  }, 220);
+};
+
+const handleFilterFixedTableResponders = (query: string) => {
+  tableResponderKeyword.value = query || '';
+};
+
+const handleFilterFixedRowAssignees = (query: string) => {
+  rowAssigneeKeyword.value = query || '';
+};
+
+const handleTableResponderDropdownVisible = (visible: boolean) => {
+  if (!visible) {
+    tableResponderKeyword.value = '';
+    return;
+  }
+  if (!isAnnouncementPoolFixed.value && remoteCandidateUsers.value.length === 0) {
+    void fetchRemoteCandidates('');
+  }
+};
+
+const handleRowAssigneeDropdownVisible = (visible: boolean) => {
+  if (!visible) {
+    rowAssigneeKeyword.value = '';
+    return;
+  }
+  if (!isRowPoolFixed.value && remoteCandidateUsers.value.length === 0) {
+    void fetchRemoteCandidates('');
+  }
+};
+
+const pruneRowAssigneesOutsideTableScope = () => {
+  if (draft.responderTargetType !== 'users') return;
+  const allowedSet = new Set(draft.responderUserIds || []);
+  let removedCount = 0;
+  for (const row of draft.rows) {
+    const before = row.assigneeUserIds || [];
+    const filtered = before.filter(uid => allowedSet.has(uid));
+    if (filtered.length !== before.length) {
+      removedCount += before.length - filtered.length;
+      row.assigneeUserIds = filtered;
+    }
+  }
+  if (removedCount > 0) {
+    ElMessage.info(t('已自动移除行内不在本表指定答复人范围内的成员'));
+  }
+};
+
+const handleTableResponderTypeChange = () => {
+  if (draft.responderTargetType === 'users') {
+    if (!isAnnouncementPoolFixed.value && remoteCandidateUsers.value.length === 0) {
+      void fetchRemoteCandidates('');
+    }
+    pruneRowAssigneesOutsideTableScope();
+  }
+};
+
+const selectAllTableRespondersFromScope = () => {
+  draft.responderUserIds = [...announcementFixedUserIds.value];
+};
+
+const clearTableResponders = () => {
+  draft.responderUserIds = [];
+  pruneRowAssigneesOutsideTableScope();
+};
 
 const isEditing = computed(() => Boolean(props.initialTable?.tableId));
 
@@ -408,14 +794,40 @@ const hasMarkdownTableInSource = computed(() => {
 const hydrateDraft = () => {
   pastePanelVisible.value = false;
   pasteRawText.value = '';
+  tableResponderKeyword.value = '';
+  rowAssigneeKeyword.value = '';
+  mergeUsersToLocalDirectory(Object.values(props.userDirectory || {}));
   const source = props.initialTable
     ? JSON.parse(JSON.stringify(props.initialTable)) as AnnouncementInteractiveTable
     : createEmptyTable();
+  mergeUsersToLocalDirectory(
+    (source.responderUserSnapshots || []).map(u => ({
+      userId: u.userId,
+      userName: u.userName,
+      email: '',
+      groupNames: [],
+    }))
+  );
+  for (const r of source.rows || []) {
+    mergeUsersToLocalDirectory(
+      (r.assigneeUserSnapshots || []).map(u => ({
+        userId: u.userId,
+        userName: u.userName,
+        email: '',
+        groupNames: [],
+      }))
+    );
+  }
   draft.tableId = source.tableId || genId('tbl');
   draft.title = source.title || '';
   draft.description = source.description || '';
   draft.rowResponseMode = source.rowResponseMode || 'multi_user';
   draft.requireReplyOnIssue = source.requireReplyOnIssue !== false;
+  draft.responderTargetType = source.responderTargetType === 'users' ? 'users' : 'all';
+  draft.responderUserIds = Array.isArray(source.responderUserIds) ? [...source.responderUserIds] : [];
+  draft.responderUserSnapshots = Array.isArray(source.responderUserSnapshots)
+    ? [...source.responderUserSnapshots]
+    : [];
   draft.columns = (source.columns || []).map(col => ({
     ...col,
     options: Array.isArray(col.options) ? [...col.options] : [],
@@ -423,8 +835,15 @@ const hydrateDraft = () => {
   draft.rows = (source.rows || []).map(row => ({
     ...row,
     cells: { ...(row.cells || {}) },
+    assigneeUserIds: Array.isArray(row.assigneeUserIds) ? [...row.assigneeUserIds] : [],
+    assigneeUserSnapshots: Array.isArray(row.assigneeUserSnapshots)
+      ? [...row.assigneeUserSnapshots]
+      : [],
     isArchived: Boolean(row.isArchived),
   }));
+  if (!isAnnouncementPoolFixed.value) {
+    void fetchRemoteCandidates('');
+  }
 };
 
 watch(
@@ -523,6 +942,8 @@ const addRow = () => {
   draft.rows.push({
     rowId: genId('row'),
     cells,
+    assigneeUserIds: [],
+    assigneeUserSnapshots: [],
     isArchived: false,
   });
 };
@@ -588,6 +1009,8 @@ const importMatrix = (headers: string[], dataRows: string[][], replaceExisting: 
       return {
         rowId: genId('row'),
         cells,
+        assigneeUserIds: [],
+        assigneeUserSnapshots: [],
         isArchived: false,
       };
     });
@@ -692,12 +1115,35 @@ const handleSave = () => {
     return;
   }
 
+  const responderTargetType = draft.responderTargetType === 'users' ? 'users' : 'all';
+  const responderUserIds = responderTargetType === 'users'
+    ? Array.from(new Set((draft.responderUserIds || []).filter(Boolean)))
+    : [];
+  if (responderTargetType === 'users' && responderUserIds.length === 0) {
+    ElMessage.warning(t('请至少选择一位本表答复人'));
+    return;
+  }
+  if (responderTargetType === 'users' && isAnnouncementPoolFixed.value) {
+    const fixedSet = new Set(announcementFixedUserIds.value);
+    const invalid = responderUserIds.filter(uid => !fixedSet.has(uid));
+    if (invalid.length > 0) {
+      ElMessage.warning(t('本表答复人必须包含在公告推送/答复对象范围内'));
+      return;
+    }
+  }
+
   const normalized: AnnouncementInteractiveTable = {
     tableId: draft.tableId || genId('tbl'),
     title,
     description: (draft.description || '').trim(),
     rowResponseMode: draft.rowResponseMode,
     requireReplyOnIssue: draft.requireReplyOnIssue,
+    responderTargetType,
+    responderUserIds,
+    responderUserSnapshots: responderUserIds.map(uid => ({
+      userId: uid,
+      userName: resolveUserObj(uid).userName,
+    })),
     columns: draft.columns.map(col => ({
       ...col,
       label: col.label.trim(),
@@ -709,9 +1155,15 @@ const handleSave = () => {
       displayColumns.value.forEach(col => {
         cells[col.colId] = String(row.cells?.[col.colId] ?? '').trim();
       });
+      const assigneeUserIds = Array.from(new Set((row.assigneeUserIds || []).filter(Boolean)));
       return {
         ...row,
         cells,
+        assigneeUserIds,
+        assigneeUserSnapshots: assigneeUserIds.map(uid => ({
+          userId: uid,
+          userName: resolveUserObj(uid).userName,
+        })),
       };
     }),
   };
@@ -757,11 +1209,6 @@ const handleSave = () => {
     color: var(--text-primary);
   }
 
-  .section-sub {
-    font-size: 12px;
-    color: var(--text-secondary);
-  }
-
   .header-actions {
     display: flex;
     align-items: center;
@@ -800,12 +1247,70 @@ const handleSave = () => {
         color: var(--el-color-danger);
         margin-right: 3px;
       }
+
+      &.label-with-tip {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+      }
     }
 
     .switch-text {
       font-size: 12.5px;
       color: var(--text-secondary);
     }
+
+    &.responder-config-box {
+      padding: 8px 10px;
+      border-radius: 6px;
+      background: var(--el-fill-color-lighter);
+      border: 1px solid var(--el-border-color-extra-light);
+      gap: 8px;
+
+      .responder-top-row {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px 12px;
+      }
+
+      .responder-select-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+    }
+  }
+}
+
+.tip-icon {
+  color: var(--text-tertiary);
+  cursor: help;
+  flex-shrink: 0;
+  transition: color 0.15s;
+
+  &:hover {
+    color: var(--el-color-primary);
+  }
+}
+
+.full-width {
+  width: 100%;
+}
+
+.user-opt-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+
+  .user-opt-meta {
+    font-size: 11.5px;
+    color: var(--text-tertiary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 55%;
   }
 }
 
@@ -858,11 +1363,8 @@ const handleSave = () => {
       min-width: 180px;
     }
 
-    .col-readonly-hint {
+    .col-spacer {
       flex: 1;
-      min-width: 160px;
-      font-size: 12px;
-      color: var(--text-secondary);
     }
 
     .col-actions {
@@ -895,11 +1397,6 @@ const handleSave = () => {
     justify-content: space-between;
     flex-wrap: wrap;
     gap: 8px;
-
-    .paste-tip {
-      font-size: 12px;
-      color: var(--text-secondary);
-    }
 
     .paste-options {
       display: flex;
@@ -936,13 +1433,8 @@ const handleSave = () => {
 .builder-footer {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 12px;
-
-  .footer-note {
-    font-size: 12px;
-    color: var(--text-secondary);
-  }
 
   .footer-btns {
     display: flex;

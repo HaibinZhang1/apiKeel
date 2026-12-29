@@ -31,7 +31,21 @@
         <span class="meta-item">
           <Users :size="13" />
           <span v-if="announcement.targetType === 'all'">{{ t('全员公告') }}</span>
+          <el-tooltip
+            v-else-if="announcement.targetType === 'users'"
+            :content="targetUserNamesFullText"
+            placement="top"
+          >
+            <span>{{ targetUserNamesShortText }}</span>
+          </el-tooltip>
           <span v-else>{{ groupNamesText }}</span>
+        </span>
+        <span v-if="announcement.replyTargetType === 'users' && replyTargetUserSnapshots.length > 0" class="meta-item">
+          <el-tooltip :content="replyTargetNamesFullText" placement="top">
+            <el-tag size="small" type="warning" effect="plain">
+              {{ t('指定 {count} 人答复：{names}', { count: replyTargetUserSnapshots.length, names: replyTargetNamesShortText }) }}
+            </el-tag>
+          </el-tooltip>
         </span>
         <span v-if="formattedDeadline" class="meta-item meta-deadline">
           <CalendarClock :size="13" />
@@ -130,6 +144,7 @@ import type {
   AnnouncementLevel,
   AnnouncementOperator,
   AnnouncementReplyMode,
+  AnnouncementReplyTargetType,
   AnnouncementResponseVisibility,
   AnnouncementTargetType,
   TableRowResponseItem,
@@ -144,9 +159,12 @@ export interface AnnouncementArticleData {
   level: AnnouncementLevel;
   targetType: AnnouncementTargetType;
   targetGroupSnapshots?: AnnouncementGroupSnapshot[];
+  targetUserSnapshots?: AnnouncementOperator[];
   forcePopup?: boolean;
   confirmMode?: AnnouncementConfirmMode;
   replyMode?: AnnouncementReplyMode;
+  replyTargetType?: AnnouncementReplyTargetType;
+  replyTargetUserSnapshots?: AnnouncementOperator[];
   responseVisibility?: AnnouncementResponseVisibility;
   deadlineAt?: string | null;
   allowEditAfterSubmit?: boolean;
@@ -312,6 +330,31 @@ const groupNamesText = computed(() => {
     .map(item => item.groupName)
     .filter(Boolean);
   return names.length > 0 ? names.join('、') : t('指定团队');
+});
+
+const targetUserSnapshots = computed(() => props.announcement.targetUserSnapshots || []);
+const targetUserNamesFullText = computed(() => {
+  const names = targetUserSnapshots.value.map(u => u.userName).filter(Boolean);
+  return names.length > 0 ? names.join('、') : t('指定成员');
+});
+const targetUserNamesShortText = computed(() => {
+  const names = targetUserSnapshots.value.map(u => u.userName).filter(Boolean);
+  if (names.length === 0) return t('指定成员');
+  if (names.length <= 3) return t('指定成员：{names}', { names: names.join('、') });
+  return t('指定成员：{names} 等 {count} 人', {
+    names: names.slice(0, 3).join('、'),
+    count: names.length,
+  });
+});
+
+const replyTargetUserSnapshots = computed(() => props.announcement.replyTargetUserSnapshots || []);
+const replyTargetNamesFullText = computed(() => {
+  return replyTargetUserSnapshots.value.map(u => u.userName).filter(Boolean).join('、');
+});
+const replyTargetNamesShortText = computed(() => {
+  const names = replyTargetUserSnapshots.value.map(u => u.userName).filter(Boolean);
+  if (names.length <= 3) return names.join('、');
+  return `${names.slice(0, 3).join('、')} +${names.length - 3}`;
 });
 </script>
 

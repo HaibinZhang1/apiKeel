@@ -47,11 +47,14 @@
         <div class="footer-left">
           <el-button size="small" @click="handleDefer">
             <Clock3 :size="14" class="mr-1" />
-            <span>{{ t('稍后处理（收起至顶部提醒条）') }}</span>
+            <span>{{ t('稍后处理') }}</span>
           </el-button>
-          <span class="footer-tip">
-            {{ t('稍后处理后可在工作台查阅资料，顶部将保留不可关闭提醒条') }}
-          </span>
+          <el-tooltip
+            :content="t('收起后可在工作台查阅资料，顶部将保留不可关闭提醒条直至完成确认')"
+            placement="top"
+          >
+            <CircleAlert :size="14" class="footer-tip-icon" />
+          </el-tooltip>
         </div>
       </div>
     </template>
@@ -63,7 +66,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
 import { ElMessage } from 'element-plus';
-import { AlertTriangle, Clock3 } from 'lucide-vue-next';
+import { AlertTriangle, CircleAlert, Clock3 } from 'lucide-vue-next';
 import {
   fetchUserAnnouncementDetail,
   fetchUserAnnouncementResponsesApi,
@@ -244,12 +247,17 @@ onBeforeUnmount(() => {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 10px;
+    gap: 8px;
   }
 
-  .footer-tip {
-    font-size: 12px;
-    color: var(--text-secondary);
+  .footer-tip-icon {
+    color: var(--text-tertiary);
+    cursor: help;
+    transition: color 0.15s;
+
+    &:hover {
+      color: var(--el-color-primary);
+    }
   }
 }
 </style>

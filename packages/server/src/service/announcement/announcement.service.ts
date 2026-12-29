@@ -23,6 +23,7 @@ import {
   AnnouncementLevel,
   AnnouncementOperator,
   AnnouncementReplyMode,
+  AnnouncementReplyTargetType,
   AnnouncementResponseVisibility,
   AnnouncementStatus,
   AnnouncementTargetType,
@@ -43,6 +44,7 @@ import { Group } from '../../entity/security/group.js';
 import { User } from '../../entity/security/user.js';
 import {
   AdminAnnouncementListDTO,
+  AdminAnnouncementUsersDTO,
   AnnouncementPublishMode,
   ConfirmAnnouncementDTO,
   CreateAnnouncementDTO,
@@ -50,6 +52,7 @@ import {
   RespondTableRowDTO,
   RevokeTableRowResponseDTO,
   TeamAnnouncementListDTO,
+  TeamAnnouncementUsersDTO,
   UpdateAnnouncementDTO,
   UserAnnouncementListDTO,
 } from '../../types/dto/announcement/announcement.dto.js';
@@ -147,6 +150,7 @@ const escapeRegExp = (value: string): string => {
 
 const extractPlainSummary = (markdown: string, maxLength = 160): string => {
   const plain = markdown
+    .replace(/:::table\[[^\]]+\]:::/g, ' ')
     .replace(/```[\s\S]*?```/g, ' ')
     .replace(/`([^`]+)`/g, '$1')
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
@@ -355,7 +359,7 @@ export class AnnouncementService {
           .find(
             {
               isEnabled: true,
-              targetType: 'groups',
+              targetType: { $in: ['groups', 'users'] },
               targetGroupIds: { $in: managedGroupIds },
               'attachments.fileId': { $in: needAnnouncementCheckIds },
             },
@@ -641,7 +645,7 @@ export class AnnouncementService {
         .findOne(
           {
             isEnabled: true,
-            targetType: 'groups',
+            targetType: { $in: ['groups', 'users'] },
             targetGroupIds: { $in: Array.from(managedGroupSet) },
             'attachments.fileId': fileId,
           },
@@ -685,46 +689,367 @@ export class AnnouncementService {
     }
   }
 
-  private async resolveTargetGroups(
+  private async getActiveMemberUserIdSetByGroups(
+    groupIds: string[]
+  ): Promise<Set<string>> {
+    const result = new Set<string>();
+    if (groupIds.length === 0) return result;
+    const now = new Date();
+    const groups = await this.groupModel
+      .find({ _id: { $in: groupIds }, isEnabled: true }, { members: 1 })
+      .lean();
+    const candidateIds = new Set<string>();
+    for (const group of groups) {
+      for (const member of group.members || []) {
+        if (member.expireAt && new Date(member.expireAt).getTime() <= now.getTime()) {
+          continue;
+        }
+        candidateIds.add(member.userId);
+      }
+    }
+    if (candidateIds.size === 0) return result;
+    const activeUsers = await this.userModel
+      .find(
+        { _id: { $in: Array.from(candidateIds) }, isEnabled: { $ne: false } },
+        { _id: 1 }
+      )
+      .lean();
+    for (const u of activeUsers) {
+      result.add(String(u._id));
+    }
+    return result;
+  }
+
+  private async resolveTargetScope(
     targetType: AnnouncementTargetType,
-    rawGroupIds?: string[]
+    rawGroupIds?: string[],
+    rawUserIds?: string[],
+    options?: { restrictToGroupIds?: string[] }
   ): Promise<{
     targetGroupIds: string[];
     targetGroupSnapshots: AnnouncementGroupSnapshot[];
+    targetUserIds: string[];
+    targetUserSnapshots: AnnouncementOperator[];
+    allowedReplyUserIdSet: Set<string> | null;
   }> {
     if (targetType === 'all') {
       return {
         targetGroupIds: [],
         targetGroupSnapshots: [],
+        targetUserIds: [],
+        targetUserSnapshots: [],
+        allowedReplyUserIdSet: null,
       };
     }
-    const uniqueIds = Array.from(
+
+    let targetGroupIds: string[] = [];
+    let targetGroupSnapshots: AnnouncementGroupSnapshot[] = [];
+
+    const cleanedGroupIds = Array.from(
       new Set((rawGroupIds || []).map(id => id.trim()).filter(Boolean))
     );
-    if (uniqueIds.length === 0) {
-      throwError(1003, '指定团队推送时至少选择一个团队');
+
+    if (targetType === 'groups' || cleanedGroupIds.length > 0) {
+      if (targetType === 'groups' && cleanedGroupIds.length === 0) {
+        throwError(1003, '指定团队推送时至少选择一个团队');
+      }
+      if (cleanedGroupIds.length > 0) {
+        for (const groupId of cleanedGroupIds) {
+          this.assertObjectId(groupId, '团队ID');
+        }
+        const groups = await this.groupModel
+          .find({ _id: { $in: cleanedGroupIds }, isEnabled: true }, { _id: 1, groupName: 1 })
+          .lean();
+        if (groups.length === 0) {
+          throwError(1003, '所选团队不存在或已禁用');
+        }
+        const groupMap = new Map(groups.map(group => [String(group._id), group.groupName]));
+        const missing = cleanedGroupIds.filter(id => !groupMap.has(id));
+        if (missing.length > 0) {
+          throwError(1003, '部分所选团队不存在或已禁用');
+        }
+        targetGroupIds = cleanedGroupIds;
+        targetGroupSnapshots = cleanedGroupIds.map(id => ({
+          groupId: id,
+          groupName: groupMap.get(id) || '',
+        }));
+      }
     }
-    for (const groupId of uniqueIds) {
-      this.assertObjectId(groupId, '团队ID');
+
+    if (targetType === 'groups') {
+      const allowedReplyUserIdSet = await this.getActiveMemberUserIdSetByGroups(targetGroupIds);
+      return {
+        targetGroupIds,
+        targetGroupSnapshots,
+        targetUserIds: [],
+        targetUserSnapshots: [],
+        allowedReplyUserIdSet,
+      };
     }
-    const groups = await this.groupModel
-      .find({ _id: { $in: uniqueIds }, isEnabled: true }, { _id: 1, groupName: 1 })
+
+    // targetType === 'users'：指定成员推送
+    const uniqueUserIds = Array.from(
+      new Set((rawUserIds || []).map(id => id.trim()).filter(Boolean))
+    );
+    if (uniqueUserIds.length === 0) {
+      throwError(1003, '指定成员推送时至少选择一位成员');
+    }
+    for (const uid of uniqueUserIds) {
+      this.assertObjectId(uid, '成员ID');
+    }
+    const users = await this.userModel
+      .find(
+        { _id: { $in: uniqueUserIds }, isEnabled: { $ne: false } },
+        { _id: 1, loginName: 1 }
+      )
       .lean();
-    if (groups.length === 0) {
-      throwError(1003, '所选团队不存在或已禁用');
+    const userMap = new Map(users.map(u => [String(u._id), u.loginName]));
+    const missingUsers = uniqueUserIds.filter(uid => !userMap.has(uid));
+    if (missingUsers.length > 0) {
+      throwError(1003, '部分指定的推送成员不存在或已禁用');
     }
-    const groupMap = new Map(groups.map(group => [String(group._id), group.groupName]));
-    const missing = uniqueIds.filter(id => !groupMap.has(id));
-    if (missing.length > 0) {
-      throwError(1003, '部分所选团队不存在或已禁用');
+
+    if (options?.restrictToGroupIds && options.restrictToGroupIds.length > 0) {
+      const groupMemberSet = await this.getActiveMemberUserIdSetByGroups(
+        options.restrictToGroupIds
+      );
+      const unauthorizedUsers = uniqueUserIds.filter(uid => !groupMemberSet.has(uid));
+      if (unauthorizedUsers.length > 0) {
+        const names = unauthorizedUsers.map(uid => userMap.get(uid) || uid).join('、');
+        throwError(4001, `仅可指定当前所管团队内的有效成员，以下成员不在本团队中：${names}`);
+      }
     }
+
     return {
-      targetGroupIds: uniqueIds,
-      targetGroupSnapshots: uniqueIds.map(id => ({
-        groupId: id,
-        groupName: groupMap.get(id) || '',
+      targetGroupIds,
+      targetGroupSnapshots,
+      targetUserIds: uniqueUserIds,
+      targetUserSnapshots: uniqueUserIds.map(uid => ({
+        userId: uid,
+        userName: userMap.get(uid) || uid,
+      })),
+      allowedReplyUserIdSet: new Set(uniqueUserIds),
+    };
+  }
+
+  private async resolveReplyTargets(
+    replyTargetType: AnnouncementReplyTargetType | undefined,
+    rawReplyUserIds: string[] | undefined,
+    allowedReplyUserIdSet: Set<string> | null
+  ): Promise<{
+    replyTargetType: AnnouncementReplyTargetType;
+    replyTargetUserIds: string[];
+    replyTargetUserSnapshots: AnnouncementOperator[];
+  }> {
+    const effectiveType: AnnouncementReplyTargetType =
+      replyTargetType === 'users' ? 'users' : 'all';
+    if (effectiveType !== 'users') {
+      return {
+        replyTargetType: 'all',
+        replyTargetUserIds: [],
+        replyTargetUserSnapshots: [],
+      };
+    }
+
+    const uniqueUserIds = Array.from(
+      new Set((rawReplyUserIds || []).map(id => id.trim()).filter(Boolean))
+    );
+    if (uniqueUserIds.length === 0) {
+      throwError(1003, '指定答复人员时至少选择一位成员');
+    }
+    for (const uid of uniqueUserIds) {
+      this.assertObjectId(uid, '答复成员ID');
+    }
+    const users = await this.userModel
+      .find(
+        { _id: { $in: uniqueUserIds }, isEnabled: { $ne: false } },
+        { _id: 1, loginName: 1 }
+      )
+      .lean();
+    const userMap = new Map(users.map(u => [String(u._id), u.loginName]));
+    const missing = uniqueUserIds.filter(uid => !userMap.has(uid));
+    if (missing.length > 0) {
+      throwError(1003, '部分指定的答复成员不存在或已禁用');
+    }
+
+    // 核心业务约束：推送对象范围必须大于等于答复指定人（答复指定人 ⊆ 推送对象）
+    if (allowedReplyUserIdSet !== null) {
+      const outOfScope = uniqueUserIds.filter(uid => !allowedReplyUserIdSet.has(uid));
+      if (outOfScope.length > 0) {
+        const names = outOfScope.map(uid => userMap.get(uid) || uid).join('、');
+        throwError(
+          1003,
+          `推送对象范围必须大于等于答复指定人，以下答复成员不在推送对象中：${names}`
+        );
+      }
+    }
+
+    return {
+      replyTargetType: 'users',
+      replyTargetUserIds: uniqueUserIds,
+      replyTargetUserSnapshots: uniqueUserIds.map(uid => ({
+        userId: uid,
+        userName: userMap.get(uid) || uid,
       })),
     };
+  }
+
+  private async resolveInteractiveTableResponders(
+    tables: AnnouncementInteractiveTable[],
+    allowedAnnouncementScopeSet: Set<string> | null
+  ): Promise<AnnouncementInteractiveTable[]> {
+    if (tables.length === 0) {
+      return [];
+    }
+
+    const allReferencedUserIds = new Set<string>();
+    for (const table of tables) {
+      if (table.responderTargetType === 'users') {
+        for (const uid of table.responderUserIds || []) {
+          allReferencedUserIds.add(uid);
+        }
+      }
+      for (const row of table.rows || []) {
+        for (const uid of row.assigneeUserIds || []) {
+          allReferencedUserIds.add(uid);
+        }
+      }
+    }
+
+    const userMap = new Map<string, string>();
+    if (allReferencedUserIds.size > 0) {
+      const ids = Array.from(allReferencedUserIds);
+      for (const uid of ids) {
+        this.assertObjectId(uid, '表格答复人ID');
+      }
+      const users = await this.userModel
+        .find(
+          { _id: { $in: ids }, isEnabled: { $ne: false } },
+          { _id: 1, loginName: 1 }
+        )
+        .lean();
+      for (const u of users) {
+        userMap.set(String(u._id), u.loginName || String(u._id));
+      }
+      const missing = ids.filter(uid => !userMap.has(uid));
+      if (missing.length > 0) {
+        throwError(1003, '部分表格指定的答复成员不存在或已禁用');
+      }
+    }
+
+    return tables.map(table => {
+      const responderTargetType =
+        table.responderTargetType === 'users' ? 'users' : 'all';
+      const responderUserIds = responderTargetType === 'users'
+        ? Array.from(new Set((table.responderUserIds || []).filter(Boolean)))
+        : [];
+      if (responderTargetType === 'users') {
+        if (responderUserIds.length === 0) {
+          throwError(1003, `表格「${table.title}」指定答复人时至少选择 1 位成员`);
+        }
+        if (allowedAnnouncementScopeSet !== null) {
+          const outOfScope = responderUserIds.filter(
+            uid => !allowedAnnouncementScopeSet.has(uid)
+          );
+          if (outOfScope.length > 0) {
+            const names = outOfScope.map(uid => userMap.get(uid) || uid).join('、');
+            throwError(
+              1003,
+              `表格「${table.title}」指定的答复人必须在公告推送/答复对象范围内，以下成员超出范围：${names}`
+            );
+          }
+        }
+      }
+
+      const responderUserSnapshots = responderUserIds.map(uid => ({
+        userId: uid,
+        userName: userMap.get(uid) || uid,
+      }));
+
+      const tableAllowedSet =
+        responderTargetType === 'users'
+          ? new Set(responderUserIds)
+          : allowedAnnouncementScopeSet;
+
+      const rows = (table.rows || []).map((row, rowIdx) => {
+        const assigneeUserIds = Array.from(
+          new Set((row.assigneeUserIds || []).filter(Boolean))
+        );
+        if (assigneeUserIds.length > 0 && tableAllowedSet !== null) {
+          const outOfScope = assigneeUserIds.filter(
+            uid => !tableAllowedSet.has(uid)
+          );
+          if (outOfScope.length > 0) {
+            const names = outOfScope.map(uid => userMap.get(uid) || uid).join('、');
+            throwError(
+              1003,
+              `表格「${table.title}」第 ${rowIdx + 1} 行指定的答复人超出推送/本表答复人范围：${names}`
+            );
+          }
+        }
+        return {
+          ...row,
+          assigneeUserIds,
+          assigneeUserSnapshots: assigneeUserIds.map(uid => ({
+            userId: uid,
+            userName: userMap.get(uid) || uid,
+          })),
+        };
+      });
+
+      return {
+        ...table,
+        responderTargetType,
+        responderUserIds,
+        responderUserSnapshots,
+        rows,
+      };
+    });
+  }
+
+  private assertUserCanRespondTableRow(
+    table: AnnouncementInteractiveTable,
+    row: { assigneeUserIds?: string[]; assigneeUserSnapshots?: AnnouncementOperator[] },
+    userId: string
+  ): void {
+    if (
+      table.responderTargetType === 'users' &&
+      !(table.responderUserIds || []).includes(userId)
+    ) {
+      throwError(4001, `你不在表格「${table.title}」指定的答复人名单中，仅支持查看`);
+    }
+    const assignees = row.assigneeUserIds || [];
+    if (assignees.length > 0 && !assignees.includes(userId)) {
+      const names = (row.assigneeUserSnapshots || [])
+        .map(u => u.userName)
+        .filter(Boolean)
+        .join('、');
+      throwError(
+        4001,
+        names
+          ? `该条数据已指定给「${names}」答复，你当前仅支持查看`
+          : '该条数据已指定给其他成员答复，你当前仅支持查看'
+      );
+    }
+  }
+
+  private isUserReplyTarget(
+    announcement: Pick<Announcement, 'replyTargetType' | 'replyTargetUserIds'>,
+    userId: string
+  ): boolean {
+    if ((announcement.replyTargetType || 'all') !== 'users') {
+      return true;
+    }
+    return (announcement.replyTargetUserIds || []).includes(userId);
+  }
+
+  private assertUserIsReplyTarget(
+    announcement: Pick<Announcement, 'replyTargetType' | 'replyTargetUserIds'>,
+    userId: string
+  ): void {
+    if (!this.isUserReplyTarget(announcement, userId)) {
+      throwError(4001, '该公告仅指定特定成员进行确认与答复，你当前为仅阅览人员');
+    }
   }
 
   private async getUserActiveGroupIds(userId: string): Promise<string[]> {
@@ -750,9 +1075,10 @@ export class AnnouncementService {
     return groups.map(group => String(group._id));
   }
 
-  private buildVisiblePublishedQuery(groupIds: string[]) {
+  private buildVisiblePublishedQuery(userId: string, groupIds: string[]) {
     const visibilityConditions: Record<string, unknown>[] = [
       { targetType: 'all' },
+      { targetType: 'users', targetUserIds: userId },
     ];
     if (groupIds.length > 0) {
       visibilityConditions.push({
@@ -773,7 +1099,7 @@ export class AnnouncementService {
     const announcement = await this.announcementModel
       .findOne({
         _id: announcementId,
-        ...this.buildVisiblePublishedQuery(groupIds),
+        ...this.buildVisiblePublishedQuery(userId, groupIds),
       })
       .lean();
     if (!announcement) {
@@ -827,20 +1153,143 @@ export class AnnouncementService {
     });
   }
 
+  async getAdminCandidateUsers(params: AdminAnnouncementUsersDTO) {
+    const limit = Math.min(500, Math.max(1, Number(params.limit) || 200));
+    const keyword = (params.keyword || '').trim();
+    const rawGroupIds = (params.groupIds || '')
+      .split(',')
+      .map(id => id.trim())
+      .filter(Boolean);
+
+    let scopedUserIds: string[] | null = null;
+    if (rawGroupIds.length > 0) {
+      for (const gid of rawGroupIds) {
+        this.assertObjectId(gid, '团队ID');
+      }
+      const memberSet = await this.getActiveMemberUserIdSetByGroups(rawGroupIds);
+      scopedUserIds = Array.from(memberSet);
+      if (scopedUserIds.length === 0) {
+        return [];
+      }
+    }
+
+    const filter: Record<string, unknown> = { isEnabled: { $ne: false } };
+    if (scopedUserIds !== null) {
+      filter._id = { $in: scopedUserIds };
+    }
+    if (keyword) {
+      const regex = new RegExp(escapeRegExp(keyword), 'i');
+      filter.$or = [{ loginName: regex }, { email: regex }];
+    }
+
+    const users = await this.userModel
+      .find(filter, { _id: 1, loginName: 1, email: 1 })
+      .sort({ loginName: 1 })
+      .limit(limit)
+      .lean();
+    const userIds = users.map(u => String(u._id));
+    const groupNamesMap = await this.buildUserGroupNamesMap(userIds);
+
+    return users.map(u => {
+      const uid = String(u._id);
+      return {
+        userId: uid,
+        userName: u.loginName || uid,
+        email: u.email || '',
+        groupNames: groupNamesMap.get(uid) || [],
+      };
+    });
+  }
+
+  async getTeamCandidateUsers(params: TeamAnnouncementUsersDTO) {
+    await this.assertCanManageGroup(params.groupId);
+    const limit = Math.min(500, Math.max(1, Number(params.limit) || 200));
+    const keyword = (params.keyword || '').trim();
+    const memberSet = await this.getActiveMemberUserIdSetByGroups([params.groupId]);
+    const memberIds = Array.from(memberSet);
+    if (memberIds.length === 0) {
+      return [];
+    }
+
+    const filter: Record<string, unknown> = {
+      _id: { $in: memberIds },
+      isEnabled: { $ne: false },
+    };
+    if (keyword) {
+      const regex = new RegExp(escapeRegExp(keyword), 'i');
+      filter.$or = [{ loginName: regex }, { email: regex }];
+    }
+
+    const users = await this.userModel
+      .find(filter, { _id: 1, loginName: 1, email: 1 })
+      .sort({ loginName: 1 })
+      .limit(limit)
+      .lean();
+    const userIds = users.map(u => String(u._id));
+    const groupNamesMap = await this.buildUserGroupNamesMap(userIds);
+
+    return users.map(u => {
+      const uid = String(u._id);
+      return {
+        userId: uid,
+        userName: u.loginName || uid,
+        email: u.email || '',
+        groupNames: groupNamesMap.get(uid) || [],
+      };
+    });
+  }
+
   async createAnnouncement(
     params: CreateAnnouncementDTO,
-    options?: { managedGroupSet?: Set<string> }
+    options?: { managedGroupSet?: Set<string>; restrictToGroupIds?: string[] }
   ) {
     const operator = this.getCurrentOperator();
     const targetType = params.targetType || 'all';
-    const { targetGroupIds, targetGroupSnapshots } = await this.resolveTargetGroups(
+    const {
+      targetGroupIds,
+      targetGroupSnapshots,
+      targetUserIds,
+      targetUserSnapshots,
+      allowedReplyUserIdSet,
+    } = await this.resolveTargetScope(
       targetType,
-      params.targetGroupIds
+      params.targetGroupIds,
+      params.targetUserIds,
+      { restrictToGroupIds: options?.restrictToGroupIds }
+    );
+    const {
+      replyTargetType,
+      replyTargetUserIds,
+      replyTargetUserSnapshots,
+    } = await this.resolveReplyTargets(
+      params.replyTargetType,
+      params.replyTargetUserIds,
+      allowedReplyUserIdSet
     );
     const attachments = await this.resolveAttachmentsForSave(params.attachmentIds, {
       managedGroupSet: options?.managedGroupSet,
     });
-    const summary = (params.summary || '').trim() || extractPlainSummary(params.contentMd);
+    const contentMd = params.contentMd || '';
+    const publishMode: AnnouncementPublishMode = params.publishMode || 'draft';
+    const rawNormalizedTables = normalizeAndValidateInteractiveTables(
+      params.interactiveTables,
+      { requireAtLeastOneRow: publishMode !== 'draft' }
+    );
+    if (!contentMd.trim() && rawNormalizedTables.length === 0) {
+      throwError(1003, '公告正文与可回填表格不能同时为空');
+    }
+    const effectiveAnnouncementReplyScope =
+      replyTargetType === 'users'
+        ? new Set(replyTargetUserIds)
+        : allowedReplyUserIdSet;
+    const interactiveTables = await this.resolveInteractiveTableResponders(
+      rawNormalizedTables,
+      effectiveAnnouncementReplyScope
+    );
+    const fallbackSummary =
+      extractPlainSummary(contentMd) ||
+      interactiveTables.map(item => item.title).filter(Boolean).join(' / ');
+    const summary = (params.summary || '').trim() || fallbackSummary;
     const showBanner = Boolean(params.showBanner);
     const bannerExpireAt = showBanner
       ? parseOptionalDate(params.bannerExpireAt, '横幅截止时间') ?? null
@@ -861,11 +1310,6 @@ export class AnnouncementService {
       params.allowEditAfterSubmit !== undefined
         ? Boolean(params.allowEditAfterSubmit)
         : true;
-    const publishMode: AnnouncementPublishMode = params.publishMode || 'draft';
-    const interactiveTables = normalizeAndValidateInteractiveTables(
-      params.interactiveTables,
-      { requireAtLeastOneRow: publishMode !== 'draft' }
-    );
     const now = new Date();
 
     let status: AnnouncementStatus = 'draft';
@@ -893,17 +1337,22 @@ export class AnnouncementService {
     const created = await this.announcementModel.create({
       title: params.title.trim(),
       summary,
-      contentMd: params.contentMd,
+      contentMd,
       attachments,
       targetType,
       targetGroupIds,
       targetGroupSnapshots,
+      targetUserIds,
+      targetUserSnapshots,
       level: params.level || 'info',
       showBanner,
       bannerExpireAt,
       forcePopup,
       confirmMode,
       replyMode,
+      replyTargetType,
+      replyTargetUserIds,
+      replyTargetUserSnapshots,
       responseVisibility,
       deadlineAt,
       allowEditAfterSubmit,
@@ -957,7 +1406,7 @@ export class AnnouncementService {
 
   async updateAnnouncement(
     params: UpdateAnnouncementDTO,
-    options?: { managedGroupSet?: Set<string> }
+    options?: { managedGroupSet?: Set<string>; restrictToGroupIds?: string[] }
   ) {
     this.assertObjectId(params._id);
     const existing = await this.announcementModel.findOne({
@@ -977,9 +1426,38 @@ export class AnnouncementService {
       params.targetGroupIds !== undefined
         ? params.targetGroupIds
         : existing.targetGroupIds;
-    const { targetGroupIds, targetGroupSnapshots } = await this.resolveTargetGroups(
+    const nextTargetUserIdsInput =
+      params.targetUserIds !== undefined
+        ? params.targetUserIds
+        : existing.targetUserIds;
+    const {
+      targetGroupIds,
+      targetGroupSnapshots,
+      targetUserIds,
+      targetUserSnapshots,
+      allowedReplyUserIdSet,
+    } = await this.resolveTargetScope(
       nextTargetType,
-      nextGroupIdsInput
+      nextGroupIdsInput,
+      nextTargetUserIdsInput,
+      { restrictToGroupIds: options?.restrictToGroupIds }
+    );
+    const nextReplyTargetTypeInput =
+      params.replyTargetType !== undefined
+        ? params.replyTargetType
+        : existing.replyTargetType || 'all';
+    const nextReplyTargetUserIdsInput =
+      params.replyTargetUserIds !== undefined
+        ? params.replyTargetUserIds
+        : existing.replyTargetUserIds;
+    const {
+      replyTargetType,
+      replyTargetUserIds,
+      replyTargetUserSnapshots,
+    } = await this.resolveReplyTargets(
+      nextReplyTargetTypeInput,
+      nextReplyTargetUserIdsInput,
+      allowedReplyUserIdSet
     );
     const nextAttachments =
       params.attachmentIds !== undefined
@@ -1053,24 +1531,47 @@ export class AnnouncementService {
         requireAtLeastOneRow: true,
       });
     }
+    const effectiveAnnouncementReplyScope =
+      replyTargetType === 'users'
+        ? new Set(replyTargetUserIds)
+        : allowedReplyUserIdSet;
+    if (nextInteractiveTables.length > 0) {
+      nextInteractiveTables = await this.resolveInteractiveTableResponders(
+        nextInteractiveTables,
+        effectiveAnnouncementReplyScope
+      );
+    }
+
+    if (!nextContentMd.trim() && nextInteractiveTables.length === 0) {
+      throwError(1003, '公告正文与可回填表格不能同时为空');
+    }
+
+    const fallbackSummary =
+      extractPlainSummary(nextContentMd) ||
+      nextInteractiveTables.map(item => item.title).filter(Boolean).join(' / ');
 
     const updatePayload: Record<string, unknown> = {
       title: params.title !== undefined ? params.title.trim() : existing.title,
       summary:
         params.summary !== undefined
-          ? params.summary.trim() || extractPlainSummary(nextContentMd)
-          : existing.summary || extractPlainSummary(nextContentMd),
+          ? params.summary.trim() || fallbackSummary
+          : existing.summary || fallbackSummary,
       contentMd: nextContentMd,
       attachments: nextAttachments,
       targetType: nextTargetType,
       targetGroupIds,
       targetGroupSnapshots,
+      targetUserIds,
+      targetUserSnapshots,
       level: params.level !== undefined ? params.level : existing.level,
       showBanner: nextShowBanner,
       bannerExpireAt: nextBannerExpireAt,
       forcePopup: nextForcePopup,
       confirmMode: nextConfirmMode,
       replyMode: nextReplyMode,
+      replyTargetType,
+      replyTargetUserIds,
+      replyTargetUserSnapshots,
       responseVisibility: nextResponseVisibility,
       deadlineAt: nextDeadlineAt,
       allowEditAfterSubmit: nextAllowEditAfterSubmit,
@@ -1343,8 +1844,13 @@ export class AnnouncementService {
       ...announcement,
       _id: String(announcement._id),
       attachments: announcement.attachments || [],
+      targetUserIds: announcement.targetUserIds || [],
+      targetUserSnapshots: announcement.targetUserSnapshots || [],
       confirmMode: resolveEffectiveConfirmMode(announcement),
       replyMode: resolveEffectiveReplyMode(announcement),
+      replyTargetType: announcement.replyTargetType || 'all',
+      replyTargetUserIds: announcement.replyTargetUserIds || [],
+      replyTargetUserSnapshots: announcement.replyTargetUserSnapshots || [],
       responseVisibility: resolveEffectiveResponseVisibility(announcement),
       deadlineAt: announcement.deadlineAt || null,
       allowEditAfterSubmit: announcement.allowEditAfterSubmit !== false,
@@ -1406,8 +1912,13 @@ export class AnnouncementService {
           ...row,
           _id: id,
           attachments: row.attachments || [],
+          targetUserIds: row.targetUserIds || [],
+          targetUserSnapshots: row.targetUserSnapshots || [],
           confirmMode: resolveEffectiveConfirmMode(row),
           replyMode: resolveEffectiveReplyMode(row),
+          replyTargetType: row.replyTargetType || 'all',
+          replyTargetUserIds: row.replyTargetUserIds || [],
+          replyTargetUserSnapshots: row.replyTargetUserSnapshots || [],
           responseVisibility: resolveEffectiveResponseVisibility(row),
           deadlineAt: row.deadlineAt || null,
           allowEditAfterSubmit: row.allowEditAfterSubmit !== false,
@@ -1457,7 +1968,7 @@ export class AnnouncementService {
     if (this.isSystemAdmin()) {
       return true;
     }
-    if (announcement.targetType !== 'groups') {
+    if (announcement.targetType !== 'groups' && announcement.targetType !== 'users') {
       return false;
     }
     const targetIds = announcement.targetGroupIds || [];
@@ -1471,9 +1982,9 @@ export class AnnouncementService {
     targetType: AnnouncementTargetType,
     targetGroupIds: string[] | undefined,
     managedGroupSet: Set<string>
-  ): string[] {
-    if (targetType !== 'groups') {
-      throwError(4001, '团队公告仅支持推送给指定团队，不能发送全员公告');
+  ): { targetType: 'groups' | 'users'; groupIds: string[] } {
+    if (targetType !== 'groups' && targetType !== 'users') {
+      throwError(4001, '团队公告仅支持推送给本团队全员或本团队指定成员，不能发送全员公告');
     }
     const uniqueIds = Array.from(new Set((targetGroupIds || []).map(id => id.trim()).filter(Boolean)));
     if (uniqueIds.length === 0) {
@@ -1485,7 +1996,9 @@ export class AnnouncementService {
         throwError(4001, '无权向未管理的其他团队发布或修改公告');
       }
     }
-    return uniqueIds;
+    const resolvedTargetType: 'groups' | 'users' =
+      targetType === 'users' ? 'users' : 'groups';
+    return { targetType: resolvedTargetType, groupIds: uniqueIds };
   }
 
   // ==================== 团队管理员公告管理（按所管团队严格隔离） ====================
@@ -1496,7 +2009,7 @@ export class AnnouncementService {
     const pageSize = Math.min(100, Math.max(1, Number(params.pageSize) || 20));
     const query: Record<string, unknown> = {
       isEnabled: true,
-      targetType: 'groups',
+      targetType: { $in: ['groups', 'users'] },
       targetGroupIds: params.groupId,
     };
 
@@ -1534,8 +2047,13 @@ export class AnnouncementService {
           ...row,
           _id: id,
           attachments: row.attachments || [],
+          targetUserIds: row.targetUserIds || [],
+          targetUserSnapshots: row.targetUserSnapshots || [],
           confirmMode: resolveEffectiveConfirmMode(row),
           replyMode: resolveEffectiveReplyMode(row),
+          replyTargetType: row.replyTargetType || 'all',
+          replyTargetUserIds: row.replyTargetUserIds || [],
+          replyTargetUserSnapshots: row.replyTargetUserSnapshots || [],
           responseVisibility: resolveEffectiveResponseVisibility(row),
           deadlineAt: row.deadlineAt || null,
           allowEditAfterSubmit: row.allowEditAfterSubmit !== false,
@@ -1563,7 +2081,7 @@ export class AnnouncementService {
     const detail = await this.getAdminAnnouncementDetail(id);
     const hasOverlap =
       this.isSystemAdmin() ||
-      (detail.targetType === 'groups' &&
+      ((detail.targetType === 'groups' || detail.targetType === 'users') &&
         (detail.targetGroupIds || []).some(gid => managedGroupSet.has(gid)));
     if (!hasOverlap) {
       throwError(4001, '无权查看非本团队公告');
@@ -1579,7 +2097,7 @@ export class AnnouncementService {
     if (managedGroupSet.size === 0) {
       throwError(4001, '仅团队管理员或系统管理员可发布团队公告');
     }
-    const validatedGroupIds = this.assertTeamTargetScope(
+    const { targetType, groupIds } = this.assertTeamTargetScope(
       params.targetType || 'groups',
       params.targetGroupIds,
       managedGroupSet
@@ -1587,10 +2105,10 @@ export class AnnouncementService {
     return this.createAnnouncement(
       {
         ...params,
-        targetType: 'groups',
-        targetGroupIds: validatedGroupIds,
+        targetType,
+        targetGroupIds: groupIds,
       },
-      { managedGroupSet }
+      { managedGroupSet, restrictToGroupIds: groupIds }
     );
   }
 
@@ -1608,7 +2126,7 @@ export class AnnouncementService {
     }
     const nextTargetType = params.targetType !== undefined ? params.targetType : existing.targetType;
     const nextGroupIds = params.targetGroupIds !== undefined ? params.targetGroupIds : existing.targetGroupIds;
-    const validatedGroupIds = this.assertTeamTargetScope(
+    const { targetType, groupIds } = this.assertTeamTargetScope(
       nextTargetType,
       nextGroupIds,
       managedGroupSet
@@ -1616,10 +2134,10 @@ export class AnnouncementService {
     return this.updateAnnouncement(
       {
         ...params,
-        targetType: 'groups',
-        targetGroupIds: validatedGroupIds,
+        targetType,
+        targetGroupIds: groupIds,
       },
-      { managedGroupSet }
+      { managedGroupSet, restrictToGroupIds: groupIds }
     );
   }
 
@@ -1841,18 +2359,22 @@ export class AnnouncementService {
       this.inboxNotificationService.getUserInboxUnreadCount(userId),
     ]);
     const visibleAnnouncements = await this.announcementModel
-      .find(this.buildVisiblePublishedQuery(groupIds), {
+      .find(this.buildVisiblePublishedQuery(userId, groupIds), {
         _id: 1,
         title: 1,
         summary: 1,
         level: 1,
         targetType: 1,
         targetGroupSnapshots: 1,
+        targetUserSnapshots: 1,
         showBanner: 1,
         bannerExpireAt: 1,
         forcePopup: 1,
         confirmMode: 1,
         replyMode: 1,
+        replyTargetType: 1,
+        replyTargetUserIds: 1,
+        replyTargetUserSnapshots: 1,
         responseVisibility: 1,
         deadlineAt: 1,
         allowEditAfterSubmit: 1,
@@ -1909,7 +2431,8 @@ export class AnnouncementService {
       const confirmMode = resolveEffectiveConfirmMode(item);
       const replyMode = resolveEffectiveReplyMode(item);
       const tableCount = (item.interactiveTables || []).length;
-      const canSubmit = this.canSubmitToAnnouncement(item);
+      const isReplyTarget = this.isUserReplyTarget(item, userId);
+      const canSubmit = this.canSubmitToAnnouncement(item) && isReplyTarget;
 
       if (!isRead) {
         announcementUnread += 1;
@@ -1918,7 +2441,7 @@ export class AnnouncementService {
         }
       }
 
-      if (confirmMode === 'required' && !isConfirmed && canSubmit) {
+      if (confirmMode === 'required' && isReplyTarget && !isConfirmed && canSubmit) {
         pendingConfirmCount += 1;
         hasUrgent = true;
         pendingPopupIds.push(id);
@@ -1934,9 +2457,13 @@ export class AnnouncementService {
           level: item.level,
           targetType: item.targetType,
           targetGroupSnapshots: item.targetGroupSnapshots || [],
+          targetUserSnapshots: item.targetUserSnapshots || [],
           forcePopup: Boolean(item.forcePopup),
           confirmMode,
           replyMode,
+          replyTargetType: item.replyTargetType || 'all',
+          replyTargetUserSnapshots: item.replyTargetUserSnapshots || [],
+          isReplyTarget,
           deadlineAt: item.deadlineAt || null,
           isConfirmed,
           hasInteractiveTables: tableCount > 0,
@@ -1979,10 +2506,14 @@ export class AnnouncementService {
             level: doc.level,
             targetType: doc.targetType,
             targetGroupSnapshots: doc.targetGroupSnapshots || [],
+            targetUserSnapshots: doc.targetUserSnapshots || [],
             showBanner: Boolean(doc.showBanner),
             forcePopup: Boolean(doc.forcePopup),
             confirmMode: resolveEffectiveConfirmMode(doc),
             replyMode: resolveEffectiveReplyMode(doc),
+            replyTargetType: doc.replyTargetType || 'all',
+            replyTargetUserSnapshots: doc.replyTargetUserSnapshots || [],
+            isReplyTarget: true,
             responseVisibility: resolveEffectiveResponseVisibility(doc),
             deadlineAt: doc.deadlineAt || null,
             allowEditAfterSubmit: doc.allowEditAfterSubmit !== false,
@@ -2040,7 +2571,7 @@ export class AnnouncementService {
       : params.readStatus || 'all';
 
     const groupIds = await this.getUserActiveGroupIds(userId);
-    const baseQuery = this.buildVisiblePublishedQuery(groupIds);
+    const baseQuery = this.buildVisiblePublishedQuery(userId, groupIds);
     const andConditions: Record<string, unknown>[] = [baseQuery];
 
     if (params.level) {
@@ -2107,6 +2638,12 @@ export class AnnouncementService {
             { forcePopup: true },
           ],
         });
+        andConditions.push({
+          $or: [
+            { replyTargetType: { $ne: 'users' } },
+            { replyTargetUserIds: userId },
+          ],
+        });
         if (confirmedIds.length > 0) {
           andConditions.push({ _id: { $nin: confirmedIds } });
         }
@@ -2165,6 +2702,7 @@ export class AnnouncementService {
         const isConfirmed = Boolean(state?.confirmedAt || state?.popupConfirmedAt);
         const confirmedAt = state?.confirmedAt || state?.popupConfirmedAt || null;
         const tableCount = (row.interactiveTables || []).length;
+        const isReplyTarget = this.isUserReplyTarget(row, userId);
         return {
           _id: id,
           title: row.title,
@@ -2173,10 +2711,14 @@ export class AnnouncementService {
           level: row.level,
           targetType: row.targetType,
           targetGroupSnapshots: row.targetGroupSnapshots || [],
+          targetUserSnapshots: row.targetUserSnapshots || [],
           showBanner: Boolean(row.showBanner),
           forcePopup: Boolean(row.forcePopup),
           confirmMode: resolveEffectiveConfirmMode(row),
           replyMode: resolveEffectiveReplyMode(row),
+          replyTargetType: row.replyTargetType || 'all',
+          replyTargetUserSnapshots: row.replyTargetUserSnapshots || [],
+          isReplyTarget,
           responseVisibility: resolveEffectiveResponseVisibility(row),
           deadlineAt: row.deadlineAt || null,
           allowEditAfterSubmit: row.allowEditAfterSubmit !== false,
@@ -2212,7 +2754,8 @@ export class AnnouncementService {
     );
     const confirmedAt = readState?.confirmedAt || readState?.popupConfirmedAt || null;
     const interactiveTables = announcement.interactiveTables || [];
-    const canSubmit = this.canSubmitToAnnouncement(announcement);
+    const isReplyTarget = this.isUserReplyTarget(announcement, userId);
+    const canSubmit = this.canSubmitToAnnouncement(announcement) && isReplyTarget;
 
     return {
       _id: String(announcement._id),
@@ -2223,11 +2766,16 @@ export class AnnouncementService {
       level: announcement.level,
       targetType: announcement.targetType,
       targetGroupSnapshots: announcement.targetGroupSnapshots || [],
+      targetUserSnapshots: announcement.targetUserSnapshots || [],
       showBanner: Boolean(announcement.showBanner),
       bannerExpireAt: announcement.bannerExpireAt || null,
       forcePopup: Boolean(announcement.forcePopup),
       confirmMode: resolveEffectiveConfirmMode(announcement),
       replyMode: resolveEffectiveReplyMode(announcement),
+      replyTargetType: announcement.replyTargetType || 'all',
+      replyTargetUserIds: announcement.replyTargetUserIds || [],
+      replyTargetUserSnapshots: announcement.replyTargetUserSnapshots || [],
+      isReplyTarget,
       responseVisibility: resolveEffectiveResponseVisibility(announcement),
       deadlineAt: announcement.deadlineAt || null,
       allowEditAfterSubmit: announcement.allowEditAfterSubmit !== false,
@@ -2260,10 +2808,12 @@ export class AnnouncementService {
       announcement,
       userId
     );
+    const isReplyTarget = this.isUserReplyTarget(announcement, userId);
     return {
       isCollectionLocked: Boolean(announcement.isCollectionLocked),
       deadlineAt: announcement.deadlineAt || null,
-      canSubmit: this.canSubmitToAnnouncement(announcement),
+      isReplyTarget,
+      canSubmit: this.canSubmitToAnnouncement(announcement) && isReplyTarget,
       ...collab,
     };
   }
@@ -2289,7 +2839,7 @@ export class AnnouncementService {
     const userId = this.ctx.tokenInfo.id;
     const groupIds = await this.getUserActiveGroupIds(userId);
     const visible = await this.announcementModel
-      .find(this.buildVisiblePublishedQuery(groupIds), { _id: 1 })
+      .find(this.buildVisiblePublishedQuery(userId, groupIds), { _id: 1 })
       .lean();
     if (visible.length === 0) {
       return { markedCount: 0 };
@@ -2344,6 +2894,7 @@ export class AnnouncementService {
       params._id,
       userId
     );
+    this.assertUserIsReplyTarget(announcement, userId);
     this.assertCanSubmitToAnnouncement(announcement);
 
     const confirmMode = resolveEffectiveConfirmMode(announcement);
@@ -2425,6 +2976,7 @@ export class AnnouncementService {
       params.announcementId,
       userId
     );
+    this.assertUserIsReplyTarget(announcement, userId);
     this.assertCanSubmitToAnnouncement(announcement);
 
     const table = (announcement.interactiveTables || []).find(
@@ -2440,6 +2992,7 @@ export class AnnouncementService {
     if (row.isArchived) {
       throwError(1003, '该数据行已归档，不可继续提交');
     }
+    this.assertUserCanRespondTableRow(table, row, userId);
 
     const { replyText, fieldValues } = validateAndNormalizeRowResponseInput(
       table,
@@ -2581,9 +3134,19 @@ export class AnnouncementService {
       params.announcementId,
       userId
     );
+    this.assertUserIsReplyTarget(announcement, userId);
     this.assertCanSubmitToAnnouncement(announcement);
     if (announcement.allowEditAfterSubmit === false) {
       throwError(1003, '该公告不允许撤销已提交的表格回填');
+    }
+    const targetTable = (announcement.interactiveTables || []).find(
+      item => item.tableId === params.tableId
+    );
+    const targetRow = (targetTable?.rows || []).find(
+      item => item.rowId === params.rowId
+    );
+    if (targetTable && targetRow) {
+      this.assertUserCanRespondTableRow(targetTable, targetRow, userId);
     }
     await this.announcementTableResponseModel.deleteOne({
       announcementId: params.announcementId,
@@ -2657,6 +3220,40 @@ export class AnnouncementService {
           groupNames: groupNamesMap.get(uid) || [],
         };
       });
+    }
+
+    if (announcement.targetType === 'users') {
+      let targetUserIds = Array.from(
+        new Set((announcement.targetUserIds || []).filter(Boolean))
+      );
+      if (scopeOptions?.allowedGroupIds) {
+        const scopedMemberSet = await this.getActiveMemberUserIdSetByGroups(
+          Array.from(scopeOptions.allowedGroupIds)
+        );
+        targetUserIds = targetUserIds.filter(uid => scopedMemberSet.has(uid));
+      }
+      if (targetUserIds.length === 0) {
+        return [];
+      }
+      const users = await this.userModel
+        .find(
+          { _id: { $in: targetUserIds }, isEnabled: { $ne: false } },
+          { _id: 1, loginName: 1 }
+        )
+        .sort({ loginName: 1 })
+        .lean();
+      const userIds = users.map(u => String(u._id));
+      const groupNamesMap = await this.buildUserGroupNamesMap(userIds);
+      return users
+        .map(u => {
+          const uid = String(u._id);
+          return {
+            userId: uid,
+            userName: u.loginName || uid,
+            groupNames: groupNamesMap.get(uid) || [],
+          };
+        })
+        .sort((a, b) => a.userName.localeCompare(b.userName, 'zh-CN'));
     }
 
     let queryGroupIds = announcement.targetGroupIds || [];
@@ -2828,10 +3425,12 @@ export class AnnouncementService {
       const confirmStatus =
         readDoc?.confirmStatus || (isConfirmed ? 'confirmed' : '');
       const tStats = userTableCountMap.get(member.userId) || { total: 0, issue: 0 };
+      const isReplyTarget = this.isUserReplyTarget(announcement, member.userId);
       return {
         userId: member.userId,
         userName: member.userName,
         groupNames: member.groupNames,
+        isReplyTarget,
         isRead,
         readAt: readDoc?.readAt || null,
         isConfirmed,
@@ -2843,9 +3442,10 @@ export class AnnouncementService {
       };
     });
 
-    // 排序：有问题优先 -> 未确认 -> 已读未确认 -> 已确认
+    // 排序：有问题优先 -> 应答复未确认 -> 应答复已读未确认 -> 应答复已确认 -> 仅阅览成员
     const memberOrderScore = (m: (typeof members)[number]) => {
       if (m.confirmStatus === 'issue' || m.tableIssueCount > 0) return 0;
+      if (!m.isReplyTarget) return 4;
       if (!m.isConfirmed && !m.isRead) return 1;
       if (!m.isConfirmed && m.isRead) return 2;
       return 3;
@@ -2883,13 +3483,14 @@ export class AnnouncementService {
       };
     });
 
+    const replyTargetMembers = members.filter(m => m.isReplyTarget);
     const readCount = members.filter(m => m.isRead).length;
-    const confirmedCount = members.filter(m => m.isConfirmed).length;
-    const unconfirmedCount = members.length - confirmedCount;
+    const confirmedCount = replyTargetMembers.filter(m => m.isConfirmed).length;
+    const unconfirmedCount = replyTargetMembers.length - confirmedCount;
     const issueUserCount = members.filter(
       m => m.confirmStatus === 'issue' || m.tableIssueCount > 0
     ).length;
-    const notApplicableCount = members.filter(
+    const notApplicableCount = replyTargetMembers.filter(
       m => m.confirmStatus === 'not_applicable'
     ).length;
     const tableParticipantCount = members.filter(
@@ -2904,8 +3505,11 @@ export class AnnouncementService {
         level: announcement.level,
         targetType: announcement.targetType,
         targetGroupSnapshots: announcement.targetGroupSnapshots || [],
+        targetUserSnapshots: announcement.targetUserSnapshots || [],
         confirmMode: resolveEffectiveConfirmMode(announcement),
         replyMode: resolveEffectiveReplyMode(announcement),
+        replyTargetType: announcement.replyTargetType || 'all',
+        replyTargetUserSnapshots: announcement.replyTargetUserSnapshots || [],
         responseVisibility: resolveEffectiveResponseVisibility(announcement),
         deadlineAt: announcement.deadlineAt || null,
         allowEditAfterSubmit: announcement.allowEditAfterSubmit !== false,
@@ -2914,6 +3518,7 @@ export class AnnouncementService {
       },
       stats: {
         targetUserCount: members.length,
+        replyTargetCount: replyTargetMembers.length,
         readCount,
         confirmedCount,
         unconfirmedCount,
@@ -2947,7 +3552,7 @@ export class AnnouncementService {
     }
     const hasOverlap =
       this.isSystemAdmin() ||
-      (announcement.targetType === 'groups' &&
+      ((announcement.targetType === 'groups' || announcement.targetType === 'users') &&
         (announcement.targetGroupIds || []).some(gid => managedGroupSet.has(gid)));
     if (!hasOverlap) {
       throwError(4001, '无权查看非本团队公告汇总');
@@ -2969,6 +3574,7 @@ export class AnnouncementService {
     const membersExport: SummaryMemberExportItem[] = summary.members.map(m => ({
       userName: m.userName,
       groupNames: m.groupNames,
+      isReplyTarget: m.isReplyTarget,
       isRead: m.isRead,
       isConfirmed: m.isConfirmed,
       confirmStatus: m.confirmStatus,
@@ -2981,10 +3587,13 @@ export class AnnouncementService {
     const tablesExport: SummaryTableExportItem[] = summary.tables.map(t => ({
       tableId: t.tableId,
       title: t.title,
+      responderTargetType: t.responderTargetType,
+      responderUserSnapshots: t.responderUserSnapshots || [],
       columns: t.columns,
       rows: t.rows.map(r => ({
         rowId: r.rowId,
         cells: r.cells,
+        assigneeUserSnapshots: r.assigneeUserSnapshots || [],
         isArchived: r.isArchived,
         responses: r.responses.map(resp => ({
           userName: resp.userName,

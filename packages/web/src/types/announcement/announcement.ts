@@ -1,4 +1,5 @@
-export type AnnouncementTargetType = 'all' | 'groups';
+export type AnnouncementTargetType = 'all' | 'groups' | 'users';
+export type AnnouncementReplyTargetType = 'all' | 'users';
 export type AnnouncementLevel = 'info' | 'important' | 'urgent';
 export type AnnouncementStatus = 'draft' | 'scheduled' | 'published' | 'revoked';
 export type AnnouncementPublishMode = 'draft' | 'now' | 'scheduled';
@@ -57,6 +58,7 @@ export interface InteractiveTableRow {
   rowId: string;
   cells: Record<string, string>;
   assigneeUserIds?: string[];
+  assigneeUserSnapshots?: AnnouncementOperator[];
   isArchived?: boolean;
   updatedAt?: string;
 }
@@ -67,6 +69,9 @@ export interface AnnouncementInteractiveTable {
   description?: string;
   rowResponseMode: TableRowResponseMode;
   requireReplyOnIssue: boolean;
+  responderTargetType?: AnnouncementReplyTargetType;
+  responderUserIds?: string[];
+  responderUserSnapshots?: AnnouncementOperator[];
   columns: InteractiveTableColumn[];
   rows: InteractiveTableRow[];
 }
@@ -111,6 +116,13 @@ export interface AdminGroupOption {
   memberCount: number;
 }
 
+export interface AnnouncementCandidateUser {
+  userId: string;
+  userName: string;
+  email?: string;
+  groupNames: string[];
+}
+
 export interface AdminAnnouncementItem {
   _id: string;
   title: string;
@@ -120,12 +132,17 @@ export interface AdminAnnouncementItem {
   targetType: AnnouncementTargetType;
   targetGroupIds: string[];
   targetGroupSnapshots: AnnouncementGroupSnapshot[];
+  targetUserIds?: string[];
+  targetUserSnapshots?: AnnouncementOperator[];
   level: AnnouncementLevel;
   showBanner: boolean;
   bannerExpireAt?: string | null;
   forcePopup: boolean;
   confirmMode: AnnouncementConfirmMode;
   replyMode: AnnouncementReplyMode;
+  replyTargetType?: AnnouncementReplyTargetType;
+  replyTargetUserIds?: string[];
+  replyTargetUserSnapshots?: AnnouncementOperator[];
   responseVisibility: AnnouncementResponseVisibility;
   deadlineAt?: string | null;
   allowEditAfterSubmit?: boolean;
@@ -165,10 +182,15 @@ export interface UserAnnouncementItem {
   level: AnnouncementLevel;
   targetType: AnnouncementTargetType;
   targetGroupSnapshots: AnnouncementGroupSnapshot[];
+  targetUserSnapshots?: AnnouncementOperator[];
   showBanner: boolean;
   forcePopup: boolean;
   confirmMode?: AnnouncementConfirmMode;
   replyMode?: AnnouncementReplyMode;
+  replyTargetType?: AnnouncementReplyTargetType;
+  replyTargetUserIds?: string[];
+  replyTargetUserSnapshots?: AnnouncementOperator[];
+  isReplyTarget?: boolean;
   responseVisibility?: AnnouncementResponseVisibility;
   deadlineAt?: string | null;
   allowEditAfterSubmit?: boolean;
@@ -201,6 +223,7 @@ export interface UserAnnouncementDetail extends UserAnnouncementItem {
 export interface AnnouncementResponsesRefreshPayload {
   isCollectionLocked: boolean;
   deadlineAt?: string | null;
+  isReplyTarget?: boolean;
   canSubmit: boolean;
   announcementReplies: AnnouncementPublicReplyItem[];
   tableResponses: TableRowResponseItem[];
@@ -214,9 +237,13 @@ export interface BannerAnnouncementItem {
   level: AnnouncementLevel;
   targetType: AnnouncementTargetType;
   targetGroupSnapshots: AnnouncementGroupSnapshot[];
+  targetUserSnapshots?: AnnouncementOperator[];
   forcePopup: boolean;
   confirmMode?: AnnouncementConfirmMode;
   replyMode?: AnnouncementReplyMode;
+  replyTargetType?: AnnouncementReplyTargetType;
+  replyTargetUserSnapshots?: AnnouncementOperator[];
+  isReplyTarget?: boolean;
   deadlineAt?: string | null;
   isConfirmed?: boolean;
   hasInteractiveTables?: boolean;
@@ -267,12 +294,15 @@ export interface SaveAnnouncementPayload {
   contentMd: string;
   targetType: AnnouncementTargetType;
   targetGroupIds: string[];
+  targetUserIds?: string[];
   level: AnnouncementLevel;
   showBanner: boolean;
   bannerExpireAt?: string | null;
   forcePopup: boolean;
   confirmMode: AnnouncementConfirmMode;
   replyMode: AnnouncementReplyMode;
+  replyTargetType: AnnouncementReplyTargetType;
+  replyTargetUserIds?: string[];
   responseVisibility: AnnouncementResponseVisibility;
   deadlineAt?: string | null;
   allowEditAfterSubmit: boolean;
@@ -316,6 +346,7 @@ export interface SummaryMemberItem {
   userId: string;
   userName: string;
   groupNames: string[];
+  isReplyTarget: boolean;
   isRead: boolean;
   readAt?: string | null;
   isConfirmed: boolean;
@@ -348,8 +379,11 @@ export interface AnnouncementSummaryResponse {
     level: AnnouncementLevel;
     targetType: AnnouncementTargetType;
     targetGroupSnapshots: AnnouncementGroupSnapshot[];
+    targetUserSnapshots?: AnnouncementOperator[];
     confirmMode: AnnouncementConfirmMode;
     replyMode: AnnouncementReplyMode;
+    replyTargetType?: AnnouncementReplyTargetType;
+    replyTargetUserSnapshots?: AnnouncementOperator[];
     responseVisibility: AnnouncementResponseVisibility;
     deadlineAt?: string | null;
     allowEditAfterSubmit: boolean;
@@ -358,6 +392,7 @@ export interface AnnouncementSummaryResponse {
   };
   stats: {
     targetUserCount: number;
+    replyTargetCount?: number;
     readCount: number;
     confirmedCount: number;
     unconfirmedCount: number;

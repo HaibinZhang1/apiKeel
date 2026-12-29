@@ -240,6 +240,7 @@
 
 ### 管理员公告推送与历史管理（均需 `@UseGuard(AdminGuard)`）
 - [GET] `/api/admin/announcement/groups` — 获取所有启用团队及有效成员数（用于推送范围选择）
+- [GET] `/api/admin/announcement/users` — 模糊搜索可选推送/答复成员（支持按 `keyword`、`groupIds` 过滤） — query: `AdminAnnouncementUsersDTO` (`keyword?, groupIds?, limit?`)
 - [GET] `/api/admin/announcement/list` — 分页查询公告推送历史 — query: `AdminAnnouncementListDTO` (`pageNum?, pageSize?, status?, targetType?, keyword?`)，返回已读数、已确认数、有问题数与表格反馈数
 - [GET] `/api/admin/announcement/detail` — 获取公告完整详情（含 `contentMd`、确认/答复策略、`interactiveTables` 及 `responseUsage`） — query: `AnnouncementIdDTO` (`_id`)
 - [POST] `/api/admin/announcement/create` — 新建公告（支持草稿 / 立即发布 / 定时发布、顶部横幅、确认与答复策略、可回填协作表格） — body: `CreateAnnouncementDTO`
@@ -254,6 +255,7 @@
 - [GET] `/api/admin/announcement/summary/export` — 导出公告确认与表格汇总多 Sheet Excel（防公式注入，支持 `?mode=ticket`） — query: `ExportAnnouncementSummaryDTO` (`_id, mode?`)
 
 ### 团队管理员公告管理（按所管团队隔离）
+- [GET] `/api/group/announcement/users` — 模糊搜索所管团队内有效候选成员 — query: `TeamAnnouncementUsersDTO` (`groupId, keyword?, limit?`)
 - [GET] `/api/group/announcement/list` — 分页查询所属团队公告列表
 - [GET] `/api/group/announcement/detail` — 获取团队公告详情
 - [POST] `/api/group/announcement/create` — 新建团队公告（支持附件与可回填表格）

@@ -16,6 +16,7 @@ import { AdminGuard } from '../../guard/admin.guard.js';
 import { AnnouncementService } from '../../service/announcement/announcement.service.js';
 import {
   AdminAnnouncementListDTO,
+  AdminAnnouncementUsersDTO,
   AnnouncementIdDTO,
   AnnouncementSummaryQueryDTO,
   ConfirmAnnouncementDTO,
@@ -31,6 +32,7 @@ import {
   RevokeTableRowResponseDTO,
   TeamAnnouncementDetailDTO,
   TeamAnnouncementListDTO,
+  TeamAnnouncementUsersDTO,
   UpdateAnnouncementDTO,
   UserAnnouncementListDTO,
 } from '../../types/dto/announcement/announcement.dto.js';
@@ -50,6 +52,12 @@ export class AnnouncementController {
   @UseGuard(AdminGuard)
   async getAdminGroups() {
     return this.announcementService.getAllAdminGroups();
+  }
+
+  @Get('/admin/announcement/users')
+  @UseGuard(AdminGuard)
+  async getAdminCandidateUsers(@Query() params: AdminAnnouncementUsersDTO) {
+    return this.announcementService.getAdminCandidateUsers(params);
   }
 
   @Get('/admin/announcement/list')
@@ -129,6 +137,11 @@ export class AnnouncementController {
   }
 
   // ==================== 团队管理员公告接口（按所管团队严格隔离） ====================
+
+  @Get('/group/announcement/users')
+  async getTeamCandidateUsers(@Query() params: TeamAnnouncementUsersDTO) {
+    return this.announcementService.getTeamCandidateUsers(params);
+  }
 
   @Get('/group/announcement/list')
   async getTeamAnnouncementList(@Query() params: TeamAnnouncementListDTO) {

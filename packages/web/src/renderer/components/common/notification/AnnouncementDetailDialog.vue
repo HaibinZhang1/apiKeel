@@ -14,7 +14,7 @@
         <AnnouncementArticle
           :announcement="notificationStore.currentDetail"
           :table-responses="notificationStore.currentDetail.tableResponses || []"
-          :can-submit="Boolean(notificationStore.currentDetail.canSubmit)"
+          :can-submit="Boolean(notificationStore.currentDetail.canSubmit && notificationStore.currentDetail.isReplyTarget !== false)"
           :allow-edit-after-submit="notificationStore.currentDetail.allowEditAfterSubmit !== false"
           :refreshing-responses="refreshingResponses"
           @table-responded="handleManualRefresh"
@@ -63,7 +63,7 @@ const dialogWidth = computed(() => {
 
 const needConfirm = computed(() => {
   const detail = notificationStore.currentDetail;
-  if (!detail) return false;
+  if (!detail || detail.isReplyTarget === false) return false;
   const mode = detail.confirmMode || (detail.forcePopup ? 'required' : 'none');
   return mode === 'required' && !(detail.isConfirmed || detail.isPopupConfirmed);
 });

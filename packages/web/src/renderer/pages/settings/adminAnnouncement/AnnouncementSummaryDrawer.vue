@@ -41,6 +41,14 @@
                 }}
               </el-tag>
               <el-tag
+                v-if="summary.announcement.replyTargetType === 'users' && (summary.announcement.replyTargetUserSnapshots || []).length > 0"
+                size="small"
+                type="warning"
+                effect="plain"
+              >
+                {{ t('指定 {count} 人答复', { count: summary.announcement.replyTargetUserSnapshots!.length }) }}
+              </el-tag>
+              <el-tag
                 v-if="summary.announcement.isCollectionLocked"
                 size="small"
                 type="warning"
@@ -88,6 +96,14 @@
           <div class="kpi-card" @click="jumpToMemberFilter('all')">
             <span class="kpi-label">{{ t('应触达成员') }}</span>
             <span class="kpi-value">{{ summary.stats.targetUserCount }}</span>
+          </div>
+          <div
+            v-if="summary.announcement.replyTargetType === 'users'"
+            class="kpi-card"
+            @click="jumpToMemberFilter('unconfirmed')"
+          >
+            <span class="kpi-label">{{ t('指定答复人') }}</span>
+            <span class="kpi-value primary">{{ summary.stats.replyTargetCount ?? 0 }}</span>
           </div>
           <div class="kpi-card" @click="jumpToMemberFilter('all')">
             <span class="kpi-label">{{ t('已读人数') }}</span>
@@ -161,6 +177,15 @@
               </el-radio-group>
 
               <div v-if="activeTable" class="table-stat-summary">
+                <el-tooltip
+                  v-if="activeTable.responderTargetType === 'users' && (activeTable.responderUserSnapshots || []).length > 0"
+                  :content="(activeTable.responderUserSnapshots || []).map(u => u.userName).join('、')"
+                  placement="top"
+                >
+                  <el-tag size="small" type="warning" effect="plain" class="mr-2">
+                    {{ t('本表指定 {count} 人答复', { count: activeTable.responderUserSnapshots!.length }) }}
+                  </el-tag>
+                </el-tooltip>
                 <span>
                   {{ t('有效行 {total} · 已覆盖 {done} · 有问题 {issue}', {
                     total: activeTable.totalRowCount,
@@ -191,6 +216,37 @@
                 <template #default="{ row }">
                   <div class="cell-text" :class="{ 'is-archived': row.isArchived }">
                     {{ row.cells?.[col.colId] || '-' }}
+                  </div>
+                </template>
+              </el-table-column>
+
+              <el-table-column
+                v-if="activeTableHasAssignees"
+                :label="t('指定答复人')"
+                min-width="155"
+              >
+                <template #default="{ row }">
+                  <div v-if="(row.assigneeUserIds || []).length === 0" class="empty-muted">
+                    {{ activeTable.responderTargetType === 'users' ? t('本表指定成员') : t('不限') }}
+                  </div>
+                  <div v-else class="summary-assignee-cell">
+                    <div class="assignee-tags">
+                      <el-tag
+                        v-for="u in getSummaryRowAssignees(row)"
+                        :key="u.userId"
+                        size="small"
+                        :type="hasAssigneeResponded(row, u.userId) ? 'success' : 'danger'"
+                        effect="plain"
+                      >
+                        {{ u.userName }}
+                      </el-tag>
+                    </div>
+                    <span
+                      v-if="getPendingAssigneeNames(row).length > 0"
+                      class="pending-assignee-hint"
+                    >
+                      {{ t('待答复：{names}', { names: getPendingAssigneeNames(row).join('、') }) }}
+                    </span>
                   </div>
                 </template>
               </el-table-column>
@@ -336,6 +392,17 @@
                   <span>{{ row.groupNames.length > 0 ? row.groupNames.join('、') : '-' }}</span>
                 </template>
               </el-table-column>
+              <el-table-column :label="t('答复要求')" width="110" align="center">
+                <template #default="{ row }">
+                  <el-tag
+                    :type="row.isReplyTarget ? 'primary' : 'info'"
+                    size="small"
+                    effect="plain"
+                  >
+                    {{ row.isReplyTarget ? t('需答复确认') : t('仅阅览') }}
+                  </el-tag>
+                </template>
+              </el-table-column>
               <el-table-column :label="t('阅读状态')" width="96" align="center">
                 <template #default="{ row }">
                   <el-tag :type="row.isRead ? 'info' : 'warning'" size="small" effect="plain">
@@ -345,8 +412,11 @@
               </el-table-column>
               <el-table-column :label="t('公告确认状态')" width="150" align="center">
                 <template #default="{ row }">
+                  <el-tag v-if="!row.isReplyTarget" type="info" size="small" effect="plain">
+                    {{ t('仅阅览') }}
+                  </el-tag>
                   <el-tag
-                    v-if="row.isConfirmed"
+                    v-else-if="row.isConfirmed"
                     :type="row.confirmStatus === 'issue' ? 'danger' : row.confirmStatus === 'not_applicable' ? 'info' : 'success'"
                     size="small"
                     effect="light"
@@ -451,8 +521,9 @@ const memberFilter = ref<'all' | 'unconfirmed' | 'read_unconfirmed' | 'confirmed
 
 const confirmRateText = computed(() => {
   const stats = summary.value?.stats;
-  if (!stats || stats.targetUserCount === 0) return '0%';
-  return `${Math.round((stats.confirmedCount / stats.targetUserCount) * 100)}%`;
+  const denominator = stats?.replyTargetCount ?? stats?.targetUserCount ?? 0;
+  if (!stats || denominator === 0) return '0%';
+  return `${Math.round((stats.confirmedCount / denominator) * 100)}%`;
 });
 
 const activeTable = computed(() => {
@@ -468,6 +539,43 @@ const activeTableDisplayColumns = computed(() =>
 const activeTableFillableColumns = computed(() =>
   (activeTable.value?.columns || []).filter(col => col.role === 'fillable')
 );
+
+const activeTableHasAssignees = computed(() => {
+  const tbl = activeTable.value;
+  if (!tbl) return false;
+  return (
+    tbl.responderTargetType === 'users' ||
+    tbl.rows.some(r => (r.assigneeUserIds || []).length > 0)
+  );
+});
+
+const getSummaryRowAssignees = (row: {
+  assigneeUserIds?: string[];
+  assigneeUserSnapshots?: Array<{ userId: string; userName: string }>;
+}) => {
+  if (row.assigneeUserSnapshots && row.assigneeUserSnapshots.length > 0) {
+    return row.assigneeUserSnapshots;
+  }
+  return (row.assigneeUserIds || []).map(uid => ({ userId: uid, userName: uid }));
+};
+
+const hasAssigneeResponded = (
+  row: { responses: TableRowResponseItem[] },
+  userId: string
+) => {
+  return row.responses.some(r => r.userId === userId);
+};
+
+const getPendingAssigneeNames = (row: {
+  assigneeUserIds?: string[];
+  assigneeUserSnapshots?: Array<{ userId: string; userName: string }>;
+  responses: TableRowResponseItem[];
+}) => {
+  const respondedIds = new Set(row.responses.map(r => r.userId));
+  return getSummaryRowAssignees(row)
+    .filter(u => !respondedIds.has(u.userId))
+    .map(u => u.userName);
+};
 
 const filteredTableRows = computed(() => {
   const tbl = activeTable.value;
@@ -492,7 +600,7 @@ const filteredTableRows = computed(() => {
 
 const unconfirmedMemberNames = computed(() =>
   (summary.value?.members || [])
-    .filter(m => !m.isConfirmed)
+    .filter(m => m.isReplyTarget && !m.isConfirmed)
     .map(m => m.userName)
 );
 
@@ -500,8 +608,8 @@ const filteredMembers = computed(() => {
   const list = summary.value?.members || [];
   const kw = memberKeyword.value.trim().toLowerCase();
   return list.filter(m => {
-    if (memberFilter.value === 'unconfirmed' && m.isConfirmed) return false;
-    if (memberFilter.value === 'read_unconfirmed' && (!m.isRead || m.isConfirmed)) return false;
+    if (memberFilter.value === 'unconfirmed' && (!m.isReplyTarget || m.isConfirmed)) return false;
+    if (memberFilter.value === 'read_unconfirmed' && (!m.isReplyTarget || !m.isRead || m.isConfirmed)) return false;
     if (memberFilter.value === 'confirmed' && !m.isConfirmed) return false;
     if (
       memberFilter.value === 'issue' &&
@@ -834,6 +942,24 @@ const formatFieldVal = (val: TableFieldValue | undefined, col: InteractiveTableC
   .empty-muted {
     font-size: 12px;
     color: var(--text-tertiary);
+  }
+
+  .summary-assignee-cell {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+
+    .assignee-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+
+    .pending-assignee-hint {
+      font-size: 11px;
+      color: var(--el-color-danger);
+      line-height: 1.4;
+    }
   }
 
   .summary-resp-list {

@@ -13,6 +13,15 @@
         <el-tag v-if="issueRowCount > 0" size="small" effect="light" type="danger">
           {{ t('{count} 行有问题', { count: issueRowCount }) }}
         </el-tag>
+        <el-tooltip
+          v-if="table.responderTargetType === 'users' && tableResponderNames.length > 0"
+          :content="tableResponderNames.join('、')"
+          placement="top"
+        >
+          <el-tag size="small" effect="light" type="warning">
+            {{ t('本表指定 {count} 人答复', { count: tableResponderNames.length }) }}
+          </el-tag>
+        </el-tooltip>
       </div>
       <div class="header-tools">
         <el-input
@@ -28,6 +37,7 @@
         </el-input>
         <el-select v-model="rowFilter" size="small" class="filter-select">
           <el-option :label="t('全部条目')" value="all" />
+          <el-option v-if="hasAnyAssignedRow && !previewMode" :label="t('指派给我')" value="assigned_to_me" />
           <el-option :label="t('我已操作')" value="mine" />
           <el-option :label="t('暂无确认')" value="empty" />
           <el-option :label="t('有问题/需沟通')" value="issue" />
@@ -42,8 +52,12 @@
 
     <p v-if="table.description" class="table-desc">{{ table.description }}</p>
 
-    <div v-if="previewMode" class="preview-hint">
-      {{ t('预览模式：发布后接收人可针对每条数据点击「确认 / 有问题」、填写自定义回填列并互相查看结果') }}
+    <div v-if="!previewMode && !isInTableResponders" class="readonly-table-hint">
+      {{
+        tableResponderNames.length > 0
+          ? t('本表已指定 {names} 进行确认与回填，你当前为仅阅览人员', { names: tableResponderNames.slice(0, 5).join('、') + (tableResponderNames.length > 5 ? ` 等 ${tableResponderNames.length} 人` : '') })
+          : t('本表仅指定特定成员进行确认与回填，你当前为仅阅览人员')
+      }}
     </div>
 
     <el-table
@@ -65,6 +79,30 @@
         <template #default="{ row }">
           <div class="display-cell" :class="{ 'is-archived': row.isArchived }">
             <span>{{ row.cells?.[col.colId] || '-' }}</span>
+          </div>
+        </template>
+      </el-table-column>
+
+      <!-- 行级指定答复人列（任一行指定了答复人时自动显示） -->
+      <el-table-column
+        v-if="hasAnyAssignedRow"
+        :label="t('指定答复人')"
+        min-width="138"
+      >
+        <template #default="{ row }">
+          <div v-if="(row.assigneeUserIds || []).length === 0" class="no-response-text">
+            {{ t('不限') }}
+          </div>
+          <div v-else class="assignee-tag-list">
+            <el-tag
+              v-for="u in getRowAssigneesDisplay(row)"
+              :key="u.userId"
+              size="small"
+              :type="u.userId === currentUserId ? 'primary' : 'info'"
+              :effect="u.userId === currentUserId ? 'light' : 'plain'"
+            >
+              {{ u.userName }}{{ u.userId === currentUserId ? ` (${t('我')})` : '' }}
+            </el-tag>
           </div>
         </template>
       </el-table-column>
@@ -180,6 +218,8 @@
       >
         <template #default="{ row }">
           <div v-if="row.isArchived" class="locked-action-text">{{ t('已归档') }}</div>
+          <div v-else-if="!isInTableResponders" class="locked-action-text">{{ t('仅阅览') }}</div>
+          <div v-else-if="!isRowAssignedToMeOrOpen(row)" class="locked-action-text">{{ t('仅指定人可答') }}</div>
           <div v-else-if="!canSubmit" class="locked-action-text">
             {{ getMyResponse(row.rowId) ? t('已提交') : t('已结束') }}
           </div>
@@ -394,6 +434,7 @@ import {
 } from 'lucide-vue-next';
 import { ClConfirm } from '@/components/ui/cleanDesign/clConfirm/ClConfirm2';
 import { useNotificationStore } from '@/store/notification/notificationStore';
+import { useRuntime } from '@/store/runtime/runtimeStore';
 import type {
   AnnouncementInteractiveTable,
   InteractiveTableColumn,
@@ -427,10 +468,38 @@ const emit = defineEmits<{
 
 const { t } = useI18n();
 const notificationStore = useNotificationStore();
+const runtimeStore = useRuntime();
+const currentUserId = computed(() => runtimeStore.userInfo.id || '');
 
 const keyword = ref('');
-const rowFilter = ref<'all' | 'mine' | 'empty' | 'issue'>('all');
+const rowFilter = ref<'all' | 'assigned_to_me' | 'mine' | 'empty' | 'issue'>('all');
 const expandedRowIds = ref<Set<string>>(new Set());
+
+const tableResponderNames = computed(() =>
+  (props.table.responderUserSnapshots || []).map(u => u.userName).filter(Boolean)
+);
+
+const isInTableResponders = computed(() => {
+  if (props.previewMode) return true;
+  if (props.table.responderTargetType !== 'users') return true;
+  return (props.table.responderUserIds || []).includes(currentUserId.value);
+});
+
+const hasAnyAssignedRow = computed(() =>
+  (props.table.rows || []).some(r => (r.assigneeUserIds || []).length > 0)
+);
+
+const isRowAssignedToMeOrOpen = (row: InteractiveTableRow) => {
+  const assignees = row.assigneeUserIds || [];
+  if (assignees.length === 0) return true;
+  return assignees.includes(currentUserId.value);
+};
+
+const getRowAssigneesDisplay = (row: InteractiveTableRow) => {
+  const snapshots = row.assigneeUserSnapshots || [];
+  if (snapshots.length > 0) return snapshots;
+  return (row.assigneeUserIds || []).map(uid => ({ userId: uid, userName: uid }));
+};
 
 const dialogVisible = ref(false);
 const activeRow = ref<InteractiveTableRow | null>(null);
@@ -528,6 +597,12 @@ const filteredRows = computed(() => {
   const kw = keyword.value.trim().toLowerCase();
   return (props.table.rows || []).filter(row => {
     const resps = getRowResponses(row.rowId);
+    if (
+      rowFilter.value === 'assigned_to_me' &&
+      !(row.assigneeUserIds || []).includes(currentUserId.value)
+    ) {
+      return false;
+    }
     if (rowFilter.value === 'mine' && !resps.some(r => r.isMe)) return false;
     if (rowFilter.value === 'empty' && resps.length > 0) return false;
     if (rowFilter.value === 'issue' && !resps.some(r => r.status === 'issue')) return false;
@@ -537,6 +612,10 @@ const filteredRows = computed(() => {
       String(val || '').toLowerCase().includes(kw)
     );
     if (cellHit) return true;
+    const assigneeHit = (row.assigneeUserSnapshots || []).some(u =>
+      u.userName.toLowerCase().includes(kw)
+    );
+    if (assigneeHit) return true;
     return resps.some(r =>
       r.userName.toLowerCase().includes(kw) ||
       (r.replyText || '').toLowerCase().includes(kw)
@@ -766,12 +845,18 @@ const handleRevokeRow = async (row: InteractiveTableRow) => {
     color: var(--text-secondary);
   }
 
-  .preview-hint {
+  .readonly-table-hint {
     padding: 6px 10px;
     border-radius: 5px;
-    background: var(--el-color-primary-light-9);
-    color: var(--el-color-primary);
+    background: var(--el-fill-color-light);
+    color: var(--text-secondary);
     font-size: 12px;
+  }
+
+  .assignee-tag-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
   }
 
   .required-star {

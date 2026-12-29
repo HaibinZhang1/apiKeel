@@ -369,6 +369,7 @@ const getConfirmMode = (item: UserAnnouncementItem) => {
 };
 
 const isPendingConfirm = (item: UserAnnouncementItem) => {
+  if (item.isReplyTarget === false) return false;
   const mode = getConfirmMode(item);
   if (mode === 'none') return false;
   return !(item.isConfirmed || item.isPopupConfirmed);
@@ -381,6 +382,12 @@ const formatTime = (value?: string | null) => {
 
 const formatTargetScope = (item: UserAnnouncementItem) => {
   if (item.targetType === 'all') return t('全员');
+  if (item.targetType === 'users') {
+    const names = (item.targetUserSnapshots || []).map(u => u.userName).filter(Boolean);
+    if (names.length === 0) return t('指定成员');
+    if (names.length <= 2) return names.join('、');
+    return `${names.slice(0, 2).join('、')} +${names.length - 2}`;
+  }
   const names = (item.targetGroupSnapshots || []).map(g => g.groupName).filter(Boolean);
   if (names.length === 0) return t('指定团队');
   if (names.length <= 2) return names.join('、');

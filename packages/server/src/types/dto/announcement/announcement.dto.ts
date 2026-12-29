@@ -4,6 +4,7 @@ import type {
   AnnouncementInteractiveTable,
   AnnouncementLevel,
   AnnouncementReplyMode,
+  AnnouncementReplyTargetType,
   AnnouncementResponseVisibility,
   AnnouncementStatus,
   AnnouncementTargetType,
@@ -23,14 +24,17 @@ export class CreateAnnouncementDTO {
   @Rule(RuleType.string().trim().max(300).allow('').optional().error(new Error('公告简介不超过300字符')))
     summary?: string;
 
-  @Rule(RuleType.string().min(1).max(100000).required().error(new Error('公告正文不能为空且不超过100000字符')))
-    contentMd: string;
+  @Rule(RuleType.string().max(100000).allow('').default('').error(new Error('公告正文不超过100000字符')))
+    contentMd?: string;
 
-  @Rule(RuleType.string().valid('all', 'groups').default('all').error(new Error('推送范围不合法')))
+  @Rule(RuleType.string().valid('all', 'groups', 'users').default('all').error(new Error('推送范围不合法')))
     targetType: AnnouncementTargetType;
 
   @Rule(RuleType.array().items(RuleType.string().trim().min(1)).default([]))
     targetGroupIds?: string[];
+
+  @Rule(RuleType.array().items(RuleType.string().trim().min(1)).max(1000).default([]))
+    targetUserIds?: string[];
 
   @Rule(RuleType.string().valid('info', 'important', 'urgent').default('info').error(new Error('公告级别不合法')))
     level: AnnouncementLevel;
@@ -49,6 +53,12 @@ export class CreateAnnouncementDTO {
 
   @Rule(RuleType.string().valid('disabled', 'optional', 'required').optional().error(new Error('答复策略不合法')))
     replyMode?: AnnouncementReplyMode;
+
+  @Rule(RuleType.string().valid('all', 'users').optional().error(new Error('答复对象范围不合法')))
+    replyTargetType?: AnnouncementReplyTargetType;
+
+  @Rule(RuleType.array().items(RuleType.string().trim().min(1)).max(1000).optional())
+    replyTargetUserIds?: string[];
 
   @Rule(RuleType.string().valid('all_recipients', 'admin_only').optional().error(new Error('可见范围配置不合法')))
     responseVisibility?: AnnouncementResponseVisibility;
@@ -82,14 +92,17 @@ export class UpdateAnnouncementDTO {
   @Rule(RuleType.string().trim().max(300).allow('').optional().error(new Error('公告简介不超过300字符')))
     summary?: string;
 
-  @Rule(RuleType.string().min(1).max(100000).optional().error(new Error('公告正文不能为空且不超过100000字符')))
+  @Rule(RuleType.string().max(100000).allow('').optional().error(new Error('公告正文不超过100000字符')))
     contentMd?: string;
 
-  @Rule(RuleType.string().valid('all', 'groups').optional().error(new Error('推送范围不合法')))
+  @Rule(RuleType.string().valid('all', 'groups', 'users').optional().error(new Error('推送范围不合法')))
     targetType?: AnnouncementTargetType;
 
   @Rule(RuleType.array().items(RuleType.string().trim().min(1)).optional())
     targetGroupIds?: string[];
+
+  @Rule(RuleType.array().items(RuleType.string().trim().min(1)).max(1000).optional())
+    targetUserIds?: string[];
 
   @Rule(RuleType.string().valid('info', 'important', 'urgent').optional().error(new Error('公告级别不合法')))
     level?: AnnouncementLevel;
@@ -108,6 +121,12 @@ export class UpdateAnnouncementDTO {
 
   @Rule(RuleType.string().valid('disabled', 'optional', 'required').optional().error(new Error('答复策略不合法')))
     replyMode?: AnnouncementReplyMode;
+
+  @Rule(RuleType.string().valid('all', 'users').optional().error(new Error('答复对象范围不合法')))
+    replyTargetType?: AnnouncementReplyTargetType;
+
+  @Rule(RuleType.array().items(RuleType.string().trim().min(1)).max(1000).optional())
+    replyTargetUserIds?: string[];
 
   @Rule(RuleType.string().valid('all_recipients', 'admin_only').optional().error(new Error('可见范围配置不合法')))
     responseVisibility?: AnnouncementResponseVisibility;
@@ -154,7 +173,7 @@ export class AdminAnnouncementListDTO {
   @Rule(RuleType.string().valid('', 'draft', 'scheduled', 'published', 'revoked').optional())
     status?: '' | AnnouncementStatus;
 
-  @Rule(RuleType.string().valid('', 'all', 'groups').optional())
+  @Rule(RuleType.string().valid('', 'all', 'groups', 'users').optional())
     targetType?: '' | AnnouncementTargetType;
 
   @Rule(RuleType.string().trim().max(100).allow('').optional())
@@ -177,7 +196,7 @@ export class UserAnnouncementListDTO {
   @Rule(RuleType.string().valid('', 'info', 'important', 'urgent').optional())
     level?: '' | AnnouncementLevel;
 
-  @Rule(RuleType.string().valid('', 'all', 'groups').optional())
+  @Rule(RuleType.string().valid('', 'all', 'groups', 'users').optional())
     targetType?: '' | AnnouncementTargetType;
 
   @Rule(RuleType.boolean().optional())
@@ -323,4 +342,26 @@ export class ExportAnnouncementSummaryDTO {
 
   @Rule(RuleType.string().valid('', 'stream', 'ticket').optional())
     mode?: '' | 'stream' | 'ticket';
+}
+
+export class AdminAnnouncementUsersDTO {
+  @Rule(RuleType.string().trim().max(100).allow('').optional())
+    keyword?: string;
+
+  @Rule(RuleType.string().trim().max(2000).allow('').optional())
+    groupIds?: string;
+
+  @Rule(RuleType.number().integer().min(1).max(500).default(200))
+    limit?: number;
+}
+
+export class TeamAnnouncementUsersDTO {
+  @Rule(RuleType.string().trim().required().error(new Error('团队ID不能为空')))
+    groupId: string;
+
+  @Rule(RuleType.string().trim().max(100).allow('').optional())
+    keyword?: string;
+
+  @Rule(RuleType.number().integer().min(1).max(500).default(200))
+    limit?: number;
 }

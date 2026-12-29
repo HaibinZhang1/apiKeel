@@ -374,6 +374,7 @@ export const useNotificationStore = defineStore('notification', () => {
           ...currentDetail.value,
           isCollectionLocked: payload.isCollectionLocked,
           deadlineAt: payload.deadlineAt ?? currentDetail.value.deadlineAt,
+          isReplyTarget: payload.isReplyTarget ?? currentDetail.value.isReplyTarget,
           canSubmit: payload.canSubmit,
           announcementReplies: payload.announcementReplies,
           tableResponses: payload.tableResponses,

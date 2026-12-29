@@ -436,6 +436,13 @@ const INITIAL_SERVER_ROUTES = [
     name: '团队管理员导出公告汇总Excel',
     path: '/api/group/announcement/summary/export',
   },
+  {
+    _id: '6f1e85a991093c38a013ca18',
+    groupName: '团队管理-公告',
+    method: 'get',
+    name: '团队管理员搜索本团队候选成员',
+    path: '/api/group/announcement/users',
+  },
   // 系统公告管理（仅管理员）
   {
     _id: '6f1e85a991093c38a013c901',
@@ -527,6 +534,13 @@ const INITIAL_SERVER_ROUTES = [
     method: 'get',
     name: '管理员导出公告汇总Excel',
     path: '/api/admin/announcement/summary/export',
+  },
+  {
+    _id: '6f1e85a991093c38a013c90e',
+    groupName: '系统公告-管理',
+    method: 'get',
+    name: '管理员搜索公告候选成员',
+    path: '/api/admin/announcement/users',
   },
   // 消息通知与公告接收（所有登录用户）
   {
@@ -1715,6 +1729,7 @@ export async function initRoles(roleModel: ReturnModelType<typeof Role>) {
     '6f1e85a991093c38a013ca15',
     '6f1e85a991093c38a013ca16',
     '6f1e85a991093c38a013ca17',
+    '6f1e85a991093c38a013ca18',
     '6f1e85a991093c38a013c911',
     '6f1e85a991093c38a013c912',
     '6f1e85a991093c38a013c913',
@@ -1753,6 +1768,7 @@ export async function initRoles(roleModel: ReturnModelType<typeof Role>) {
     '6f1e85a991093c38a013c90b',
     '6f1e85a991093c38a013c90c',
     '6f1e85a991093c38a013c90d',
+    '6f1e85a991093c38a013c90e',
   ];
   await Promise.all([
     ...roleIds.map(roleId => roleModel.updateOne(

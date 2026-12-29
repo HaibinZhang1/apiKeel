@@ -11,6 +11,21 @@ export type ClConfirmOptions = {
   showCheckbox?: boolean
   checkboxText?: string
   distinguishCancelAndClose?: boolean
+  zIndex?: number
+}
+
+const resolveTopZIndex = (): number => {
+  let maxZ = 9999
+  if (typeof document !== 'undefined') {
+    const overlays = document.querySelectorAll<HTMLElement>('.el-overlay, .cl-confirm-wrapper')
+    overlays.forEach((el) => {
+      const parsed = Number.parseInt(window.getComputedStyle(el).zIndex || '0', 10)
+      if (Number.isFinite(parsed) && parsed >= maxZ) {
+        maxZ = parsed + 10
+      }
+    })
+  }
+  return maxZ
 }
 
 type ResolveValue = { value: 'confirm' | 'cancel' | 'close'; checked: boolean }
@@ -55,6 +70,8 @@ export const ClConfirm = (options: ClConfirmOptions): Promise<ResolveValue> => {
       }
     }
 
+    const resolvedZIndex = options.zIndex ?? resolveTopZIndex()
+
     app = createApp({
       setup() {
         return () => h(ClConfirmComponent as Component, {
@@ -66,6 +83,7 @@ export const ClConfirm = (options: ClConfirmOptions): Promise<ResolveValue> => {
           cancelButtonText: options.cancelButtonText,
           showCheckbox: options.showCheckbox,
           checkboxText: options.checkboxText,
+          zIndex: resolvedZIndex,
           onConfirm: handleConfirm,
           onCancel: handleCancel,
           'onUpdate:visible': (val: boolean) => {

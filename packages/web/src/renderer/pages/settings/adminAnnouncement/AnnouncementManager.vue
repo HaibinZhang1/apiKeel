@@ -2,14 +2,19 @@
   <div class="admin-announcement">
     <div class="page-header">
       <div class="header-info">
-        <h3 class="page-title">{{ isTeamScoped ? t('团队公告管理') : t('系统公告管理') }}</h3>
-        <p class="page-desc">
-          {{
-            isTeamScoped
-              ? t('仅向「{name}」成员发布 Markdown 团队公告，支持定时发布、顶部横幅与强制弹窗确认', { name: scopedGroupName || '' })
-              : t('支持向全员或指定团队发布 Markdown 系统公告，支持定时发布、顶部横幅与强制弹窗确认')
-          }}
-        </p>
+        <div class="page-title-row">
+          <h3 class="page-title">{{ isTeamScoped ? t('团队公告管理') : t('系统公告管理') }}</h3>
+          <el-tooltip
+            :content="
+              isTeamScoped
+                ? t('仅向「{name}」成员发布 Markdown 团队公告，支持定时发布、顶部横幅与强制弹窗确认', { name: scopedGroupName || '' })
+                : t('支持向全员或指定团队发布 Markdown 系统公告，支持定时发布、顶部横幅与强制弹窗确认')
+            "
+            placement="right"
+          >
+            <CircleAlert :size="15" class="page-tip-icon" />
+          </el-tooltip>
+        </div>
       </div>
       <el-button type="primary" @click="handleOpenCreate">
         <Plus :size="15" class="mr-1" />
@@ -41,6 +46,7 @@
       >
         <el-option :label="t('全员推送')" value="all" />
         <el-option :label="t('指定团队')" value="groups" />
+        <el-option :label="t('指定成员')" value="users" />
       </el-select>
 
       <el-input
@@ -82,7 +88,7 @@
               {{ row.summary }}
             </div>
             <div
-              v-if="row.showBanner || getRowConfirmMode(row) !== 'none' || row.replyMode !== 'disabled' || (row.tableCount || 0) > 0 || row.isCollectionLocked || (row.attachments && row.attachments.length > 0)"
+              v-if="row.showBanner || getRowConfirmMode(row) !== 'none' || row.replyMode !== 'disabled' || row.replyTargetType === 'users' || (row.tableCount || 0) > 0 || row.isCollectionLocked || (row.attachments && row.attachments.length > 0)"
               class="strategy-tags"
             >
               <el-tag v-if="row.showBanner" size="small" type="info" effect="plain">
@@ -97,6 +103,15 @@
               <el-tag v-if="row.replyMode && row.replyMode !== 'disabled'" size="small" type="success" effect="plain">
                 {{ row.replyMode === 'required' ? t('必填回复') : t('支持回复') }}
               </el-tag>
+              <el-tooltip
+                v-if="row.replyTargetType === 'users' && (row.replyTargetUserSnapshots || []).length > 0"
+                :content="formatUserNames(row.replyTargetUserSnapshots)"
+                placement="top"
+              >
+                <el-tag size="small" type="warning" effect="light">
+                  {{ t('指定 {count} 人答复', { count: row.replyTargetUserSnapshots.length }) }}
+                </el-tag>
+              </el-tooltip>
               <el-tag v-if="(row.tableCount || 0) > 0" size="small" type="primary" effect="light">
                 {{ t('{count} 张回填表', { count: row.tableCount }) }}
               </el-tag>
@@ -114,11 +129,31 @@
         </template>
       </el-table-column>
 
-      <el-table-column :label="t('推送对象')" width="190">
+      <el-table-column :label="t('推送对象')" width="200">
         <template #default="{ row }">
           <el-tag v-if="row.targetType === 'all'" size="small" type="success" effect="light">
             {{ t('全员推送') }}
           </el-tag>
+          <div v-else-if="row.targetType === 'users'" class="group-tags">
+            <el-tag
+              v-for="user in (row.targetUserSnapshots || []).slice(0, 2)"
+              :key="user.userId"
+              size="small"
+              type="warning"
+              effect="plain"
+            >
+              {{ user.userName }}
+            </el-tag>
+            <el-tooltip
+              v-if="(row.targetUserSnapshots || []).length > 2"
+              :content="formatUserNames(row.targetUserSnapshots)"
+              placement="top"
+            >
+              <el-tag size="small" type="info" effect="plain">
+                +{{ row.targetUserSnapshots.length - 2 }}
+              </el-tag>
+            </el-tooltip>
+          </div>
           <div v-else class="group-tags">
             <el-tag
               v-for="group in (row.targetGroupSnapshots || []).slice(0, 2)"
@@ -287,7 +322,7 @@ import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import dayjs from 'dayjs';
 import { ElMessage } from 'element-plus';
-import { Paperclip, Plus, RefreshCw, Search } from 'lucide-vue-next';
+import { CircleAlert, Paperclip, Plus, RefreshCw, Search } from 'lucide-vue-next';
 import { ClConfirm } from '@/components/ui/cleanDesign/clConfirm/ClConfirm2';
 import {
   deleteAdminAnnouncement,
@@ -378,6 +413,10 @@ const formatDateTime = (value?: string | null) => {
 
 const formatGroupNames = (groups?: Array<{ groupName: string }>) => {
   return (groups || []).map(item => item.groupName).filter(Boolean).join('、');
+};
+
+const formatUserNames = (users?: Array<{ userName: string }>) => {
+  return (users || []).map(item => item.userName).filter(Boolean).join('、');
 };
 
 const getLevelTagType = (level: AnnouncementLevel) => {
@@ -495,9 +534,12 @@ const handlePreview = async (row: AdminAnnouncementItem) => {
       level: data.level,
       targetType: data.targetType,
       targetGroupSnapshots: data.targetGroupSnapshots || [],
+      targetUserSnapshots: data.targetUserSnapshots || [],
       forcePopup: data.forcePopup,
       confirmMode: data.confirmMode,
       replyMode: data.replyMode,
+      replyTargetType: data.replyTargetType || 'all',
+      replyTargetUserSnapshots: data.replyTargetUserSnapshots || [],
       responseVisibility: data.responseVisibility,
       deadlineAt: data.deadlineAt || null,
       allowEditAfterSubmit: data.allowEditAfterSubmit,
@@ -579,6 +621,7 @@ const handleDelete = async (row: AdminAnnouncementItem) => {
 };
 
 const handleEditorSaved = () => {
+  editorVisible.value = false;
   void Promise.all([loadList(), notificationStore.fetchSummary()]);
 };
 
@@ -606,22 +649,32 @@ onMounted(() => {
 
   .page-header {
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     justify-content: space-between;
     gap: 16px;
     flex-wrap: wrap;
 
+    .page-title-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
     .page-title {
-      margin: 0 0 6px;
+      margin: 0;
       font-size: 18px;
       font-weight: 600;
       color: var(--text-primary);
     }
 
-    .page-desc {
-      margin: 0;
-      font-size: 13px;
-      color: var(--text-secondary);
+    .page-tip-icon {
+      color: var(--text-tertiary);
+      cursor: help;
+      transition: color 0.15s;
+
+      &:hover {
+        color: var(--el-color-primary);
+      }
     }
   }
 

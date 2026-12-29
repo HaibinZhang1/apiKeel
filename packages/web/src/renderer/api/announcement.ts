@@ -6,6 +6,7 @@ import type {
   AdminAnnouncementListResponse,
   AdminGroupOption,
   AnnouncementAttachmentItem,
+  AnnouncementCandidateUser,
   AnnouncementResponsesRefreshPayload,
   AnnouncementSummaryResponse,
   ConfirmAnnouncementPayload,
@@ -131,6 +132,40 @@ export const fetchAdminAnnouncementGroups = () => {
     CommonResponse<AdminGroupOption[]>,
     CommonResponse<AdminGroupOption[]>
   >('/api/admin/announcement/groups');
+};
+
+export const fetchAdminAnnouncementUsers = (params?: {
+  keyword?: string;
+  groupIds?: string[];
+  limit?: number;
+}) => {
+  return request.get<
+    CommonResponse<AnnouncementCandidateUser[]>,
+    CommonResponse<AnnouncementCandidateUser[]>
+  >('/api/admin/announcement/users', {
+    params: {
+      keyword: params?.keyword || undefined,
+      groupIds: params?.groupIds && params.groupIds.length > 0 ? params.groupIds.join(',') : undefined,
+      limit: params?.limit ?? 200,
+    },
+  });
+};
+
+export const fetchTeamAnnouncementUsers = (params: {
+  groupId: string;
+  keyword?: string;
+  limit?: number;
+}) => {
+  return request.get<
+    CommonResponse<AnnouncementCandidateUser[]>,
+    CommonResponse<AnnouncementCandidateUser[]>
+  >('/api/group/announcement/users', {
+    params: {
+      groupId: params.groupId,
+      keyword: params.keyword || undefined,
+      limit: params.limit ?? 200,
+    },
+  });
 };
 
 export const fetchAdminAnnouncementList = (params: {

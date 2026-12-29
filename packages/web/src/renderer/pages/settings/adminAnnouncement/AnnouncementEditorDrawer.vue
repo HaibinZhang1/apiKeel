@@ -35,18 +35,22 @@
             :rows="2"
             maxlength="300"
             show-word-limit
-            :placeholder="t('用于消息列表与横幅摘要展示，留空将自动从正文提取')"
+            :placeholder="t('可选，留空自动从正文或表格提取摘要')"
           />
         </el-form-item>
 
         <div class="form-grid-row">
           <el-form-item :label="t('推送对象')" prop="targetType" class="grid-item">
-            <el-tag v-if="isTeamScoped" type="primary" effect="light">
-              {{ t('仅推送当前团队：{name}', { name: scopedGroupName || scopedGroupId }) }}
-            </el-tag>
-            <el-radio-group v-else v-model="form.targetType">
+            <el-radio-group v-if="isTeamScoped" v-model="form.targetType" @change="handleTargetTypeChange">
+              <el-radio value="groups">
+                {{ t('当前团队全员（{name}）', { name: scopedGroupName || scopedGroupId }) }}
+              </el-radio>
+              <el-radio value="users">{{ t('当前团队指定成员') }}</el-radio>
+            </el-radio-group>
+            <el-radio-group v-else v-model="form.targetType" @change="handleTargetTypeChange">
               <el-radio value="all">{{ t('全员推送') }}</el-radio>
               <el-radio value="groups">{{ t('指定团队') }}</el-radio>
+              <el-radio value="users">{{ t('指定成员') }}</el-radio>
             </el-radio-group>
           </el-form-item>
 
@@ -73,6 +77,7 @@
             :max-collapse-tags="4"
             :placeholder="t('请选择要接收公告的团队')"
             class="full-width"
+            @change="handleTargetGroupsChange"
           >
             <el-option
               v-for="group in groupOptions"
@@ -88,80 +93,281 @@
           </el-select>
         </el-form-item>
 
-        <div class="strategy-box">
-          <div class="strategy-item">
-            <div class="strategy-header">
-              <el-switch v-model="form.showBanner" />
-              <span class="strategy-label">{{ t('顶部横幅提醒') }}</span>
-              <span class="strategy-desc">{{ t('开启后在工作台顶部显示静态公告条，用户可手动关闭') }}</span>
+        <el-form-item
+          v-if="form.targetType === 'users'"
+          prop="targetUserIds"
+        >
+          <template #label>
+            <span class="label-with-tip">
+              <span>{{ t('指定推送人') }}</span>
+              <el-tooltip :content="t('答复指定人及表格答复人将自动限定在已选推送成员范围内')" placement="top">
+                <CircleAlert :size="13" class="tip-icon" />
+              </el-tooltip>
+            </span>
+          </template>
+          <div class="user-selector-wrap">
+            <div class="user-selector-row">
+              <el-select
+                v-model="form.targetUserIds"
+                multiple
+                filterable
+                remote
+                reserve-keyword
+                collapse-tags
+                collapse-tags-tooltip
+                :max-collapse-tags="6"
+                :remote-method="handleSearchPushUsers"
+                :loading="loadingPushUsers"
+                :placeholder="t('搜索用户名或邮箱多选成员')"
+                class="full-width"
+                @visible-change="handlePushUserDropdownVisible"
+                @change="handleTargetUsersChange"
+              >
+                <el-option
+                  v-for="user in pushUserSelectOptions"
+                  :key="user.userId"
+                  :label="user.userName"
+                  :value="user.userId"
+                >
+                  <div class="user-option-row">
+                    <span class="user-option-name">{{ user.userName }}</span>
+                    <span class="user-option-meta">
+                      <template v-if="user.groupNames && user.groupNames.length > 0">
+                        {{ user.groupNames.slice(0, 2).join('、') }}
+                      </template>
+                      <template v-if="user.email">
+                        {{ user.groupNames && user.groupNames.length > 0 ? ' · ' : '' }}{{ user.email }}
+                      </template>
+                    </span>
+                  </div>
+                </el-option>
+              </el-select>
+              <span class="count-chip">{{ t('{count} 人', { count: form.targetUserIds.length }) }}</span>
+              <el-button
+                v-if="pushUserOptions.length > 0"
+                size="small"
+                @click="selectAllPushCandidates"
+              >
+                {{ t('全选列表') }}
+              </el-button>
+              <el-button
+                v-if="form.targetUserIds.length > 0"
+                size="small"
+                @click="clearPushUsers"
+              >
+                {{ t('清空') }}
+              </el-button>
             </div>
-            <div v-if="form.showBanner" class="strategy-extra">
-              <span class="extra-label">{{ t('横幅截止时间') }}</span>
+          </div>
+        </el-form-item>
+
+        <!-- 提醒方式（渐进式展示：仅开启横幅时展开截止时间） -->
+        <el-form-item class="compact-strategy-item">
+          <template #label>
+            <span class="label-with-tip">
+              <span>{{ t('顶部横幅') }}</span>
+              <el-tooltip :content="t('开启后在工作台顶部显示静态公告条，用户可手动关闭')" placement="top">
+                <CircleAlert :size="13" class="tip-icon" />
+              </el-tooltip>
+            </span>
+          </template>
+          <div class="inline-control-row">
+            <el-switch v-model="form.showBanner" />
+            <template v-if="form.showBanner">
+              <span class="inline-divider"></span>
+              <span class="inline-sub-label">{{ t('横幅截止') }}</span>
               <el-date-picker
                 v-model="form.bannerExpireAt"
                 type="datetime"
-                :placeholder="t('可选，留空表示长期展示直至关闭或撤回')"
+                size="small"
+                :placeholder="t('不限时间')"
                 value-format="YYYY-MM-DDTHH:mm:ss.SSSZ"
                 :disabled-date="disablePastDate"
                 clearable
+                class="compact-date-picker"
               />
-            </div>
+            </template>
           </div>
+        </el-form-item>
 
-          <div class="strategy-item">
-            <div class="strategy-header">
-              <span class="strategy-label">{{ t('确认要求') }}</span>
+        <!-- 确认与答复（渐进式展示：未开启确认/答复/表格时保持极简一行） -->
+        <el-form-item class="compact-strategy-item">
+          <template #label>
+            <span class="label-with-tip">
+              <span>{{ t('确认与答复') }}</span>
+              <el-tooltip :content="t('强制确认将在登录后自动弹出，支持点击「稍后处理」收起至顶部不可关闭提醒条直至完成')" placement="top">
+                <CircleAlert :size="13" class="tip-icon" />
+              </el-tooltip>
+            </span>
+          </template>
+          <div class="interaction-panel">
+            <div class="inline-control-row">
               <el-radio-group v-model="form.confirmMode" size="small" @change="handleConfirmModeChange">
                 <el-radio-button value="none">{{ t('无需确认') }}</el-radio-button>
                 <el-radio-button value="optional">{{ t('可选确认') }}</el-radio-button>
-                <el-radio-button value="required">{{ t('必须强制确认') }}</el-radio-button>
+                <el-radio-button value="required">{{ t('强制确认') }}</el-radio-button>
               </el-radio-group>
-              <span class="strategy-desc">
-                {{
-                  form.confirmMode === 'required'
-                    ? t('目标用户登录后自动弹出，可点击「稍后处理」收起至顶部不可关闭提醒条直至完成确认')
-                    : form.confirmMode === 'optional'
-                      ? t('用户可在公告详情页主动点击「确认 / 有问题」并附言，不阻断使用')
-                      : t('仅作为普通阅读公告展示')
-                }}
-              </span>
+
+              <span class="inline-divider"></span>
+
+              <div class="inline-toggle-group">
+                <el-switch
+                  :model-value="form.replyMode !== 'disabled'"
+                  size="small"
+                  @update:model-value="handleToggleTextReply"
+                />
+                <span class="toggle-text">{{ t('文字答复') }}</span>
+                <el-radio-group
+                  v-if="form.replyMode !== 'disabled'"
+                  v-model="form.replyMode"
+                  size="small"
+                  class="ml-1"
+                >
+                  <el-radio-button value="optional">{{ t('可选') }}</el-radio-button>
+                  <el-radio-button value="required">{{ t('必填') }}</el-radio-button>
+                </el-radio-group>
+              </div>
             </div>
 
-            <div class="strategy-grid-sub">
-              <div class="sub-field">
-                <span class="extra-label">{{ t('文字答复') }}</span>
-                <el-radio-group v-model="form.replyMode" size="small">
-                  <el-radio-button value="disabled">{{ t('关闭') }}</el-radio-button>
-                  <el-radio-button value="optional">{{ t('可选回复') }}</el-radio-button>
-                  <el-radio-button value="required">{{ t('必填回复') }}</el-radio-button>
-                </el-radio-group>
+            <!-- 仅开启确认、文字答复或已添加可回填表格时，渐进展示关联配置 -->
+            <div v-if="hasInteractionEnabled" class="interaction-expand-card">
+              <div class="expand-top-row">
+                <div class="inline-control-row">
+                  <span class="inline-sub-label with-tip">
+                    <span>{{ t('答复对象') }}</span>
+                    <el-tooltip :content="t('指定人员需完成确认/答复，其余推送对象仅阅览且不弹强制框；答复人须包含在推送对象内')" placement="top">
+                      <CircleAlert :size="12" class="tip-icon" />
+                    </el-tooltip>
+                  </span>
+                  <el-radio-group
+                    v-model="form.replyTargetType"
+                    size="small"
+                    @change="handleReplyTargetTypeChange"
+                  >
+                    <el-radio-button value="all">{{ t('全部推送对象') }}</el-radio-button>
+                    <el-radio-button value="users">{{ t('指定人员') }}</el-radio-button>
+                  </el-radio-group>
+                </div>
+
+                <button
+                  type="button"
+                  class="advanced-toggle-btn"
+                  @click="advancedStrategyVisible = !advancedStrategyVisible"
+                >
+                  <span class="advanced-summary">{{ advancedStrategySummary }}</span>
+                  <span class="advanced-label">{{ t('高级设置') }}</span>
+                  <ChevronUp v-if="advancedStrategyVisible" :size="13" />
+                  <ChevronDown v-else :size="13" />
+                </button>
               </div>
-              <div class="sub-field">
-                <span class="extra-label">{{ t('结果互见') }}</span>
-                <el-radio-group v-model="form.responseVisibility" size="small">
-                  <el-radio-button value="all_recipients">{{ t('接收人互相可见') }}</el-radio-button>
-                  <el-radio-button value="admin_only">{{ t('仅管理员与本人可见') }}</el-radio-button>
-                </el-radio-group>
-              </div>
-              <div class="sub-field">
-                <span class="extra-label">{{ t('确认截止时间') }}</span>
-                <el-date-picker
-                  v-model="form.deadlineAt"
-                  type="datetime"
-                  size="small"
-                  :placeholder="t('可选，留空表示不限时间')"
-                  value-format="YYYY-MM-DDTHH:mm:ss.SSSZ"
-                  :disabled-date="disablePastDate"
-                  clearable
-                />
-              </div>
-              <div class="sub-field">
-                <el-switch v-model="form.allowEditAfterSubmit" size="small" />
-                <span class="extra-label">{{ t('允许提交后修改确认与回填') }}</span>
+
+              <el-form-item
+                v-if="form.replyTargetType === 'users'"
+                prop="replyTargetUserIds"
+                label-width="0"
+                class="reply-target-select-item"
+              >
+                <div class="user-selector-row">
+                  <el-select
+                    v-model="form.replyTargetUserIds"
+                    multiple
+                    filterable
+                    :remote="form.targetType !== 'users'"
+                    :filter-method="form.targetType === 'users' ? handleFilterLocalReplyUsers : undefined"
+                    reserve-keyword
+                    collapse-tags
+                    collapse-tags-tooltip
+                    :max-collapse-tags="6"
+                    :remote-method="form.targetType !== 'users' ? handleSearchReplyUsers : undefined"
+                    :loading="loadingReplyUsers"
+                    :disabled="form.targetType === 'users' && form.targetUserIds.length === 0"
+                    :placeholder="replyUserSelectPlaceholder"
+                    class="full-width"
+                    @visible-change="handleReplyUserDropdownVisible"
+                    @change="pruneReplyTargetsOutsidePushScope"
+                  >
+                    <el-option
+                      v-for="user in replyUserSelectOptions"
+                      :key="user.userId"
+                      :label="user.userName"
+                      :value="user.userId"
+                    >
+                      <div class="user-option-row">
+                        <span class="user-option-name">{{ user.userName }}</span>
+                        <span class="user-option-meta">
+                          <template v-if="user.groupNames && user.groupNames.length > 0">
+                            {{ user.groupNames.slice(0, 2).join('、') }}
+                          </template>
+                          <template v-if="user.email">
+                            {{ user.groupNames && user.groupNames.length > 0 ? ' · ' : '' }}{{ user.email }}
+                          </template>
+                        </span>
+                      </div>
+                    </el-option>
+                  </el-select>
+                  <span class="count-chip">
+                    {{
+                      form.targetType === 'users'
+                        ? `${form.replyTargetUserIds.length}/${form.targetUserIds.length}`
+                        : t('{count} 人', { count: form.replyTargetUserIds.length })
+                    }}
+                  </span>
+                  <el-button
+                    v-if="form.targetType === 'users' && form.targetUserIds.length > 0"
+                    size="small"
+                    @click="selectAllFromPushTargets"
+                  >
+                    {{ t('全选推送人') }}
+                  </el-button>
+                  <el-button
+                    v-if="form.replyTargetUserIds.length > 0"
+                    size="small"
+                    @click="form.replyTargetUserIds = []"
+                  >
+                    {{ t('清空') }}
+                  </el-button>
+                </div>
+              </el-form-item>
+
+              <div v-if="advancedStrategyVisible" class="advanced-options-grid">
+                <div class="adv-field">
+                  <span class="inline-sub-label with-tip">
+                    <span>{{ t('结果互见') }}</span>
+                    <el-tooltip :content="t('控制接收人之间是否可以互相查看确认进度与表格回填内容')" placement="top">
+                      <CircleAlert :size="12" class="tip-icon" />
+                    </el-tooltip>
+                  </span>
+                  <el-radio-group v-model="form.responseVisibility" size="small">
+                    <el-radio-button value="all_recipients">{{ t('互相可见') }}</el-radio-button>
+                    <el-radio-button value="admin_only">{{ t('仅管理员可见') }}</el-radio-button>
+                  </el-radio-group>
+                </div>
+                <div class="adv-field">
+                  <span class="inline-sub-label with-tip">
+                    <span>{{ t('截止时间') }}</span>
+                    <el-tooltip :content="t('到达截止时间后停止强制提醒并禁止提交或修改')" placement="top">
+                      <CircleAlert :size="12" class="tip-icon" />
+                    </el-tooltip>
+                  </span>
+                  <el-date-picker
+                    v-model="form.deadlineAt"
+                    type="datetime"
+                    size="small"
+                    :placeholder="t('不限时间')"
+                    value-format="YYYY-MM-DDTHH:mm:ss.SSSZ"
+                    :disabled-date="disablePastDate"
+                    clearable
+                    class="compact-date-picker"
+                  />
+                </div>
+                <div class="adv-field">
+                  <el-switch v-model="form.allowEditAfterSubmit" size="small" />
+                  <span class="inline-sub-label">{{ t('提交后允许修改') }}</span>
+                </div>
               </div>
             </div>
           </div>
-        </div>
+        </el-form-item>
 
         <el-form-item v-if="!isEditingPublished" :label="t('发布方式')" prop="publishMode">
           <div class="publish-mode-wrap">
@@ -194,16 +400,21 @@
 
         <el-form-item :label="t('公告正文')" prop="contentMd" class="markdown-form-item">
           <MarkdownSplitEditor
-            ref="markdownEditorRef"
             v-model="form.contentMd"
-            :height="360"
-            :enable-interactive-table="true"
+            :height="340"
             :placeholder="t('支持 Markdown 格式编写完整公告内容，如标题、列表、代码块、表格与链接...')"
-            @insert-interactive-table="openCreateInteractiveTable"
           />
         </el-form-item>
 
-        <el-form-item :label="t('可回填表格')" class="interactive-tables-form-item">
+        <el-form-item class="interactive-tables-form-item">
+          <template #label>
+            <span class="label-with-tip">
+              <span>{{ t('可回填表格') }}</span>
+              <el-tooltip :content="t('表格将自动展示在公告正文下方，支持自定义回填列、指定答复人与结果互见')" placement="top">
+                <CircleAlert :size="13" class="tip-icon" />
+              </el-tooltip>
+            </span>
+          </template>
           <div class="interactive-tables-box">
             <div class="tables-toolbar">
               <el-button
@@ -217,7 +428,7 @@
                 <span>{{ t('新建可回填表格') }}</span>
               </el-button>
               <span class="tables-counter">
-                {{ t('已配置 {count} / 5 张表格（支持自定义回填列与结果互见）', { count: form.interactiveTables.length }) }}
+                {{ form.interactiveTables.length }} / 5
               </span>
             </div>
             <div v-if="form.interactiveTables.length > 0" class="configured-table-list">
@@ -234,11 +445,20 @@
                       {{ tbl.rowResponseMode === 'single_claim' ? t('单人认领') : t('多人协作') }}
                     </el-tag>
                     <el-tag
+                      v-if="tbl.responderTargetType === 'users' && (tbl.responderUserIds || []).length > 0"
+                      size="small"
+                      effect="light"
+                      type="warning"
+                    >
+                      {{ t('本表指定 {count} 人答复', { count: tbl.responderUserIds!.length }) }}
+                    </el-tag>
+                    <el-tag
+                      v-if="getAssignedRowCount(tbl) > 0"
                       size="small"
                       effect="plain"
-                      :type="isTableAnchoredInMarkdown(tbl.tableId) ? 'success' : 'warning'"
+                      type="primary"
                     >
-                      {{ isTableAnchoredInMarkdown(tbl.tableId) ? t('已嵌入正文') : t('默认附于正文下方') }}
+                      {{ t('{count} 行指定答复人', { count: getAssignedRowCount(tbl) }) }}
                     </el-tag>
                   </div>
                   <div class="tbl-meta-line">
@@ -258,15 +478,6 @@
                   </div>
                 </div>
                 <div class="tbl-card-actions">
-                  <el-button
-                    v-if="!isTableAnchoredInMarkdown(tbl.tableId)"
-                    link
-                    type="primary"
-                    size="small"
-                    @click="insertTableAnchor(tbl.tableId)"
-                  >
-                    {{ t('插入正文光标处') }}
-                  </el-button>
                   <el-button link type="primary" size="small" @click="openEditInteractiveTable(tIdx)">
                     {{ t('编辑') }}
                   </el-button>
@@ -285,7 +496,15 @@
           </div>
         </el-form-item>
 
-        <el-form-item :label="t('公告附件')" class="attachment-form-item">
+        <el-form-item class="attachment-form-item">
+          <template #label>
+            <span class="label-with-tip">
+              <span>{{ t('公告附件') }}</span>
+              <el-tooltip :content="t('支持 PDF、Office 文档、TXT/Markdown/JSON/YAML、压缩包、图片与常见音视频，单个文件不超过 200MB')" placement="top">
+                <CircleAlert :size="13" class="tip-icon" />
+              </el-tooltip>
+            </span>
+          </template>
           <div class="attachment-uploader-box">
             <div class="uploader-toolbar">
               <el-upload
@@ -298,6 +517,7 @@
                 :disabled="form.attachments.length + uploadingCount >= ANNOUNCEMENT_ATTACHMENT_MAX_COUNT"
               >
                 <el-button
+                  size="small"
                   :loading="uploadingCount > 0"
                   :disabled="form.attachments.length + uploadingCount >= ANNOUNCEMENT_ATTACHMENT_MAX_COUNT"
                 >
@@ -306,12 +526,9 @@
                 </el-button>
               </el-upload>
               <span class="attachment-counter">
-                {{ t('已添加 {count} / {max} 个附件', { count: form.attachments.length, max: ANNOUNCEMENT_ATTACHMENT_MAX_COUNT }) }}
+                {{ form.attachments.length }} / {{ ANNOUNCEMENT_ATTACHMENT_MAX_COUNT }}
               </span>
             </div>
-            <p class="uploader-tip">
-              {{ t('支持 PDF、Office 文档、TXT/Markdown/JSON/YAML、压缩包、图片与常见音视频，单个文件不超过 200MB') }}
-            </p>
             <div v-if="uploadingTasks.length > 0" class="uploading-task-list">
               <div
                 v-for="task in uploadingTasks"
@@ -407,6 +624,14 @@
       :initial-table="editingTableData"
       :response-usage="responseUsage"
       :source-markdown="form.contentMd"
+      :is-team-scoped="isTeamScoped"
+      :scoped-group-id="scopedGroupId"
+      :target-type="isTeamScoped ? (form.targetType === 'users' ? 'users' : 'groups') : form.targetType"
+      :target-group-ids="isTeamScoped ? [scopedGroupId] : form.targetGroupIds"
+      :target-user-ids="form.targetUserIds"
+      :reply-target-type="form.replyTargetType"
+      :reply-target-user-ids="form.replyTargetUserIds"
+      :user-directory="userDirectoryMap"
       @save="handleSaveInteractiveTable"
     />
   </el-drawer>
@@ -423,7 +648,7 @@ import {
   type UploadRawFile,
   type UploadRequestOptions,
 } from 'element-plus';
-import { Download, Eye, Paperclip, Table2, Trash2, Upload } from 'lucide-vue-next';
+import { ChevronDown, ChevronUp, CircleAlert, Download, Eye, Paperclip, Table2, Trash2, Upload } from 'lucide-vue-next';
 import { ClConfirm } from '@/components/ui/cleanDesign/clConfirm/ClConfirm2';
 import MarkdownSplitEditor from '@/components/common/markdown/MarkdownSplitEditor.vue';
 import AnnouncementArticle, {
@@ -438,7 +663,9 @@ import {
   createTeamAnnouncement,
   downloadAnnouncementAttachment,
   fetchAdminAnnouncementDetail,
+  fetchAdminAnnouncementUsers,
   fetchTeamAnnouncementDetail,
+  fetchTeamAnnouncementUsers,
   formatAttachmentFileSize,
   isAllowedAttachmentFileName,
   updateAdminAnnouncement,
@@ -451,11 +678,13 @@ import type {
   AdminAnnouncementItem,
   AdminGroupOption,
   AnnouncementAttachmentItem,
+  AnnouncementCandidateUser,
   AnnouncementConfirmMode,
   AnnouncementInteractiveTable,
   AnnouncementLevel,
   AnnouncementPublishMode,
   AnnouncementReplyMode,
+  AnnouncementReplyTargetType,
   AnnouncementResponseUsage,
   AnnouncementResponseVisibility,
   AnnouncementStatus,
@@ -490,10 +719,10 @@ const { t } = useI18n();
 const runtimeStore = useRuntime();
 
 const formRef = ref<FormInstance>();
-const markdownEditorRef = ref<InstanceType<typeof MarkdownSplitEditor> | null>(null);
 const loadingDetail = ref(false);
 const submitting = ref(false);
 const previewVisible = ref(false);
+const advancedStrategyVisible = ref(false);
 const editingStatus = ref<AnnouncementStatus | null>(null);
 const responseUsage = ref<AnnouncementResponseUsage | null>(null);
 const tableBuilderVisible = ref(false);
@@ -504,6 +733,15 @@ const uploadingCount = computed(() => uploadingTasks.value.length);
 const downloadingFileId = ref('');
 const attachmentAccept = ANNOUNCEMENT_ATTACHMENT_ALLOWED_EXTENSIONS.join(',');
 
+const loadingPushUsers = ref(false);
+const loadingReplyUsers = ref(false);
+const pushUserOptions = ref<AnnouncementCandidateUser[]>([]);
+const replyUserOptions = ref<AnnouncementCandidateUser[]>([]);
+const replyLocalKeyword = ref('');
+const userDirectoryMap = reactive<Record<string, AnnouncementCandidateUser>>({});
+let pushSearchTimer: ReturnType<typeof setTimeout> | null = null;
+let replySearchTimer: ReturnType<typeof setTimeout> | null = null;
+
 const form = reactive<{
   title: string;
   summary: string;
@@ -511,12 +749,15 @@ const form = reactive<{
   attachments: AnnouncementAttachmentItem[];
   targetType: AnnouncementTargetType;
   targetGroupIds: string[];
+  targetUserIds: string[];
   level: AnnouncementLevel;
   showBanner: boolean;
   bannerExpireAt: string | null;
   forcePopup: boolean;
   confirmMode: AnnouncementConfirmMode;
   replyMode: AnnouncementReplyMode;
+  replyTargetType: AnnouncementReplyTargetType;
+  replyTargetUserIds: string[];
   responseVisibility: AnnouncementResponseVisibility;
   deadlineAt: string | null;
   allowEditAfterSubmit: boolean;
@@ -530,12 +771,15 @@ const form = reactive<{
   attachments: [],
   targetType: 'all',
   targetGroupIds: [],
+  targetUserIds: [],
   level: 'info',
   showBanner: false,
   bannerExpireAt: null,
   forcePopup: false,
   confirmMode: 'none',
   replyMode: 'disabled',
+  replyTargetType: 'all',
+  replyTargetUserIds: [],
   responseVisibility: 'all_recipients',
   deadlineAt: null,
   allowEditAfterSubmit: true,
@@ -589,9 +833,43 @@ const rules = computed<FormRules>(() => ({
   targetGroupIds: [
     {
       validator: (_rule, value: string[], callback) => {
-        if (form.targetType === 'groups' && (!value || value.length === 0)) {
+        if (!isTeamScoped.value && form.targetType === 'groups' && (!value || value.length === 0)) {
           callback(new Error(t('请至少选择一个目标团队')));
           return;
+        }
+        callback();
+      },
+      trigger: 'change',
+    },
+  ],
+  targetUserIds: [
+    {
+      validator: (_rule, value: string[], callback) => {
+        if (form.targetType === 'users' && (!value || value.length === 0)) {
+          callback(new Error(t('请至少选择一位推送成员')));
+          return;
+        }
+        callback();
+      },
+      trigger: 'change',
+    },
+  ],
+  replyTargetUserIds: [
+    {
+      validator: (_rule, value: string[], callback) => {
+        if (form.replyTargetType === 'users') {
+          if (!value || value.length === 0) {
+            callback(new Error(t('请至少选择一位答复指定人')));
+            return;
+          }
+          if (form.targetType === 'users') {
+            const pushSet = new Set(form.targetUserIds);
+            const invalid = value.filter(uid => !pushSet.has(uid));
+            if (invalid.length > 0) {
+              callback(new Error(t('答复指定人必须包含在推送对象范围内')));
+              return;
+            }
+          }
         }
         callback();
       },
@@ -601,8 +879,8 @@ const rules = computed<FormRules>(() => ({
   contentMd: [
     {
       validator: (_rule, value: string, callback) => {
-        if (!value || !value.trim()) {
-          callback(new Error(t('请输入公告正文')));
+        if ((!value || !value.trim()) && form.interactiveTables.length === 0) {
+          callback(new Error(t('请输入公告正文或至少添加一张可回填表格')));
           return;
         }
         callback();
@@ -617,7 +895,9 @@ const previewArticleData = computed<AnnouncementArticleData>(() => {
   if (props.scopedGroupId && props.scopedGroupName) {
     groupMap.set(props.scopedGroupId, props.scopedGroupName);
   }
-  const effectiveTargetType: AnnouncementTargetType = isTeamScoped.value ? 'groups' : form.targetType;
+  const effectiveTargetType: AnnouncementTargetType = isTeamScoped.value
+    ? (form.targetType === 'users' ? 'users' : 'groups')
+    : form.targetType;
   const effectiveGroupIds = isTeamScoped.value ? [props.scopedGroupId] : form.targetGroupIds;
   return {
     _id: props.mode === 'edit' ? props.announcementId : undefined,
@@ -631,9 +911,18 @@ const previewArticleData = computed<AnnouncementArticleData>(() => {
       groupId: id,
       groupName: groupMap.get(id) || id,
     })),
+    targetUserSnapshots: form.targetUserIds.map(uid => ({
+      userId: uid,
+      userName: userDirectoryMap[uid]?.userName || uid,
+    })),
     forcePopup: form.confirmMode === 'required',
     confirmMode: form.confirmMode,
     replyMode: form.replyMode,
+    replyTargetType: form.replyTargetType,
+    replyTargetUserSnapshots: form.replyTargetUserIds.map(uid => ({
+      userId: uid,
+      userName: userDirectoryMap[uid]?.userName || uid,
+    })),
     responseVisibility: form.responseVisibility,
     deadlineAt: form.deadlineAt,
     allowEditAfterSubmit: form.allowEditAfterSubmit,
@@ -652,29 +941,360 @@ const disablePastDate = (date: Date) => {
   return date.getTime() < dayjs().startOf('day').valueOf();
 };
 
-const handleConfirmModeChange = (mode: string | number | boolean | undefined) => {
-  form.forcePopup = mode === 'required';
+const registerUsersToDirectory = (users: AnnouncementCandidateUser[]) => {
+  for (const user of users) {
+    if (!user?.userId) continue;
+    const prev = userDirectoryMap[user.userId];
+    userDirectoryMap[user.userId] = {
+      userId: user.userId,
+      userName: user.userName || prev?.userName || user.userId,
+      email: user.email || prev?.email || '',
+      groupNames: user.groupNames && user.groupNames.length > 0
+        ? user.groupNames
+        : (prev?.groupNames || []),
+    };
+  }
 };
 
-const isTableAnchoredInMarkdown = (tableId: string) => {
-  return (form.contentMd || '').includes(`:::table[${tableId}]:::`);
+// 合并当前搜索列表与已选用户（防止搜索关键词切换后已选标签回退显示 ID）
+const pushUserSelectOptions = computed<AnnouncementCandidateUser[]>(() => {
+  const map = new Map<string, AnnouncementCandidateUser>();
+  for (const uid of form.targetUserIds) {
+    const cached = userDirectoryMap[uid];
+    if (cached) {
+      map.set(uid, cached);
+    }
+  }
+  for (const item of pushUserOptions.value) {
+    map.set(item.userId, item);
+  }
+  return Array.from(map.values());
+});
+
+// 答复指定人候选列表：推送对象为指定人时严格限定在推送指定人子集内（并支持姓名/邮箱/团队模糊过滤）
+const replyUserSelectOptions = computed<AnnouncementCandidateUser[]>(() => {
+  if (form.targetType === 'users') {
+    const allPush = form.targetUserIds.map(uid => (
+      userDirectoryMap[uid] || { userId: uid, userName: uid, email: '', groupNames: [] }
+    ));
+    const kw = replyLocalKeyword.value.trim().toLowerCase();
+    if (!kw) return allPush;
+    const selectedSet = new Set(form.replyTargetUserIds);
+    return allPush.filter(user =>
+      selectedSet.has(user.userId) ||
+      user.userName.toLowerCase().includes(kw) ||
+      (user.email || '').toLowerCase().includes(kw) ||
+      (user.groupNames || []).some(g => g.toLowerCase().includes(kw))
+    );
+  }
+  const map = new Map<string, AnnouncementCandidateUser>();
+  for (const uid of form.replyTargetUserIds) {
+    const cached = userDirectoryMap[uid];
+    if (cached) {
+      map.set(uid, cached);
+    }
+  }
+  for (const item of replyUserOptions.value) {
+    map.set(item.userId, item);
+  }
+  return Array.from(map.values());
+});
+
+const handleFilterLocalReplyUsers = (query: string) => {
+  replyLocalKeyword.value = query || '';
+};
+
+const replyUserSelectPlaceholder = computed(() => {
+  if (form.targetType === 'users') {
+    return form.targetUserIds.length === 0
+      ? t('请先在上方选择推送指定人')
+      : t('从已选推送成员中搜索并多选答复指定人');
+  }
+  if (form.targetType === 'groups') {
+    return t('输入用户名或邮箱模糊搜索所选团队成员并多选');
+  }
+  return t('输入用户名或邮箱模糊搜索并多选答复指定人');
+});
+
+const fetchPushCandidateUsers = async (keyword = '') => {
+  loadingPushUsers.value = true;
+  try {
+    const res = isTeamScoped.value
+      ? await fetchTeamAnnouncementUsers({
+        groupId: props.scopedGroupId,
+        keyword: keyword.trim() || undefined,
+        limit: 200,
+      })
+      : await fetchAdminAnnouncementUsers({
+        keyword: keyword.trim() || undefined,
+        limit: 200,
+      });
+    const list = res.data || [];
+    registerUsersToDirectory(list);
+    pushUserOptions.value = list;
+  } catch {
+    // 忽略瞬时异常
+  } finally {
+    loadingPushUsers.value = false;
+  }
+};
+
+const fetchReplyCandidateUsers = async (keyword = '') => {
+  if (form.targetType === 'users') {
+    return;
+  }
+  loadingReplyUsers.value = true;
+  try {
+    if (isTeamScoped.value) {
+      const res = await fetchTeamAnnouncementUsers({
+        groupId: props.scopedGroupId,
+        keyword: keyword.trim() || undefined,
+        limit: 200,
+      });
+      const list = res.data || [];
+      registerUsersToDirectory(list);
+      replyUserOptions.value = list;
+      return;
+    }
+    const groupIds = form.targetType === 'groups' ? form.targetGroupIds : undefined;
+    if (form.targetType === 'groups' && (!groupIds || groupIds.length === 0)) {
+      replyUserOptions.value = [];
+      return;
+    }
+    const res = await fetchAdminAnnouncementUsers({
+      keyword: keyword.trim() || undefined,
+      groupIds,
+      limit: 200,
+    });
+    const list = res.data || [];
+    registerUsersToDirectory(list);
+    replyUserOptions.value = list;
+  } catch {
+    // 忽略瞬时异常
+  } finally {
+    loadingReplyUsers.value = false;
+  }
+};
+
+const handleSearchPushUsers = (query: string) => {
+  if (pushSearchTimer) clearTimeout(pushSearchTimer);
+  pushSearchTimer = setTimeout(() => {
+    void fetchPushCandidateUsers(query);
+  }, 220);
+};
+
+const handleSearchReplyUsers = (query: string) => {
+  if (form.targetType === 'users') return;
+  if (replySearchTimer) clearTimeout(replySearchTimer);
+  replySearchTimer = setTimeout(() => {
+    void fetchReplyCandidateUsers(query);
+  }, 220);
+};
+
+const handlePushUserDropdownVisible = (visible: boolean) => {
+  if (visible && pushUserOptions.value.length === 0) {
+    void fetchPushCandidateUsers('');
+  }
+};
+
+const handleReplyUserDropdownVisible = (visible: boolean) => {
+  if (!visible) {
+    replyLocalKeyword.value = '';
+    return;
+  }
+  if (form.targetType !== 'users') {
+    void fetchReplyCandidateUsers('');
+  }
+};
+
+const pruneTableRespondersOutsideScope = (allowedSet: Set<string>) => {
+  let prunedTotal = 0;
+  for (const tbl of form.interactiveTables) {
+    if (tbl.responderTargetType === 'users' && Array.isArray(tbl.responderUserIds)) {
+      const next = tbl.responderUserIds.filter(uid => allowedSet.has(uid));
+      if (next.length !== tbl.responderUserIds.length) {
+        prunedTotal += tbl.responderUserIds.length - next.length;
+        tbl.responderUserIds = next;
+        tbl.responderUserSnapshots = (tbl.responderUserSnapshots || []).filter(u =>
+          allowedSet.has(u.userId)
+        );
+        if (next.length === 0) {
+          tbl.responderTargetType = 'all';
+        }
+      }
+    }
+    const rowAllowedSet =
+      tbl.responderTargetType === 'users' && (tbl.responderUserIds || []).length > 0
+        ? new Set(tbl.responderUserIds)
+        : allowedSet;
+    for (const row of tbl.rows || []) {
+      if (Array.isArray(row.assigneeUserIds) && row.assigneeUserIds.length > 0) {
+        const nextRowAssignees = row.assigneeUserIds.filter(uid => rowAllowedSet.has(uid));
+        if (nextRowAssignees.length !== row.assigneeUserIds.length) {
+          prunedTotal += row.assigneeUserIds.length - nextRowAssignees.length;
+          row.assigneeUserIds = nextRowAssignees;
+          row.assigneeUserSnapshots = (row.assigneeUserSnapshots || []).filter(u =>
+            rowAllowedSet.has(u.userId)
+          );
+        }
+      }
+    }
+  }
+  if (prunedTotal > 0) {
+    ElMessage.info(t('已同步移除可回填表格中超出新推送/答复范围的指定答复人'));
+  }
+};
+
+const pruneReplyTargetsOutsidePushScope = async () => {
+  if (form.targetType === 'users') {
+    const pushSet = new Set(form.targetUserIds);
+    if (form.replyTargetType === 'users' && form.replyTargetUserIds.length > 0) {
+      const removed = form.replyTargetUserIds.filter(uid => !pushSet.has(uid));
+      if (removed.length > 0) {
+        form.replyTargetUserIds = form.replyTargetUserIds.filter(uid => pushSet.has(uid));
+        const names = removed.map(uid => userDirectoryMap[uid]?.userName || uid).join('、');
+        ElMessage.info(t('已自动移除不在推送对象内的答复指定人：{names}', { names }));
+      }
+    }
+    const tableScope =
+      form.replyTargetType === 'users' && form.replyTargetUserIds.length > 0
+        ? new Set(form.replyTargetUserIds)
+        : pushSet;
+    pruneTableRespondersOutsideScope(tableScope);
+    return;
+  }
+
+  if (form.targetType === 'groups') {
+    const groupIds = isTeamScoped.value ? [props.scopedGroupId] : form.targetGroupIds;
+    if (groupIds.length === 0) {
+      form.replyTargetUserIds = [];
+      pruneTableRespondersOutsideScope(new Set());
+      return;
+    }
+    try {
+      const res = isTeamScoped.value
+        ? await fetchTeamAnnouncementUsers({ groupId: props.scopedGroupId, limit: 500 })
+        : await fetchAdminAnnouncementUsers({ groupIds, limit: 500 });
+      const allowedList = res.data || [];
+      registerUsersToDirectory(allowedList);
+      replyUserOptions.value = allowedList;
+      const allowedSet = new Set(allowedList.map(u => u.userId));
+      if (form.replyTargetType === 'users' && form.replyTargetUserIds.length > 0) {
+        const removed = form.replyTargetUserIds.filter(uid => !allowedSet.has(uid));
+        if (removed.length > 0) {
+          form.replyTargetUserIds = form.replyTargetUserIds.filter(uid => allowedSet.has(uid));
+          const names = removed.map(uid => userDirectoryMap[uid]?.userName || uid).join('、');
+          ElMessage.info(t('已自动移除不在所选团队内的答复指定人：{names}', { names }));
+        }
+      }
+      const tableScope =
+        form.replyTargetType === 'users' && form.replyTargetUserIds.length > 0
+          ? new Set(form.replyTargetUserIds)
+          : allowedSet;
+      pruneTableRespondersOutsideScope(tableScope);
+    } catch {
+      // 忽略异常，提交时由服务端兜底校验
+    }
+    return;
+  }
+
+  if (form.replyTargetType === 'users' && form.replyTargetUserIds.length > 0) {
+    pruneTableRespondersOutsideScope(new Set(form.replyTargetUserIds));
+  }
+};
+
+const handleTargetTypeChange = () => {
+  if (form.targetType === 'users' && pushUserOptions.value.length === 0) {
+    void fetchPushCandidateUsers('');
+  }
+  void pruneReplyTargetsOutsidePushScope();
+};
+
+const handleTargetGroupsChange = () => {
+  void pruneReplyTargetsOutsidePushScope();
+};
+
+const handleTargetUsersChange = () => {
+  void pruneReplyTargetsOutsidePushScope();
+};
+
+const handleReplyTargetTypeChange = () => {
+  if (form.replyTargetType === 'users') {
+    if (
+      form.confirmMode === 'none' &&
+      form.replyMode === 'disabled' &&
+      form.interactiveTables.length === 0
+    ) {
+      form.replyMode = 'optional';
+    }
+    if (form.targetType !== 'users') {
+      void fetchReplyCandidateUsers('');
+    }
+    void pruneReplyTargetsOutsidePushScope();
+  }
+};
+
+const selectAllPushCandidates = () => {
+  const merged = new Set(form.targetUserIds);
+  for (const u of pushUserOptions.value) {
+    merged.add(u.userId);
+  }
+  form.targetUserIds = Array.from(merged);
+};
+
+const clearPushUsers = () => {
+  form.targetUserIds = [];
+  void pruneReplyTargetsOutsidePushScope();
+};
+
+const selectAllFromPushTargets = () => {
+  form.replyTargetUserIds = [...form.targetUserIds];
+};
+
+const hasInteractionEnabled = computed(() => {
+  return (
+    form.confirmMode !== 'none' ||
+    form.replyMode !== 'disabled' ||
+    form.interactiveTables.length > 0
+  );
+});
+
+const advancedStrategySummary = computed(() => {
+  const parts: string[] = [];
+  parts.push(form.responseVisibility === 'admin_only' ? t('仅管理员可见') : t('互相可见'));
+  if (form.deadlineAt) {
+    parts.push(dayjs(form.deadlineAt).format('MM-DD HH:mm'));
+  }
+  if (!form.allowEditAfterSubmit) {
+    parts.push(t('不可修改'));
+  }
+  return parts.join(' · ');
+});
+
+const handleToggleTextReply = (enabled: string | number | boolean) => {
+  if (enabled) {
+    if (form.replyMode === 'disabled') {
+      form.replyMode = 'optional';
+    }
+  } else {
+    form.replyMode = 'disabled';
+  }
+};
+
+const handleConfirmModeChange = (mode: string | number | boolean | undefined) => {
+  form.forcePopup = mode === 'required';
 };
 
 const getFillableColumnLabels = (tbl: AnnouncementInteractiveTable) => {
   return (tbl.columns || []).filter(c => c.role === 'fillable').map(c => c.label);
 };
 
-const isTableLockedByResponses = (tableId: string) => {
-  return Boolean(responseUsage.value?.tableIds?.includes(tableId));
+const getAssignedRowCount = (tbl: AnnouncementInteractiveTable) => {
+  return (tbl.rows || []).filter(r => (r.assigneeUserIds || []).length > 0).length;
 };
 
-const insertTableAnchor = (tableId: string) => {
-  const token = `:::table[${tableId}]:::`;
-  if (markdownEditorRef.value) {
-    markdownEditorRef.value.insertBlock(token);
-  } else {
-    form.contentMd = `${form.contentMd}${form.contentMd && !form.contentMd.endsWith('\n') ? '\n\n' : ''}${token}\n`;
-  }
+const isTableLockedByResponses = (tableId: string) => {
+  return Boolean(responseUsage.value?.tableIds?.includes(tableId));
 };
 
 const openCreateInteractiveTable = () => {
@@ -694,13 +1314,28 @@ const openEditInteractiveTable = (index: number) => {
 };
 
 const handleSaveInteractiveTable = (table: AnnouncementInteractiveTable) => {
+  registerUsersToDirectory(
+    (table.responderUserSnapshots || []).map(u => ({
+      userId: u.userId,
+      userName: u.userName,
+      email: '',
+      groupNames: [],
+    }))
+  );
+  for (const r of table.rows || []) {
+    registerUsersToDirectory(
+      (r.assigneeUserSnapshots || []).map(u => ({
+        userId: u.userId,
+        userName: u.userName,
+        email: '',
+        groupNames: [],
+      }))
+    );
+  }
   if (editingTableIndex.value >= 0) {
     form.interactiveTables.splice(editingTableIndex.value, 1, table);
   } else {
     form.interactiveTables.push(table);
-    if (!isTableAnchoredInMarkdown(table.tableId)) {
-      insertTableAnchor(table.tableId);
-    }
     if (form.confirmMode === 'none') {
       form.confirmMode = 'optional';
     }
@@ -748,6 +1383,10 @@ const cloneTablesForCopy = (
         return {
           rowId: genCopyId('row'),
           cells: nextCells,
+          assigneeUserIds: Array.isArray(row.assigneeUserIds) ? [...row.assigneeUserIds] : [],
+          assigneeUserSnapshots: Array.isArray(row.assigneeUserSnapshots)
+            ? [...row.assigneeUserSnapshots]
+            : [],
           isArchived: false,
         };
       });
@@ -764,6 +1403,7 @@ const cloneTablesForCopy = (
 const resetForm = () => {
   editingStatus.value = null;
   responseUsage.value = null;
+  advancedStrategyVisible.value = false;
   uploadingTasks.value = [];
   downloadingFileId.value = '';
   form.title = '';
@@ -772,18 +1412,23 @@ const resetForm = () => {
   form.attachments = [];
   form.targetType = isTeamScoped.value ? 'groups' : 'all';
   form.targetGroupIds = isTeamScoped.value ? [props.scopedGroupId] : [];
+  form.targetUserIds = [];
   form.level = 'info';
   form.showBanner = false;
   form.bannerExpireAt = null;
   form.forcePopup = false;
   form.confirmMode = 'none';
   form.replyMode = 'disabled';
+  form.replyTargetType = 'all';
+  form.replyTargetUserIds = [];
   form.responseVisibility = 'all_recipients';
   form.deadlineAt = null;
   form.allowEditAfterSubmit = true;
   form.interactiveTables = [];
   form.publishMode = 'now';
   form.scheduledAt = null;
+  pushUserOptions.value = [];
+  replyUserOptions.value = [];
 };
 
 const applyAnnouncementToForm = (detail: AdminAnnouncementItem, isCopy: boolean) => {
@@ -802,10 +1447,49 @@ const applyAnnouncementToForm = (detail: AdminAnnouncementItem, isCopy: boolean)
     form.interactiveTables = JSON.parse(JSON.stringify(rawTables)) as AnnouncementInteractiveTable[];
   }
   form.attachments = (detail.attachments || []).map(item => ({ ...item }));
-  form.targetType = isTeamScoped.value ? 'groups' : (detail.targetType || 'all');
+  form.targetType = isTeamScoped.value
+    ? (detail.targetType === 'users' ? 'users' : 'groups')
+    : (detail.targetType || 'all');
   form.targetGroupIds = isTeamScoped.value
     ? (isCopy ? [props.scopedGroupId] : [...(detail.targetGroupIds || [props.scopedGroupId])])
     : [...(detail.targetGroupIds || [])];
+  form.targetUserIds = [...(detail.targetUserIds || [])];
+  registerUsersToDirectory(
+    (detail.targetUserSnapshots || []).map(u => ({
+      userId: u.userId,
+      userName: u.userName,
+      email: '',
+      groupNames: [],
+    }))
+  );
+  registerUsersToDirectory(
+    (detail.replyTargetUserSnapshots || []).map(u => ({
+      userId: u.userId,
+      userName: u.userName,
+      email: '',
+      groupNames: [],
+    }))
+  );
+  for (const tbl of rawTables) {
+    registerUsersToDirectory(
+      (tbl.responderUserSnapshots || []).map(u => ({
+        userId: u.userId,
+        userName: u.userName,
+        email: '',
+        groupNames: [],
+      }))
+    );
+    for (const r of tbl.rows || []) {
+      registerUsersToDirectory(
+        (r.assigneeUserSnapshots || []).map(u => ({
+          userId: u.userId,
+          userName: u.userName,
+          email: '',
+          groupNames: [],
+        }))
+      );
+    }
+  }
   form.level = detail.level || 'info';
   form.showBanner = Boolean(detail.showBanner);
   form.bannerExpireAt = detail.bannerExpireAt || null;
@@ -815,9 +1499,22 @@ const applyAnnouncementToForm = (detail: AdminAnnouncementItem, isCopy: boolean)
   form.confirmMode = resolvedConfirmMode;
   form.forcePopup = resolvedConfirmMode === 'required';
   form.replyMode = detail.replyMode || 'disabled';
+  form.replyTargetType = detail.replyTargetType || 'all';
+  form.replyTargetUserIds = [...(detail.replyTargetUserIds || [])];
   form.responseVisibility = detail.responseVisibility || 'all_recipients';
   form.deadlineAt = isCopy ? null : (detail.deadlineAt || null);
   form.allowEditAfterSubmit = detail.allowEditAfterSubmit !== false;
+  advancedStrategyVisible.value = Boolean(
+    form.responseVisibility === 'admin_only' ||
+    form.deadlineAt ||
+    !form.allowEditAfterSubmit
+  );
+  if (form.targetType === 'users') {
+    void fetchPushCandidateUsers('');
+  }
+  if (form.replyTargetType === 'users' && form.targetType !== 'users') {
+    void fetchReplyCandidateUsers('');
+  }
   if (isCopy) {
     form.publishMode = 'draft';
     form.scheduledAt = null;
@@ -938,12 +1635,17 @@ const handleDownloadDraftAttachment = async (item: AnnouncementAttachmentItem) =
 const buildConfirmMessage = () => {
   const scopeText = form.targetType === 'all'
     ? t('全员推送')
-    : t('指定团队（{count} 个）', { count: form.targetGroupIds.length });
+    : form.targetType === 'users'
+      ? t('指定成员（{count} 人）', { count: form.targetUserIds.length })
+      : t('指定团队（{count} 个）', { count: isTeamScoped.value ? 1 : form.targetGroupIds.length });
   const features: string[] = [];
   if (form.showBanner) features.push(t('顶部横幅提醒'));
   if (form.confirmMode === 'required') features.push(t('必须强制确认'));
   else if (form.confirmMode === 'optional') features.push(t('支持确认'));
   if (form.replyMode !== 'disabled') features.push(form.replyMode === 'required' ? t('必填回复') : t('支持回复'));
+  if (form.replyTargetType === 'users') {
+    features.push(t('指定 {count} 人答复', { count: form.replyTargetUserIds.length }));
+  }
   if (form.interactiveTables.length > 0) {
     features.push(t('{count} 张可回填表格', { count: form.interactiveTables.length }));
   }
@@ -969,7 +1671,17 @@ const handleSubmit = async () => {
   if (!formRef.value) return;
   try {
     await formRef.value.validate();
-  } catch {
+  } catch (invalidFields) {
+    if (invalidFields && typeof invalidFields === 'object') {
+      const firstKey = Object.keys(invalidFields as Record<string, unknown>)[0];
+      if (firstKey) {
+        formRef.value.scrollToField(firstKey);
+        const list = (invalidFields as Record<string, Array<{ message?: string }>>)[firstKey];
+        if (list?.[0]?.message) {
+          ElMessage.warning(list[0].message);
+        }
+      }
+    }
     return;
   }
 
@@ -998,20 +1710,26 @@ const handleSubmit = async () => {
     }
   }
 
+  const effectiveTargetType: AnnouncementTargetType = isTeamScoped.value
+    ? (form.targetType === 'users' ? 'users' : 'groups')
+    : form.targetType;
   const payload: SaveAnnouncementPayload = {
     title: form.title.trim(),
     summary: form.summary.trim(),
     contentMd: form.contentMd,
-    targetType: isTeamScoped.value ? 'groups' : form.targetType,
+    targetType: effectiveTargetType,
     targetGroupIds: isTeamScoped.value
       ? (form.targetGroupIds.length > 0 ? form.targetGroupIds : [props.scopedGroupId])
-      : (form.targetType === 'groups' ? form.targetGroupIds : []),
+      : (effectiveTargetType === 'groups' ? form.targetGroupIds : []),
+    targetUserIds: effectiveTargetType === 'users' ? form.targetUserIds : [],
     level: form.level,
     showBanner: form.showBanner,
     bannerExpireAt: form.showBanner ? form.bannerExpireAt : null,
     forcePopup: form.confirmMode === 'required',
     confirmMode: form.confirmMode,
     replyMode: form.replyMode,
+    replyTargetType: form.replyTargetType,
+    replyTargetUserIds: form.replyTargetType === 'users' ? form.replyTargetUserIds : [],
     responseVisibility: form.responseVisibility,
     deadlineAt: form.deadlineAt || null,
     allowEditAfterSubmit: form.allowEditAfterSubmit,
@@ -1048,8 +1766,8 @@ const handleSubmit = async () => {
           ? t('已加入定时发布队列')
           : t('公告已发布推送');
     ElMessage.success(successText);
-    emit('saved');
     handleVisibleChange(false);
+    emit('saved');
   } catch {
     // 交由全局拦截器提示
   } finally {
@@ -1079,75 +1797,162 @@ const handleSubmit = async () => {
     width: 100%;
   }
 
-  .strategy-box {
-    margin: 0 0 18px 116px;
-    padding: 12px 14px;
-    border-radius: 6px;
-    border: 1px solid var(--el-border-color-lighter);
-    background: var(--el-fill-color-light);
+  .label-with-tip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .tip-icon {
+    color: var(--text-tertiary);
+    cursor: help;
+    flex-shrink: 0;
+    transition: color 0.15s;
+
+    &:hover {
+      color: var(--el-color-primary);
+    }
+  }
+
+  .compact-strategy-item {
+    :deep(.el-form-item__content) {
+      display: block;
+    }
+  }
+
+  .inline-control-row {
     display: flex;
-    flex-direction: column;
-    gap: 12px;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
 
-    .strategy-item {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
+  .inline-divider {
+    width: 1px;
+    height: 16px;
+    background: var(--el-border-color);
+  }
 
-    .strategy-header {
-      display: flex;
+  .inline-sub-label {
+    font-size: 12.5px;
+    color: var(--text-secondary);
+    white-space: nowrap;
+
+    &.with-tip {
+      display: inline-flex;
       align-items: center;
-      flex-wrap: wrap;
-      gap: 8px;
+      gap: 4px;
     }
+  }
 
-    .strategy-label {
+  .inline-toggle-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+
+    .toggle-text {
       font-size: 13px;
-      font-weight: 500;
       color: var(--text-primary);
     }
+  }
 
-    .strategy-desc {
-      font-size: 12px;
-      color: var(--text-secondary);
-    }
+  .compact-date-picker {
+    width: 210px;
+  }
 
-    .strategy-extra {
+  .count-chip {
+    font-size: 12px;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .interaction-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: 100%;
+  }
+
+  .interaction-expand-card {
+    padding: 10px 12px;
+    border-radius: 6px;
+    background: var(--el-fill-color-lighter);
+    border: 1px solid var(--el-border-color-lighter);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+
+    .expand-top-row {
       display: flex;
       align-items: center;
-      gap: 10px;
-      padding-left: 48px;
+      justify-content: space-between;
       flex-wrap: wrap;
+      gap: 8px 12px;
+    }
 
-      .extra-label {
-        font-size: 12px;
-        color: var(--text-secondary);
+    .advanced-toggle-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      border: none;
+      background: transparent;
+      color: var(--el-color-primary);
+      font-size: 12px;
+      cursor: pointer;
+      padding: 2px 4px;
+      border-radius: 4px;
+
+      &:hover {
+        background: var(--el-color-primary-light-9);
+      }
+
+      .advanced-summary {
+        color: var(--text-tertiary);
+        margin-right: 4px;
+      }
+
+      .advanced-label {
+        font-weight: 500;
       }
     }
 
-    .strategy-grid-sub {
+    .reply-target-select-item {
+      margin-bottom: 0;
+
+      :deep(.el-form-item__content) {
+        display: block;
+      }
+    }
+
+    .advanced-options-grid {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: 10px 18px;
-      padding: 8px 10px;
-      border-radius: 6px;
-      background: var(--bg-primary);
-      border: 1px solid var(--el-border-color-extra-light);
+      gap: 10px 20px;
+      padding-top: 8px;
+      border-top: 1px dashed var(--el-border-color-lighter);
 
-      .sub-field {
+      .adv-field {
         display: inline-flex;
         align-items: center;
         gap: 8px;
-
-        .extra-label {
-          font-size: 12px;
-          color: var(--text-secondary);
-          white-space: nowrap;
-        }
       }
     }
+  }
+
+  .user-selector-wrap {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .user-selector-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
   }
 
   .interactive-tables-form-item {
@@ -1288,13 +2093,6 @@ const handleSubmit = async () => {
         }
       }
 
-      .uploader-tip {
-        margin: 0;
-        font-size: 12px;
-        color: var(--text-tertiary);
-        line-height: 1.5;
-      }
-
       .uploading-task-list {
         display: flex;
         flex-direction: column;
@@ -1388,15 +2186,21 @@ const handleSubmit = async () => {
   }
 }
 
-.group-option-row {
+.group-option-row,
+.user-option-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
 
-  .group-option-meta {
+  .group-option-meta,
+  .user-option-meta {
     font-size: 12px;
     color: var(--text-tertiary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 55%;
   }
 }
 

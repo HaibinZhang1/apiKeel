@@ -23,8 +23,17 @@
         </span>
       </div>
 
+      <!-- 非答复指定人（抄送/仅阅览）只读提示 -->
+      <div v-if="!isReplyTarget" class="readonly-ended-tip">
+        {{
+          replyTargetSummaryText
+            ? t('本公告已指定 {names} 进行确认与答复，你当前为仅阅览人员', { names: replyTargetSummaryText })
+            : t('本公告仅指定特定成员进行确认与答复，你当前为仅阅览人员')
+        }}
+      </div>
+
       <!-- 已确认状态展示 -->
-      <div v-if="isConfirmed && !isEditingAck" class="confirmed-summary-box" :class="`status-${detail.confirmStatus || 'confirmed'}`">
+      <div v-else-if="isConfirmed && !isEditingAck" class="confirmed-summary-box" :class="`status-${detail.confirmStatus || 'confirmed'}`">
         <div class="confirmed-left">
           <el-tag
             size="small"
@@ -88,14 +97,8 @@
         </div>
 
         <div class="ack-submit-row">
-          <span class="submit-hint">
-            {{
-              selectedStatus === 'issue'
-                ? t('标记为「有问题 / 需沟通」时需简要说明原因')
-                : replyMode === 'required' && selectedStatus !== 'not_applicable'
-                  ? t('管理员要求回复一句话后提交确认')
-                  : t('提交后同公告成员可按可见设置查看确认进度')
-            }}
+          <span v-if="requiredSubmitHint" class="submit-hint">
+            {{ requiredSubmitHint }}
           </span>
           <div class="submit-btns">
             <el-button v-if="isConfirmed && isEditingAck" size="small" @click="isEditingAck = false">
@@ -224,7 +227,17 @@ const isRequiredConfirm = computed(() => effectiveConfirmMode.value === 'require
 const replyMode = computed(() => props.detail.replyMode || 'disabled');
 const hasTables = computed(() => (props.detail.interactiveTables || []).length > 0);
 const isConfirmed = computed(() => Boolean(props.detail.isConfirmed || props.detail.isPopupConfirmed));
+const isReplyTarget = computed(() => props.detail.isReplyTarget !== false);
 const allowEditAfterSubmit = computed(() => props.detail.allowEditAfterSubmit !== false);
+
+const replyTargetSummaryText = computed(() => {
+  const names = (props.detail.replyTargetUserSnapshots || [])
+    .map(u => u.userName)
+    .filter(Boolean);
+  if (names.length === 0) return '';
+  if (names.length <= 4) return names.join('、');
+  return `${names.slice(0, 4).join('、')} 等 ${names.length} 人`;
+});
 
 const isExpired = computed(() => {
   if (!props.detail.deadlineAt) return false;
@@ -232,6 +245,7 @@ const isExpired = computed(() => {
 });
 
 const canSubmit = computed(() => {
+  if (!isReplyTarget.value) return false;
   if (props.detail.canSubmit === false) return false;
   if (props.detail.isCollectionLocked || isExpired.value) return false;
   return true;
@@ -286,6 +300,16 @@ const submitButtonLabel = computed(() => {
   if (isConfirmed.value) return t('保存修改');
   if (props.primaryButtonText) return props.primaryButtonText;
   return t('提交确认');
+});
+
+const requiredSubmitHint = computed(() => {
+  if (selectedStatus.value === 'issue') {
+    return t('标记为「有问题 / 需沟通」时需简要说明原因');
+  }
+  if (replyMode.value === 'required' && selectedStatus.value !== 'not_applicable') {
+    return t('管理员要求回复一句话后提交确认');
+  }
+  return '';
 });
 
 const confirmedReplyCount = computed(() =>

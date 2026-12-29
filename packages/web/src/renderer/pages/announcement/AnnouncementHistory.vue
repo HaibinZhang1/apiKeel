@@ -245,6 +245,7 @@
               >
                 <el-option :label="t('全员公告')" value="all" />
                 <el-option :label="t('团队公告')" value="groups" />
+                <el-option :label="t('指定成员')" value="users" />
               </el-select>
 
               <el-checkbox v-model="filters.hasAttachment" @change="handleSearch">
@@ -333,6 +334,29 @@
                   <el-tag v-if="row.targetType === 'all'" size="small" effect="plain">
                     {{ t('全员') }}
                   </el-tag>
+                  <div
+                    v-else-if="row.targetType === 'users'"
+                    class="group-tags"
+                    :title="formatUserNames(row.targetUserSnapshots)"
+                  >
+                    <el-tag
+                      v-for="user in (row.targetUserSnapshots || []).slice(0, 2)"
+                      :key="user.userId"
+                      size="small"
+                      type="warning"
+                      effect="plain"
+                    >
+                      {{ user.userName }}
+                    </el-tag>
+                    <el-tag
+                      v-if="(row.targetUserSnapshots || []).length > 2"
+                      size="small"
+                      type="info"
+                      effect="plain"
+                    >
+                      +{{ row.targetUserSnapshots.length - 2 }}
+                    </el-tag>
+                  </div>
                   <div v-else class="group-tags" :title="formatGroupNames(row.targetGroupSnapshots)">
                     <el-tag
                       v-for="group in (row.targetGroupSnapshots || []).slice(0, 2)"
@@ -362,7 +386,15 @@
                       {{ row.isRead ? t('已读') : t('未读') }}
                     </el-tag>
                     <el-tag
-                      v-if="row.isConfirmed || row.isPopupConfirmed"
+                      v-if="row.isReplyTarget === false"
+                      type="info"
+                      size="small"
+                      effect="plain"
+                    >
+                      {{ t('仅阅览') }}
+                    </el-tag>
+                    <el-tag
+                      v-else-if="row.isConfirmed || row.isPopupConfirmed"
                       :type="row.confirmStatus === 'issue' ? 'danger' : 'success'"
                       size="small"
                       effect="plain"
@@ -689,6 +721,10 @@ const formatDateTime = (value?: string | null) => {
 
 const formatGroupNames = (groups?: Array<{ groupName: string }>) => {
   return (groups || []).map(item => item.groupName).filter(Boolean).join('、');
+};
+
+const formatUserNames = (users?: Array<{ userName: string }>) => {
+  return (users || []).map(item => item.userName).filter(Boolean).join('、');
 };
 
 const getLevelTagType = (level: AnnouncementLevel) => {

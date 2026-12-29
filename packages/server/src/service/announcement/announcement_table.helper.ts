@@ -149,6 +149,20 @@ export const normalizeAndValidateInteractiveTables = (
       ? rawTable.rowResponseMode
       : 'multi_user';
     const requireReplyOnIssue = rawTable.requireReplyOnIssue !== false;
+    const responderTargetType =
+      rawTable.responderTargetType === 'users' ? 'users' : 'all';
+    const responderUserIds = responderTargetType === 'users'
+      ? Array.from(
+        new Set(
+          (Array.isArray(rawTable.responderUserIds) ? rawTable.responderUserIds : [])
+            .map(id => String(id || '').trim())
+            .filter(Boolean)
+        )
+      ).slice(0, 1000)
+      : [];
+    if (responderTargetType === 'users' && responderUserIds.length === 0) {
+      throwError(1003, `表格「${title}」指定答复人时至少选择 1 位成员`);
+    }
 
     const rawColumns = Array.isArray(rawTable.columns) ? rawTable.columns : [];
     if (rawColumns.length === 0) {
@@ -319,6 +333,9 @@ export const normalizeAndValidateInteractiveTables = (
         rowId,
         cells,
         assigneeUserIds,
+        assigneeUserSnapshots: Array.isArray(rawRow.assigneeUserSnapshots)
+          ? rawRow.assigneeUserSnapshots
+          : [],
         isArchived: Boolean(rawRow.isArchived),
         updatedAt: changed ? now : prevRow?.updatedAt,
       });
@@ -350,6 +367,11 @@ export const normalizeAndValidateInteractiveTables = (
       description,
       rowResponseMode,
       requireReplyOnIssue,
+      responderTargetType,
+      responderUserIds,
+      responderUserSnapshots: Array.isArray(rawTable.responderUserSnapshots)
+        ? rawTable.responderUserSnapshots
+        : [],
       columns: normalizedColumns,
       rows: normalizedRows,
     });
@@ -535,6 +557,7 @@ const formatConfirmStatusLabel = (
 export interface SummaryMemberExportItem {
   userName: string;
   groupNames: string[];
+  isReplyTarget: boolean;
   isRead: boolean;
   isConfirmed: boolean;
   confirmStatus: string;
@@ -557,10 +580,13 @@ export interface SummaryTableResponseExportItem {
 export interface SummaryTableExportItem {
   tableId: string;
   title: string;
+  responderTargetType?: 'all' | 'users';
+  responderUserSnapshots?: Array<{ userId: string; userName: string }>;
   columns: InteractiveTableColumn[];
   rows: Array<{
     rowId: string;
     cells: Record<string, string>;
+    assigneeUserSnapshots?: Array<{ userId: string; userName: string }>;
     isArchived?: boolean;
     responses: SummaryTableResponseExportItem[];
   }>;
@@ -579,8 +605,11 @@ export const buildAnnouncementSummaryExcelBuffer = (params: {
     序号: index + 1,
     用户名: sanitizeExcelCell(member.userName),
     所属团队: sanitizeExcelCell(member.groupNames.join('、') || '-'),
+    答复要求: member.isReplyTarget ? '需确认/答复' : '仅阅览',
     阅读状态: member.isRead ? '已读' : '未读',
-    公告确认状态: formatConfirmStatusLabel(member.confirmStatus, member.isConfirmed),
+    公告确认状态: member.isReplyTarget
+      ? formatConfirmStatusLabel(member.confirmStatus, member.isConfirmed)
+      : '仅阅览',
     公告答复: sanitizeExcelCell(member.replyText),
     表格核对条数: member.tableRespondedCount,
     标记有问题条数: member.tableIssueCount,
@@ -590,12 +619,13 @@ export const buildAnnouncementSummaryExcelBuffer = (params: {
   const memberSheet = XLSX.utils.json_to_sheet(
     memberRows.length > 0
       ? memberRows
-      : [{ 序号: '', 用户名: '暂无目标成员', 所属团队: '', 阅读状态: '', 公告确认状态: '', 公告答复: '', 表格核对条数: 0, 标记有问题条数: 0, 确认时间: '', 阅读时间: '' }]
+      : [{ 序号: '', 用户名: '暂无目标成员', 所属团队: '', 答复要求: '', 阅读状态: '', 公告确认状态: '', 公告答复: '', 表格核对条数: 0, 标记有问题条数: 0, 确认时间: '', 阅读时间: '' }]
   );
   memberSheet['!cols'] = [
     { wch: 8 },
     { wch: 18 },
     { wch: 24 },
+    { wch: 14 },
     { wch: 10 },
     { wch: 22 },
     { wch: 36 },
@@ -623,6 +653,19 @@ export const buildAnnouncementSummaryExcelBuffer = (params: {
       for (const col of displayCols) {
         baseFields[col.label] = sanitizeExcelCell(row.cells?.[col.colId] ?? '');
       }
+      const rowAssigneeNames = (row.assigneeUserSnapshots || [])
+        .map(u => u.userName)
+        .filter(Boolean);
+      const tableResponderNames = (table.responderUserSnapshots || [])
+        .map(u => u.userName)
+        .filter(Boolean);
+      baseFields['指定答复人'] = sanitizeExcelCell(
+        rowAssigneeNames.length > 0
+          ? rowAssigneeNames.join('、')
+          : table.responderTargetType === 'users' && tableResponderNames.length > 0
+            ? `（本表指定）${tableResponderNames.join('、')}`
+            : '跟随公告范围'
+      );
       baseFields['条目状态'] = row.isArchived ? '已归档' : '生效中';
 
       if (row.responses.length === 0) {

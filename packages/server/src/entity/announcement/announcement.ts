@@ -2,7 +2,8 @@ import { index, modelOptions, prop, Severity } from '@typegoose/typegoose';
 import mongoose from 'mongoose';
 import { Timestamps } from '../common/common.js';
 
-export type AnnouncementTargetType = 'all' | 'groups';
+export type AnnouncementTargetType = 'all' | 'groups' | 'users';
+export type AnnouncementReplyTargetType = 'all' | 'users';
 export type AnnouncementLevel = 'info' | 'important' | 'urgent';
 export type AnnouncementStatus = 'draft' | 'scheduled' | 'published' | 'revoked';
 export type AnnouncementConfirmMode = 'none' | 'optional' | 'required';
@@ -93,6 +94,9 @@ export class InteractiveTableRow {
   @prop({ type: () => [String], default: [] })
   public assigneeUserIds?: string[];
 
+  @prop({ type: () => [AnnouncementOperator], _id: false, default: [] })
+  public assigneeUserSnapshots?: AnnouncementOperator[];
+
   @prop({ default: false })
   public isArchived?: boolean;
 
@@ -116,6 +120,24 @@ export class AnnouncementInteractiveTable {
 
   @prop({ default: true })
   public requireReplyOnIssue: boolean;
+
+  /**
+   * 表格级指定答复人范围：all 跟随公告范围 / users 指定成员（必须为公告推送/答复对象的子集）
+   */
+  @prop({ enum: ['all', 'users'], default: 'all' })
+  public responderTargetType?: AnnouncementReplyTargetType;
+
+  /**
+   * 表格级指定答复人 ID 列表
+   */
+  @prop({ type: () => [String], default: [] })
+  public responderUserIds?: string[];
+
+  /**
+   * 表格级指定答复人快照
+   */
+  @prop({ type: () => [AnnouncementOperator], _id: false, default: [] })
+  public responderUserSnapshots?: AnnouncementOperator[];
 
   @prop({ type: () => [InteractiveTableColumn], _id: false, default: [] })
   public columns: InteractiveTableColumn[];
@@ -144,9 +166,9 @@ export class Announcement extends Timestamps {
   public summary: string;
 
   /**
-   * 完整公告内容（Markdown 格式）
+   * 完整公告内容（Markdown 格式，含可回填表格时允许留空）
    */
-  @prop({ required: true, default: '' })
+  @prop({ default: '' })
   public contentMd: string;
 
   /**
@@ -156,13 +178,13 @@ export class Announcement extends Timestamps {
   public attachments: AnnouncementAttachmentRef[];
 
   /**
-   * 推送范围：all 全员 / groups 指定团队
+   * 推送范围：all 全员 / groups 指定团队 / users 指定成员
    */
-  @prop({ enum: ['all', 'groups'], default: 'all' })
+  @prop({ enum: ['all', 'groups', 'users'], default: 'all' })
   public targetType: AnnouncementTargetType;
 
   /**
-   * 目标团队 ID 列表（targetType === 'groups' 时生效）
+   * 目标团队 ID 列表（targetType === 'groups' 时为推送团队；团队公告使用 users 时保留归属团队 ID）
    */
   @prop({ type: () => [String], default: [] })
   public targetGroupIds: string[];
@@ -172,6 +194,18 @@ export class Announcement extends Timestamps {
    */
   @prop({ type: () => [AnnouncementGroupSnapshot], _id: false, default: [] })
   public targetGroupSnapshots: AnnouncementGroupSnapshot[];
+
+  /**
+   * 指定推送人员 ID 列表（targetType === 'users' 时生效）
+   */
+  @prop({ type: () => [String], default: [] })
+  public targetUserIds?: string[];
+
+  /**
+   * 指定推送人员名称快照
+   */
+  @prop({ type: () => [AnnouncementOperator], _id: false, default: [] })
+  public targetUserSnapshots?: AnnouncementOperator[];
 
   /**
    * 公告级别
@@ -208,6 +242,24 @@ export class Announcement extends Timestamps {
    */
   @prop({ enum: ['disabled', 'optional', 'required'], default: 'disabled' })
   public replyMode?: AnnouncementReplyMode;
+
+  /**
+   * 答复/确认指定范围：all 全部推送对象 / users 指定成员（必须为推送对象的子集）
+   */
+  @prop({ enum: ['all', 'users'], default: 'all' })
+  public replyTargetType?: AnnouncementReplyTargetType;
+
+  /**
+   * 指定答复/确认人员 ID 列表（replyTargetType === 'users' 时生效）
+   */
+  @prop({ type: () => [String], default: [] })
+  public replyTargetUserIds?: string[];
+
+  /**
+   * 指定答复/确认人员快照
+   */
+  @prop({ type: () => [AnnouncementOperator], _id: false, default: [] })
+  public replyTargetUserSnapshots?: AnnouncementOperator[];
 
   /**
    * 确认与回填结果相互可见范围：all_recipients 同公告接收人互见 / admin_only 仅管理员与本人可见
