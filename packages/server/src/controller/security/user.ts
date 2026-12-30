@@ -70,7 +70,14 @@ export class UserController {
    * 根据账号密码登录
    */
   @ReqSign()
-  @ReqLimit({ ttl: 1000 * 60 * 60, max: 10, limitBy: 'ip', limitExtraKey: 'loginName' })
+  @ReqLimit({
+    ttl: 1000 * 60 * 15,
+    max: 10,
+    limitBy: 'ip',
+    limitExtraKey: 'loginName',
+    countOnlyOnFailure: true,
+    errorMsg: '登录失败次数过多，请15分钟后再试',
+  })
   @Post('/security/login_password')
   async loginByPassword(@Body() params: LoginByPasswordDto) {
     const data = await this.userService.loginByPassword(params);
@@ -80,7 +87,7 @@ export class UserController {
    * 验证登录状态是否有效
    */
   @ReqSign()
-  @ReqLimit({ ttl: 1000 * 60 * 60, max: 10, limitBy: 'ip', limitExtraKey: 'loginName' })
+  @ReqLimit({ ttl: 1000 * 60, max: 60, limitBy: 'user' })
   @Get('/security/verify_login')
   async verifyLogin() {
     const data = await this.userService.verifyLogin();
@@ -89,7 +96,13 @@ export class UserController {
    * 修改密码(用户主动修改)
    */
   @ReqSign()
-  @ReqLimit({ ttl: 1000 * 60 * 15, max: 10, limitBy: 'user', errorMsg: '修改密码操作过于频繁，请稍后再试' })
+  @ReqLimit({
+    ttl: 1000 * 60 * 15,
+    max: 10,
+    limitBy: 'user',
+    countOnlyOnFailure: true,
+    errorMsg: '修改密码操作过于频繁，请稍后再试',
+  })
   @Put('/security/user_password')
   async changePasswordByUser(@Body() params: ChangePasswordByUserDto) {
     const data = await this.userService.changePasswordByUser(params);
@@ -252,7 +265,14 @@ export class UserController {
    * 邮箱登录
    */
   @ReqSign()
-  @ReqLimit({ ttl: 1000 * 60 * 60, max: 10, limitBy: 'ip', limitExtraKey: 'email' })
+  @ReqLimit({
+    ttl: 1000 * 60 * 15,
+    max: 10,
+    limitBy: 'ip',
+    limitExtraKey: 'email',
+    countOnlyOnFailure: true,
+    errorMsg: '登录失败次数过多，请15分钟后再试',
+  })
   @Post('/security/login_email')
   async loginByEmail(@Body() params: LoginByEmailDto) {
     const data = await this.userService.loginByEmail(params);

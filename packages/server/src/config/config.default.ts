@@ -70,11 +70,24 @@ export default (): MidwayConfig => {
         ? '/data/apikeel_upload'
         : resolve(process.cwd(), 'uploads');
 
+  const rawProxyHops = process.env.TRUST_PROXY_HOPS;
+  const parsedProxyHops =
+    rawProxyHops !== undefined && rawProxyHops.trim() !== ''
+      ? Number(rawProxyHops)
+      : NaN;
+  const trustProxyHops =
+    Number.isFinite(parsedProxyHops) && parsedProxyHops >= 0
+      ? Math.floor(parsedProxyHops)
+      : 1;
+
   return {
     keys: 'apikeel',
     koa: {
       port: 7001,
       http2: false,
+      // 信任反向代理头（Nginx 转发的 X-Forwarded-For），默认仅采信最右侧 1 跳防伪造
+      proxy: process.env.TRUST_PROXY !== 'false',
+      maxIpsCount: trustProxyHops,
     },
     webSocket: {
       // 不设置port，复用koa的端口

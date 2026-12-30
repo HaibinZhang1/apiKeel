@@ -42,6 +42,11 @@ import * as cacheManager from '@midwayjs/cache-manager';
 import { REQ_SIGN_KEY } from './decorator/req_sign.decorator.js';
 import { getHashedContent, getStrHeader, getStrJsonBody, getStrParams, parseUrl, throwError } from './utils/utils.js';
 import { validatePasswordDetail } from './rules/rules.js';
+import {
+  incrementFixedWindow,
+  readActiveWindowEntry,
+  resolveRateLimitTarget,
+} from './utils/rate_limit.js';
 import { CachingFactory, MidwayCache } from '@midwayjs/cache-manager';
 import * as staticFile from '@midwayjs/static-file';
 import * as ws from '@midwayjs/ws';
@@ -116,76 +121,124 @@ export class ContainerLifeCycle {
     this.decoratorService.registerMethodHandler(REQ_LIMIT_KEY, (options) => {
       return {
         around: async (joinPoint: JoinPoint) => {
-          const { ttl, max, limitBy = 'user', limitExtraKey, errorMsg, enableGlobalLimit } = options.metadata as ReqLimit;
+          const {
+            ttl,
+            max,
+            limitBy = 'user',
+            limitExtraKey,
+            errorMsg,
+            enableGlobalLimit,
+            countOnlyOnFailure = false,
+          } = options.metadata as ReqLimit;
           // 本地(local)环境下把 max 扩大 10000 倍以方便本地调试，仅限 local
           const effectiveMax = process.env.NODE_ENV === 'local' && typeof max === 'number' ? max * 10000 : max;
           const instance = joinPoint.target;
           const ctx = instance[REQUEST_OBJ_CTX_KEY] as koa.Context;
-          const reqBody = ctx.request.body;
-          
-          let limitKey = '';
-          let globalLimitKey = '';
-          let userId = '';
-          let ip = '';
-          
-          if (limitBy === 'user') {
-            userId = ctx.tokenInfo?.id || '';
-            limitKey = limitExtraKey ? `reqLimit:${reqBody[limitExtraKey]}${userId}` : `reqLimit:${userId}`;
-            globalLimitKey = limitExtraKey ? `globalLimit:${reqBody[limitExtraKey]}${userId}` : `globalLimit:${userId}`;
-          } else if (limitBy === 'ip') {
-            ip = ctx.ip;
-            limitKey = limitExtraKey ? `reqLimit:${reqBody[limitExtraKey]}${ip}` : `reqLimit:${ip}`;
-            globalLimitKey = limitExtraKey ? `globalLimit:${reqBody[limitExtraKey]}${ip}` : `globalLimit:${ip}`;
-          }
+          const now = Date.now();
+          const target = resolveRateLimitTarget(
+            ctx,
+            { limitBy, limitExtraKey },
+            String(options.propertyName || 'unknown')
+          );
 
           // 检查是否已被禁用
-          const banKey = `ban:${limitKey}`;
-          const isBanned = await this.cache.get(banKey);
+          const isBanned = await this.cache.get(target.banKey);
           if (isBanned) {
+            ctx.logger.warn('[ReqLimit] request blocked by temporary ban', {
+              route: target.routeScope,
+              limitBy,
+              ip: target.ip,
+              userId: target.userId,
+              extraValue: target.extraValue,
+            });
             return throwError(4030, '您的账户已被临时禁用，请稍后再试');
           }
 
-          const reqCount: number = await this.cache.get(limitKey) || 0;
-          const globalReqCount: number = await this.cache.get(globalLimitKey) || 0;
-          
-          // 检查是否超过单次限制（使用 effectiveMax）
-          if (reqCount >= effectiveMax) {
-            await this.cache.set(globalLimitKey, globalReqCount + 1, ttl);
-            return throwError(4029, errorMsg ?? '接口调用过于频繁');
-          }
+          const rawLimitEntry = await this.cache.get(target.limitKey);
+          const activeEntry = readActiveWindowEntry(rawLimitEntry, now);
+          const reqCount = activeEntry?.count ?? 0;
 
-          // 检查是否启用全局限制功能
-          const shouldCheckGlobalLimit = enableGlobalLimit !== false && this.rateLimitConfig.enableGlobalLimit;
-          if (shouldCheckGlobalLimit) {
-            // 获取全局限制的请求次数
-            if (globalReqCount >= this.rateLimitConfig.globalMaxRequests) {
-              // 创建禁用记录
-              const banStartTime = new Date();
-              const banEndTime = new Date(banStartTime.getTime() + this.rateLimitConfig.banDuration);
-              
+          // 检查是否超过单次限制（固定窗口，窗口到期自动重置，不无限续期）
+          if (reqCount >= effectiveMax) {
+            const rawGlobalEntry = await this.cache.get(target.globalLimitKey);
+            const globalResult = incrementFixedWindow(rawGlobalEntry, ttl, now);
+            await this.cache.set(
+              target.globalLimitKey,
+              globalResult.entry,
+              globalResult.remainingTtlMs
+            );
+
+            const shouldCheckGlobalLimit =
+              enableGlobalLimit !== false && this.rateLimitConfig.enableGlobalLimit;
+            if (
+              shouldCheckGlobalLimit &&
+              globalResult.entry.count >= this.rateLimitConfig.globalMaxRequests
+            ) {
+              const banStartTime = new Date(now);
+              const banEndTime = new Date(now + this.rateLimitConfig.banDuration);
+
               const limitRecord = new this.userLimitRecordModel({
-                userId: limitBy === 'user' ? userId : undefined,
-                ip: limitBy === 'ip' ? ip : undefined,
+                userId: limitBy === 'user' ? target.userId || undefined : undefined,
+                ip: limitBy === 'ip' ? target.ip || undefined : undefined,
                 limitType: limitBy,
-                reason: `在${Math.ceil(ttl / 60000)}分钟内请求次数超过${this.rateLimitConfig.globalMaxRequests}次`,
+                reason: `接口 ${target.routeScope} 在${Math.ceil(ttl / 60000)}分钟内超限重试次数达到${this.rateLimitConfig.globalMaxRequests}次`,
                 startTime: banStartTime,
                 endTime: banEndTime,
-                triggerCount: globalReqCount + 1,
+                triggerCount: globalResult.entry.count,
                 timeWindow: ttl,
                 maxRequests: this.rateLimitConfig.globalMaxRequests,
                 limitExtraKey,
-                limitExtraValue: limitExtraKey ? reqBody[limitExtraKey] : undefined,
+                limitExtraValue: target.extraValue,
               });
-              
+
               await limitRecord.save();
-              
-              // 设置禁用缓存
-              await this.cache.set(banKey, true, this.rateLimitConfig.banDuration);
+              await this.cache.set(target.banKey, true, this.rateLimitConfig.banDuration);
+              ctx.logger.warn('[ReqLimit] temporary ban triggered', {
+                route: target.routeScope,
+                limitBy,
+                ip: target.ip,
+                userId: target.userId,
+                extraValue: target.extraValue,
+                triggerCount: globalResult.entry.count,
+              });
               return throwError(4030, '您的账户已被临时禁用，请稍后再试');
+            }
+
+            const retryAfterSec = Math.max(
+              1,
+              Math.ceil(((activeEntry?.resetAt ?? now + ttl) - now) / 1000)
+            );
+            ctx.logger.warn('[ReqLimit] rate limit exceeded', {
+              route: target.routeScope,
+              limitBy,
+              ip: target.ip,
+              userId: target.userId,
+              extraValue: target.extraValue,
+              reqCount,
+              max: effectiveMax,
+              retryAfterSec,
+            });
+            return throwError(4029, errorMsg ?? '接口调用过于频繁');
+          }
+
+          if (countOnlyOnFailure) {
+            try {
+              const result = await joinPoint.proceed(...joinPoint.args);
+              if (reqCount > 0) {
+                await this.cache.del(target.limitKey);
+              }
+              return result;
+            } catch (err) {
+              const failNow = Date.now();
+              const latestRaw = await this.cache.get(target.limitKey);
+              const { entry, remainingTtlMs } = incrementFixedWindow(latestRaw, ttl, failNow);
+              await this.cache.set(target.limitKey, entry, remainingTtlMs);
+              throw err;
             }
           }
 
-          await this.cache.set(limitKey, reqCount + 1, ttl);
+          const { entry, remainingTtlMs } = incrementFixedWindow(rawLimitEntry, ttl, now);
+          await this.cache.set(target.limitKey, entry, remainingTtlMs);
           const result = await joinPoint.proceed(...joinPoint.args);
           return result;
         },

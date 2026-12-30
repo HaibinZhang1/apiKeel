@@ -196,11 +196,15 @@ export type ReqLimit = {
   max: number;
   ttl: number;
   limitBy?: 'user' | 'ip',
-  //从requestBody中取某个字段作为额外key，与limitBy共同限制请求频率，例如：limitBy: 'ip', limitExtraKey: 'loginName'，代表一个ip地址一个loginName的请求频率
+  //从requestBody/query中取某个字段作为额外key，与limitBy及接口路由共同限制请求频率，例如：limitBy: 'ip', limitExtraKey: 'loginName'
   limitExtraKey?: string;
   errorMsg?: string;
   /**
    * 是否启用全局限制功能（继承全局配置）
    */
   enableGlobalLimit?: boolean;
+  /**
+   * 仅在接口抛出异常（如密码错误、验证码错误）时计入限流次数，成功返回后清零计数
+   */
+  countOnlyOnFailure?: boolean;
 }
