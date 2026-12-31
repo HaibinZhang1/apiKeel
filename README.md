@@ -12,7 +12,7 @@ English | [简体中文](./README_CN.md)
 [![License](https://img.shields.io/github/license/HaibinZhang1/apiKeel?style=flat-square)](https://github.com/HaibinZhang1/apiKeel/blob/main/LICENSE)
 [![Downloads](https://img.shields.io/github/downloads/HaibinZhang1/apiKeel/total?style=flat-square)](https://github.com/HaibinZhang1/apiKeel/releases/latest)
 
-[Overview](#what-is-apikeel) · [Key Features](#key-features) · [Preview](#preview) · [Download](#download) · [Deployment](#deployment) · [Client Build](#desktop-client-build) · [Development](#architecture-and-local-development) · [Docs](#documentation)
+[Overview](#what-is-apikeel) · [Key Features](#key-features) · [Download](#download) · [Deployment](#deployment) · [Client Build](#desktop-client-build) · [Development](#architecture-and-local-development) · [Docs](#documentation)
 
 </div>
 
@@ -77,30 +77,6 @@ Beyond everyday HTTP/WebSocket/SSE debugging, ApiKeel delivers end-to-end team c
 - **Password Policy & Hardening**: Strong default initial password (`ApiKeel@2026`, overridable via `DEFAULT_USER_PASSWORD`), password complexity enforcement, forced password change on first login or admin reset, and an admin reset CLI script (`reset_admin_password.sh`).
 - **SSRF & Rate-Limit Protection**: Unified SSRF guard blocking loopback, link-local/cloud metadata, and database hosts; private network ranges require explicit `PROXY_ALLOWED_PRIVATE_HOSTS` allowlisting; proxy-aware, route-isolated rate limiting (`TRUST_PROXY_HOPS`).
 - **Offline-First & 4 Languages**: Local IndexedDB persistence with bidirectional offline/online data conversion; full UI localization in **English**, **Simplified Chinese (`zh-cn`)**, **Traditional Chinese (`zh-tw`)**, and **Japanese (`ja`)**.
-
----
-
-## Preview
-
-### AI Agent
-![AI Agent](./docs/en/agent.gif)
-
-### Server-Sent Events (SSE) & Mock
-![SSE](./docs/en/sse.gif)
-
-<details>
-<summary><strong>More UI Screenshots: Synced API Docs & Server-Side Mock (Chinese UI)</strong></summary>
-
-#### Synced API Doc & One-Click Mock Creation
-![Synced API Doc & Mock](./docs/images/mock/synced-api-doc-mock.png)
-
-#### Project-Level Server Mock Configuration & 3-Layer Envelope
-![Mock Service Config](./docs/images/mock/mock-service-config.png)
-
-#### Conditional Parameter Branching in HTTP Mock Node
-![Mock Node Conditions](./docs/images/mock/mock-node-condition.png)
-
-</details>
 
 ---
 

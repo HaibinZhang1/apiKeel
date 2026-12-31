@@ -12,7 +12,7 @@
 [![License](https://img.shields.io/github/license/HaibinZhang1/apiKeel?style=flat-square)](https://github.com/HaibinZhang1/apiKeel/blob/main/LICENSE)
 [![Downloads](https://img.shields.io/github/downloads/HaibinZhang1/apiKeel/total?style=flat-square)](https://github.com/HaibinZhang1/apiKeel/releases/latest)
 
-[项目简介](#apikeel-是什么) · [核心特性](#核心特性) · [界面预览](#界面预览) · [客户端下载](#客户端下载) · [部署指南](#部署指南) · [客户端构建](#客户端本地构建) · [本地开发](#架构与本地开发) · [文档导航](#相关文档)
+[项目简介](#apikeel-是什么) · [核心特性](#核心特性) · [客户端下载](#客户端下载) · [部署指南](#部署指南) · [客户端构建](#客户端本地构建) · [本地开发](#架构与本地开发) · [文档导航](#相关文档)
 
 </div>
 
@@ -77,30 +77,6 @@
 - **强密码策略与初始改密**：内置强默认初始密码（`ApiKeel@2026`，支持 `DEFAULT_USER_PASSWORD` 覆盖）、密码复杂度校验、首次登录或管理员重置密码后强制弹窗改密，并附带宿主机运维重置脚本 `./reset_admin_password.sh`。
 - **SSRF 防护与精细限流**：代理与 OpenAPI 同步统一校验目标 URL，禁止访问本机回环、云元数据与数据库主机，私网网段须通过 `PROXY_ALLOWED_PRIVATE_HOSTS` 显式放行；限流按路由隔离并准确识别反向代理真实客户端 IP（`TRUST_PROXY_HOPS`）。
 - **离线优先与 4 种界面语言**：本地 IndexedDB 持久化并支持离线/在线数据双向转换；完整支持 **简体中文**、**繁體中文**、**English**、**日本語**。
-
----
-
-## 界面预览
-
-### AI Agent 辅助设计调试
-![AI Agent](./docs/zh/agent_zh.gif)
-
-### SSE 流式响应与 Mock
-![SSE 与 Mock](./docs/zh/sse_zh.gif)
-
-<details>
-<summary><strong>更多界面截图：同步接口文档与内网服务端 Mock</strong></summary>
-
-#### 接口文档页复制 Mock 地址与一键创建 Mock 规则
-![同步接口与一键创建 Mock](./docs/images/mock/synced-api-doc-mock.png)
-
-#### 项目级服务端 Mock 与三层响应外框配置
-![Mock 服务配置](./docs/images/mock/mock-service-config.png)
-
-#### HTTP Mock 节点按入参条件分支匹配
-![HTTP Mock 条件分支](./docs/images/mock/mock-node-condition.png)
-
-</details>
 
 ---
 
