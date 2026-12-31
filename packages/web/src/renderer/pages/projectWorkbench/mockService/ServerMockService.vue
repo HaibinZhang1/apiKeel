@@ -1011,7 +1011,7 @@ onMounted(() => {
 
 <style lang="scss" scoped>
 .server-mock-page {
-  height: calc(100vh - var(--apikeel-header-height) - var(--apikeel-doc-nav-height));
+  height: calc(100% - var(--apikeel-doc-nav-height));
   overflow-y: auto;
   padding: 20px 24px 36px;
   background: var(--white);

@@ -86,7 +86,10 @@ const handleRefresh = async () => {
 .mock-config-content {
   display: flex;
   flex-direction: column;
-  height: calc(100vh - var(--apikeel-header-height) - var(--apikeel-doc-nav-height) - 50px);
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+  height: 100%;
   margin: 0 auto;
 }
 
@@ -105,6 +108,7 @@ const handleRefresh = async () => {
 /* 响应配置区域 - 可滚动 */
 .response-section {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
   padding: 0 20px 0 20px;
   background: var(--white);

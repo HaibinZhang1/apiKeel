@@ -8,7 +8,9 @@
         <MockLog />
       </CleanTabPane>
       <CleanTabPane :label="t('使用说明')" name="guide">
-        <MockGuidePanel />
+        <div class="mock-guide-scroll">
+          <MockGuidePanel />
+        </div>
       </CleanTabPane>
     </CleanTabs>
   </div>
@@ -135,14 +137,48 @@ onMounted(() => {
 
 <style lang="scss" scoped>
 .mock-layout {
-  height: calc(100vh - var(--apikeel-doc-nav-height));
+  height: calc(100% - var(--apikeel-doc-nav-height));
   background: var(--white);
   padding: 30px 30px 0;
-  overflow-y: auto;
+  overflow: hidden;
 }
 
 .mock-tabs {
   height: 100%;
+  display: flex;
+  flex-direction: column;
+
+  :deep(.clean-tabs__header) {
+    flex-shrink: 0;
+  }
+
+  :deep(.clean-tabs__content) {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+
+    &.has-content {
+      padding: 16px 0 0;
+    }
+  }
+
+  :deep(.clean-tab-pane) {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+}
+
+.mock-guide-scroll {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  overflow-y: auto;
+  padding-right: 4px;
 }
 </style>
 
